@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/huyle-gradion/turbo-12f/internal/integrations"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/schema"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
@@ -55,6 +56,14 @@ var (
 		"requirements": schema.NonEmptyArray(requirementSchema),
 	}, "name", "story", "type", "requirements")
 
+	integrationSchema = schema.Object(map[string]any{
+		"provider":      schema.Described(schema.Pattern(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`), "google, github, linkedin, slack, stripe or rest-api; any other service by its own lower-case name"),
+		"name":          schema.Described(schema.String(), "the name the person knows it by, such as Google"),
+		"use":           schema.Described(schema.Text(), "one plain line: what the project uses it for"),
+		"auth":          schema.Described(schema.Enum(integrations.AuthNames()...), "oauth_app: the project signs people in or acts for them through the provider's app; api_key: the project calls the provider with its own key or token; webhook_secret: the provider calls the project and the project checks a signing secret"),
+		"env_vars":      schema.Described(schema.NonEmptyArray(schema.Text()), "upper-case names of the environment variables the code reads, such as GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET"),
+		"callback_path": schema.Described(schema.String(), "only when the provider needs a callback or webhook address: the path on the project's own site; leave out to use the default /api/auth/<provider>/callback (oauth_app) or /api/webhooks/<provider> (webhook_secret)"),
+	}, "provider", "use", "auth", "env_vars")
 	changeSchema = schema.Object(map[string]any{
 		"id":           schema.Described(schema.Text(), "lower-case words joined by dashes; keep the earlier draft's id"),
 		"title":        schema.Text(),
@@ -66,6 +75,8 @@ var (
 			"screen": schema.Described(schema.Pattern(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`), "only for a page or form a person sees: its id"),
 		}, "term", "meaning")),
 		"design": schema.Described(schema.String(), "once look is given: the style, colors in hex with their roles, font, base text size, rounding, one line per screen id; plus technical choices that matter"),
+		"integrations": schema.Described(schema.Array(integrationSchema, integrations.MaxIntegrations),
+			"every third-party service the project connects to (sign-in with Google, GitHub, LinkedIn; Slack; Stripe; a REST API or webhook): one entry per provider, with the environment variables the code will read; leave out when the project connects to nothing"),
 	}, "id", "title", "why", "capabilities", "glossary")
 )
 
@@ -141,13 +152,14 @@ type askedQuestion struct {
 }
 
 type draftChange struct {
-	ID           string            `json:"id"`
-	Title        string            `json:"title"`
-	Project      string            `json:"project"`
-	Why          string            `json:"why"`
-	Capabilities []spec.Capability `json:"capabilities"`
-	Glossary     []spec.Term       `json:"glossary"`
-	Design       string            `json:"design"`
+	ID           string                     `json:"id"`
+	Title        string                     `json:"title"`
+	Project      string                     `json:"project"`
+	Why          string                     `json:"why"`
+	Capabilities []spec.Capability          `json:"capabilities"`
+	Glossary     []spec.Term                `json:"glossary"`
+	Design       string                     `json:"design"`
+	Integrations []integrations.Integration `json:"integrations,omitempty"`
 }
 
 type answer struct {
@@ -370,7 +382,7 @@ func check(cat loadedCatalogue, st *state, words, request string, asked []string
 	change := spec.Change{
 		ID: a.Change.ID, Title: a.Change.Title, Project: a.Change.Project, Request: request, Why: a.Change.Why,
 		MustHaves: mh, Capabilities: a.Change.Capabilities, Glossary: a.Change.Glossary,
-		Design: strings.TrimSpace(a.Change.Design),
+		Design: strings.TrimSpace(a.Change.Design), Integrations: a.Change.Integrations,
 	}
 	if st.ChangeID != "" && (st.Project == nil || !slices.Contains(st.Project.Changes, st.ChangeID)) {
 		change.ID = st.ChangeID

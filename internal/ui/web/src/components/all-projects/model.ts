@@ -3,7 +3,7 @@ import { nowTone } from "@/components/status"
 import { conversationPath } from "@/lib/request-tabs"
 import { plainTitle } from "@/lib/text"
 
-export type NeedKind = "stuck" | "signoff" | "part" | "questions"
+export type NeedKind = "stuck" | "signoff" | "part" | "key" | "questions"
 
 export type NeedRow = {
   id: string
@@ -30,16 +30,17 @@ export type PausedRow = FinishedRow & { now: string }
 
 export type HomeLists = { needs: NeedRow[]; running: RunningRow[]; finished: FinishedRow[]; paused: PausedRow[] }
 
-const rank: Record<NeedKind, number> = { stuck: 0, signoff: 1, part: 2, questions: 3 }
+const rank: Record<NeedKind, number> = { stuck: 0, signoff: 1, part: 2, key: 3, questions: 4 }
 
 const projectOf = (r: HomeRequest) => r.project || r.draftProject || ""
 
-function need(r: HomeRequest, kind: NeedKind, why: string): NeedRow {
+function need(r: HomeRequest, kind: NeedKind, why: string, link?: string): NeedRow {
   const id = r.id
   const action = {
     stuck: { label: "Review", to: conversationPath(id, "overview") },
     signoff: { label: "Review and sign off", to: conversationPath(id, "signoff") },
     part: { label: "Review", to: conversationPath(id, "overview") },
+    key: { label: "Add key", to: link ?? conversationPath(id, "overview") },
     questions: { label: "Answer questions", to: conversationPath(id, "") },
   }[kind]
   return { id, kind, title: plainTitle(r.title), project: projectOf(r), why, action }
@@ -47,9 +48,10 @@ function need(r: HomeRequest, kind: NeedKind, why: string): NeedRow {
 
 const isDone = (r: HomeRequest) => r.state.startsWith("done") || r.state === "release PR open"
 
-export function needOf(r: HomeRequest, inbox: InboxItem | undefined): { kind: NeedKind; why: string } | null {
+export function needOf(r: HomeRequest, inbox: InboxItem | undefined): { kind: NeedKind; why: string; link?: string } | null {
   if (r.waitPaused) return null
   if (r.state === "blocked" || (!isDone(r) && nowTone(r.now) === "danger")) return { kind: "stuck", why: r.now }
+  if (inbox?.kind === "key") return { kind: "key", why: inbox.what, ...(inbox.link ? { link: inbox.link } : {}) }
   if (inbox) return { kind: inbox.kind === "signoff" ? "signoff" : "part", why: inbox.what }
   if (r.state === "asking" && !r.running) return { kind: "questions", why: "Open questions are waiting for your answers." }
   return null
@@ -68,7 +70,7 @@ export function readHome(home: Pick<Home, "requests" | "inbox">): HomeLists {
   for (const r of home.requests) {
     byUpdated.set(r.id, r.updated)
     const waiting = needOf(r, asked.get(r.id))
-    if (waiting) needs.push(need(r, waiting.kind, waiting.why))
+    if (waiting) needs.push(need(r, waiting.kind, waiting.why, waiting.link))
     else if (isDone(r) || nowTone(r.now) === "success")
       finished.push({
         id: r.id,

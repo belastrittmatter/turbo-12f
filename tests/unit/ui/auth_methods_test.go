@@ -15,7 +15,7 @@ func TestPasswordSignInChangeAndOperatorReset(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	member := a.member(op, "baker@example.com", "bakery-blog", "editor")
+	member := a.member(op, "baker@example.com", "bakery-blog", "developer")
 
 	s := decode[struct {
 		SignedIn, HasPassword bool
@@ -135,7 +135,7 @@ func TestPasswordRateLimitAndConcurrency(t *testing.T) {
 		t.Fatalf("after 10 failures: %d %s, want 429", rec.Code, rec.Body.String())
 	}
 
-	member := a.member(op, "rate@example.com", "bakery-blog", "viewer")
+	member := a.member(op, "rate@example.com", "bakery-blog", "pm")
 	if rec := a.post("/api/account/password", url.Values{"password": {"rate-secret-1"}}, member); rec.Code != http.StatusOK {
 		t.Fatal(rec.Body.String())
 	}
@@ -155,7 +155,7 @@ func TestInviteWithPasswordAllowsImmediateSignIn(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
 	rec := a.post("/api/access/invite", url.Values{
-		"email": {"invited@example.com"}, "project": {"bakery-blog"}, "level": {"viewer"}, "password": {"initial-pw-99"},
+		"email": {"invited@example.com"}, "project": {"bakery-blog"}, "level": {"pm"}, "password": {"initial-pw-99"},
 	}, op)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("invite with password: %d %s", rec.Code, rec.Body.String())
@@ -312,7 +312,7 @@ func TestTailscaleAccountAndAccessFlows(t *testing.T) {
 	a := newApp(t)
 	a.srv = (&ui.Server{Home: a.home, Access: a.acc, BaseURL: base, TrustTailscale: true, Log: a.log, T12: "true"}).Handler()
 	op := a.operator()
-	member := a.member(op, "baker@example.com", "bakery-blog", "viewer")
+	member := a.member(op, "baker@example.com", "bakery-blog", "pm")
 
 	reqTS := func(method, path, remote, tsUser string, form url.Values, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 		var body *strings.Reader
@@ -370,14 +370,14 @@ func TestTailscaleAccountAndAccessFlows(t *testing.T) {
 	if rec := a.post("/api/access/tailscale", url.Values{"email": {"lan@example.com"}, "login": {"baker-ts@github"}}, op); rec.Code != http.StatusConflict {
 		t.Fatalf("claimed tailscale on /api/access/tailscale: %d %s, want 409", rec.Code, rec.Body.String())
 	}
-	if rec := a.post("/api/access/invite", url.Values{"email": {"dup@example.com"}, "project": {"bakery-blog"}, "level": {"viewer"}, "tailscale": {"baker-ts@github"}}, op); rec.Code != http.StatusConflict {
+	if rec := a.post("/api/access/invite", url.Values{"email": {"dup@example.com"}, "project": {"bakery-blog"}, "level": {"pm"}, "tailscale": {"baker-ts@github"}}, op); rec.Code != http.StatusConflict {
 		t.Fatalf("claimed tailscale on /api/access/invite: %d %s, want 409", rec.Code, rec.Body.String())
 	}
 
 	if rec := a.post("/api/access/invite", url.Values{
 		"email":     {"anh@example.com"},
 		"project":   {"bakery-blog"},
-		"level":     {"editor"},
+		"level":     {"developer"},
 		"tailscale": {"anh-ts@github"},
 	}, op); rec.Code != http.StatusOK {
 		t.Fatalf("invite with tailscale: %d %s", rec.Code, rec.Body.String())

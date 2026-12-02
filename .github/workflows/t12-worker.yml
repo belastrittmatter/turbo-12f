@@ -103,11 +103,10 @@ jobs:
         if: inputs.action != 'docs-chat'
         run: npm install -g @anthropic-ai/claude-code || true
 
-      # Runs use the requesting person's own agy sign-in, which the worker resolves from the database. The factory's
-      # own agy sign-in is restored only when the Operator turned shared credentials on (repository variable
-      # T12_SHARED_CREDENTIALS=1), and then only used for people with no connection of their own.
-      - name: Restore the factory's agy OAuth credentials (shared credentials only)
-        if: vars.T12_SHARED_CREDENTIALS == '1' || inputs.action == 'docs-chat'
+      # Runs use the starting person's own agy and omp sign-ins, which the worker resolves from the database; they are
+      # never shared. The factory's own agy sign-in is restored for the docs chat only, which has no person.
+      - name: Restore the factory's agy OAuth credentials (docs chat only)
+        if: inputs.action == 'docs-chat'
         env:
           AGY_OAUTH_TOKEN_B64: ${{ secrets.AGY_OAUTH_TOKEN_B64 }}
           AGY_CREDENTIAL_USER_SCOPE_B64: ${{ secrets.AGY_CREDENTIAL_USER_SCOPE_B64 }}
@@ -167,8 +166,9 @@ jobs:
       - name: Run cloud worker
         if: inputs.action != 'docs-chat'
         env:
-          # The factory's own credentials below reach the run only with shared credentials on; otherwise the worker
-          # drops them and uses the requesting person's (T12_INPUT_CREDENTIALS names them, no secret).
+          # The factory's GitHub token below reaches a run only with shared credentials on, and then only for an Operator
+          # with no GitHub connection of their own. agy and omp are always the starting person's own
+          # (T12_INPUT_CREDENTIALS names them, no secret): the worker drops every factory agent key.
           T12_SHARED_CREDENTIALS: ${{ vars.T12_SHARED_CREDENTIALS || '' }}
           GITHUB_TOKEN: ${{ vars.T12_SHARED_CREDENTIALS == '1' && (secrets.T12_GH_TOKEN || secrets.GITHUB_TOKEN) || '' }}
           T12_GITHUB_CLIENT_ID: ${{ secrets.T12_GITHUB_CLIENT_ID }}
@@ -192,8 +192,6 @@ jobs:
           # TCP bind, so a web project's E2E server (wrangler dev on 127.0.0.1:8787) cannot start under it.
           T12_SANDBOX_ADAPTER: ${{ (inputs.action == 'run' || inputs.action == 'confirm' || inputs.action == 'release-merge' || inputs.action == 'try-publish') && 'docker' || '' }}
           T12_GITHUB_OWNER: ${{ vars.T12_GITHUB_OWNER || github.repository_owner }}
-          ANTHROPIC_API_KEY: ${{ vars.T12_SHARED_CREDENTIALS == '1' && secrets.ANTHROPIC_API_KEY || '' }}
-          GEMINI_API_KEY: ${{ vars.T12_SHARED_CREDENTIALS == '1' && secrets.GEMINI_API_KEY || '' }}
           T12_HARNESS: ${{ vars.T12_HARNESS || 'agy' }}
           T12_MODEL: ${{ vars.T12_MODEL || 'gemini-4-neon' }}
           T12_THINKING: ${{ vars.T12_THINKING || 'medium' }}
@@ -220,6 +218,9 @@ jobs:
           # Every process of the run appends one line per database response (bytes, command, statement; never a
           # parameter) here; the step after the run sums it, so a run that spends Neon's transfer says on what.
           T12_DB_TRACE: ${{ runner.temp }}/db-trace.tsv
+        # A run that ends blocked, or waiting for a person, is a factory outcome recorded on the conversation: the worker
+        # exits 0 for it. A non-zero exit (and GitHub's "Run failed" e-mail to the person who dispatched the run) is only
+        # for an infrastructure error: the database, missing authentication, or a crash.
         run: env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY ./bin/t12-cloud-worker
 
       - name: Database transfer by statement
@@ -237,6 +238,21 @@ jobs:
               | sort -rn | head -25 \
               | awk -F'\t' '{ gsub(/\|/, "\\|", $4); printf "| %d | %d | %s | `%s` |\n", $1 / 1000, $2, $3, $4 }'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The month's transfer against Neon's free allowance (5 GB per project): amber annotation from 60 %, red from 85 %.
+      # NEON_API_KEY (secret) and NEON_PROJECT_ID (variable) give Neon's own figure; without them the factory's own
+      # count from db_usage is shown.
+      - name: Database transfer this month
+        if: always() && inputs.action != 'docs-chat'
+        continue-on-error: true
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID || '' }}
+        run: |
+          out=$(./bin/t12 db-usage)
+          echo "$out"
+          echo "$out" | grep -v '^::' >> "$GITHUB_STEP_SUMMARY"
 
       # Expired test sites (internal/trysite) are deleted at the provider by the next publish and by this step of any
       # job that runs anyway: one small database read when nothing expired, no job ever waits for an expiry.

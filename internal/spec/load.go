@@ -92,6 +92,13 @@ func LoadFrom(read func(name string) (string, error), id string) (Change, error)
 	} else if !os.IsNotExist(err) {
 		return Change{}, err
 	}
+	if text, err := read("integrations.json"); err == nil {
+		if err := json.Unmarshal([]byte(text), &c.Integrations); err != nil {
+			return Change{}, fmt.Errorf("change %s: integrations.json: %v", id, err)
+		}
+	} else if !os.IsNotExist(err) {
+		return Change{}, err
+	}
 	return c, nil
 }
 

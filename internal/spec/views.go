@@ -299,6 +299,12 @@ func Plain(c Change) string {
 	}
 
 	var chosen []Decision
+	if len(c.Integrations) > 0 {
+		b.WriteString("\n## What it connects to\n\nYou add each key in the project's settings before the project goes live.\n\n")
+		for _, in := range c.Integrations {
+			fmt.Fprintf(&b, "- %s: %s\n", in.Label(), oneLine(in.Use))
+		}
+	}
 	for _, d := range c.Decisions {
 		if d.Source == DecidedForYou {
 			chosen = append(chosen, d)
@@ -508,6 +514,16 @@ func Brief(c Change) string {
 		b.WriteString("\n## Attached images\n\n")
 		for _, a := range c.Attachments {
 			fmt.Fprintf(&b, "- `%s` (%s, turn %d, artifact `%s`, sha256 `%s`)\n", oneLine(a.Name), a.MIMEType, a.Turn, a.Path, a.SHA256)
+		}
+	}
+	if len(c.Integrations) > 0 {
+		b.WriteString("\n## Integrations\n\nThe project connects to these services. Read their keys only through the environment variables named here; no key is ever in the code, the tests or the repository. Follow the `integrations` skill: one client module per provider behind an interface, a fake for every test, no network in tests.\n\n")
+		for _, in := range c.Integrations {
+			fmt.Fprintf(&b, "- **%s** (`%s`, %s): %s. Variables: %s", in.Label(), in.Provider, in.Auth, oneLine(in.Use), "`"+strings.Join(in.EnvVars, "`, `")+"`")
+			if p := in.Path(); p != "" {
+				fmt.Fprintf(&b, ". Route: `%s`", p)
+			}
+			b.WriteString("\n")
 		}
 	}
 	b.WriteString("\n## How it is judged\n\nEvery scenario above becomes a test that fails before your change and passes after it. Quality numbers are checked by script. Write no code comments.\n")

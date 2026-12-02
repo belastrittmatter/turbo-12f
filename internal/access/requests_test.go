@@ -14,7 +14,7 @@ func teamWithAdmin(t *testing.T) (s Store, ada, kim, lee User) {
 	if _, err := s.CreateTeam(ada, "bakery", "Bakery", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AssignProjectToTeam(op, "loaf", "bakery"); err != nil {
+	if err := s.AssignProjectToTeam(ada, "loaf", "bakery"); err != nil {
 		t.Fatal(err)
 	}
 	return s, ada, kim, lee
@@ -33,13 +33,13 @@ func TestAskingATeamForAccessGivesACodeOnlyItsAdminsAnswer(t *testing.T) {
 	if got := st.RequestsToAnswer(lee); len(got) != 0 {
 		t.Fatalf("a stranger sees the request: %+v", got)
 	}
-	if _, ok := st.Level(kim, "loaf"); ok {
+	if role := st.RoleIn(kim, "loaf"); role != "" {
 		t.Fatal("asking gave access")
 	}
-	if err := s.ApproveTeamRequest(lee, "bakery", kim.Email, req.Code, TeamMember); !errors.Is(err, ErrDenied) {
+	if err := s.ApproveTeamRequest(lee, "bakery", kim.Email, req.Code, TeamDeveloper); !errors.Is(err, ErrDenied) {
 		t.Fatalf("a non-admin approved: %v", err)
 	}
-	if err := s.ApproveTeamRequest(ada, "bakery", kim.Email, "AAAAAA", TeamMember); !errors.Is(err, ErrAsked) {
+	if err := s.ApproveTeamRequest(ada, "bakery", kim.Email, "AAAAAA", TeamDeveloper); !errors.Is(err, ErrAsked) {
 		t.Fatalf("a wrong code approved: %v", err)
 	}
 	if err := s.ApproveTeamRequest(ada, "bakery", kim.Email, " "+req.Code[:3]+req.Code[3:]+" ", TeamClient); err != nil {
@@ -49,8 +49,8 @@ func TestAskingATeamForAccessGivesACodeOnlyItsAdminsAnswer(t *testing.T) {
 	if st.Workspaces["bakery"].Members[kim.Email] != TeamClient || len(st.RequestsToAnswer(ada)) != 0 {
 		t.Fatalf("after approval: %+v requests=%v", st.Workspaces["bakery"].Members, st.Requests)
 	}
-	if lvl, ok := st.Level(kim, "loaf"); !ok || lvl != Client {
-		t.Fatalf("level = %q %v, want client", lvl, ok)
+	if role := st.RoleIn(kim, "loaf"); role != TeamClient {
+		t.Fatalf("role = %q, want client", role)
 	}
 	if _, err := s.RequestTeamAccess(kim, "bakery"); err == nil {
 		t.Fatal("a member asked to join again")
@@ -68,7 +68,7 @@ func TestTeamRequestCanBeDeniedCancelledAndReplaced(t *testing.T) {
 		t.Fatalf("a second ask made a second row: %v", err)
 	}
 	if first.Code != second.Code {
-		if err := s.ApproveTeamRequest(ada, "bakery", kim.Email, first.Code, TeamViewer); !errors.Is(err, ErrAsked) {
+		if err := s.ApproveTeamRequest(ada, "bakery", kim.Email, first.Code, TeamPM); !errors.Is(err, ErrAsked) {
 			t.Fatalf("the replaced code still approved: %v", err)
 		}
 	}
@@ -135,7 +135,7 @@ func TestDeletingTheAccountOrTheTeamDropsItsRequests(t *testing.T) {
 func TestTheViewOfAProjectFollowsTheViewersRoleInTheOwningTeam(t *testing.T) {
 	s, ada, kim, lee := teamWithAdmin(t)
 	op := userOf(t, s, "op@example.com")
-	for email, role := range map[string]string{kim.Email: TeamClient, lee.Email: TeamViewer} {
+	for email, role := range map[string]string{kim.Email: TeamClient, lee.Email: TeamPM} {
 		if _, _, err := s.InviteTeamMember(ada, "bakery", email, role, InviteOptions{}); err != nil {
 			t.Fatal(err)
 		}
@@ -144,29 +144,27 @@ func TestTheViewOfAProjectFollowsTheViewersRoleInTheOwningTeam(t *testing.T) {
 	for _, c := range []struct {
 		who         User
 		role, view  string
-		level       string
-		canStart    bool
+		canRun      bool
 		canManageIt bool
 	}{
-		{op, RoleOperator, ViewFactory, Editor, true, true},
-		{ada, TeamOwner, ViewFactory, Editor, true, true},
-		{lee, TeamViewer, ViewFactory, Viewer, false, false},
-		{kim, TeamClient, ViewClient, Client, true, false},
+		{op, "", "factory", false, false},
+		{ada, TeamAdmin, ViewFactory, true, true},
+		{lee, TeamPM, ViewFactory, false, false},
+		{kim, TeamClient, ViewClient, false, false},
 	} {
 		role := st.RoleIn(c.who, "loaf")
-		lvl, _ := st.Level(c.who, "loaf")
-		if role != c.role || ViewOf(role) != c.view || lvl != c.level || CanStart(lvl) != c.canStart || st.CanManageProject(c.who, "loaf") != c.canManageIt {
-			t.Errorf("%s: role=%q view=%q level=%q start=%v manage=%v", c.who.Email, role, ViewOf(role), lvl, CanStart(lvl), st.CanManageProject(c.who, "loaf"))
+		if role != c.role || ViewOf(role) != c.view || st.CapsIn(c.who, "loaf").Run != c.canRun || st.CanManageProject(c.who, "loaf") != c.canManageIt {
+			t.Errorf("%s: role=%q view=%q run=%v manage=%v", c.who.Email, role, ViewOf(role), st.CapsIn(c.who, "loaf").Run, st.CanManageProject(c.who, "loaf"))
 		}
 	}
 	if _, err := s.CreateTeam(kim, "studio", "Studio", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AssignProjectToTeam(op, "poster", "studio"); err != nil {
+	if err := s.AssignProjectToTeam(kim, "poster", "studio"); err != nil {
 		t.Fatal(err)
 	}
 	st = mustRead(t, s)
-	if got := st.RoleIn(kim, "poster"); got != TeamOwner || ViewOf(got) != ViewFactory {
+	if got := st.RoleIn(kim, "poster"); got != TeamAdmin || ViewOf(got) != ViewFactory {
 		t.Fatalf("kim in her own team: %q", got)
 	}
 	if got := st.RoleIn(kim, "loaf"); ViewOf(got) != ViewClient {
@@ -188,10 +186,10 @@ func TestOnlyAnOwnerPicksTheClientRole(t *testing.T) {
 	if _, _, err := s.InviteTeamMember(ada, "bakery", kim.Email, TeamClient, InviteOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetTeamMemberRole(ada, "bakery", kim.Email, TeamMember); err != nil {
+	if err := s.SetTeamMemberRole(ada, "bakery", kim.Email, TeamDeveloper); err != nil {
 		t.Fatal(err)
 	}
-	if got := mustRead(t, s).Workspaces["bakery"].Members[kim.Email]; got != TeamMember {
+	if got := mustRead(t, s).Workspaces["bakery"].Members[kim.Email]; got != TeamDeveloper {
 		t.Fatalf("role = %q", got)
 	}
 }

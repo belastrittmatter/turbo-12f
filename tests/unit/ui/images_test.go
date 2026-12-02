@@ -90,7 +90,7 @@ func TestMultipartUploadStartAnswerAndValidation(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	editor := a.member(op, "editor@example.com", "bakery-blog", "editor")
+	editor := a.member(op, "editor@example.com", "bakery-blog", "developer")
 
 	shot1 := pngBytes(t, color.RGBA{R: 255, A: 255})
 	shot2 := pngBytes(t, color.RGBA{G: 255, A: 255})
@@ -190,8 +190,8 @@ func TestRequestImageServingAuthAndHeaders(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	bakeryViewer := a.member(op, "bview@example.com", "bakery-blog", "viewer")
-	floristViewer := a.member(op, "fview@example.com", "florist", "viewer")
+	bakeryViewer := a.member(op, "bview@example.com", "bakery-blog", "pm")
+	floristViewer := a.member(op, "fview@example.com", "florist", "pm")
 
 	imgData := pngBytes(t, color.RGBA{B: 255, A: 255})
 	tmp := t.TempDir()
@@ -342,7 +342,7 @@ func TestMultipartUploadPreservesFilenamesAndIsolatesDuplicates(t *testing.T) {
 		{
 			name: "answer-duplicate-names",
 			send: func(a *app, op string) *httptest.ResponseRecorder {
-				editor := a.member(op, "editor@example.com", "bakery-blog", "editor")
+				editor := a.member(op, "editor@example.com", "bakery-blog", "developer")
 				return a.postMultipart("/api/r/"+bakeryReq+"/answer", map[string]string{"text": "Updated paste"}, []uploadFile{
 					{name: "wireframe.png", data: shot1},
 					{name: "wireframe.png", data: shot2},

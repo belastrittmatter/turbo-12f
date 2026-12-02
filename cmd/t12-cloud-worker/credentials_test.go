@@ -205,3 +205,58 @@ func TestOnlyTheReleaseStepGetsThePersonsHostingAccountsAndTryPublishNeedsNoAgen
 		t.Fatal("a run that starts an agent still needs the person's agy connection")
 	}
 }
+
+func TestWorkerNeverRunsOnAnotherMembersAgy(t *testing.T) {
+	cfg, home, store := workerWithPeople(t)
+	t.Setenv(connections.SharedEnv, "1")
+	if _, err := home.DB.Exec(context.Background(), `UPDATE users SET operator = true WHERE email = 'bob@x.test'`); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Action = "run"
+
+	ref, err := store.Grant("bob@x.test", "r-bob", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(credentialsEnv, ref)
+	err = cfg.resolveCredentials(context.Background(), home, &bytes.Buffer{})
+	var nc *connections.NotConnectedError
+	if !errors.As(err, &nc) || nc.Kind != connections.Agy {
+		t.Fatalf("bob has no agy: a run for him, even an Operator's with shared credentials on, = %v", err)
+	}
+
+	if _, err := home.DB.Exec(context.Background(), `INSERT INTO conversations (request_id, created_by) VALUES ('r-ada', 'ada@x.test')`); err != nil {
+		t.Fatal(err)
+	}
+	ref, _ = store.Grant("bob@x.test", "r-ada", time.Hour)
+	t.Setenv(credentialsEnv, ref)
+	if err := cfg.resolveCredentials(context.Background(), home, &bytes.Buffer{}); err != nil {
+		t.Fatalf("bob retrying ada's conversation runs on ada's agy: %v", err)
+	}
+	dir := os.Getenv(credhome.Env)
+	if tok, _ := os.ReadFile(filepath.Join(dir, ".gemini", "antigravity-cli", "antigravity-oauth-token")); !strings.Contains(string(tok), "ada-agy-oauth-json") {
+		t.Fatalf("the retry's agy sign-in = %q, want the starter's", tok)
+	}
+}
+
+func TestAPersonWithOnlyOmpRunsOnOmpNotTheFactorysDefaultAgy(t *testing.T) {
+	cfg, home, store := workerWithPeople(t)
+	cfg.Action = "run"
+	if err := store.Save("bob@x.test", connections.Omp, map[string]string{connections.FieldAnthropicKey: "sk-ant-bob-0123456789"}, "", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveGitHub("bob@x.test", "bob", connections.GitHubToken{AccessToken: "ghu_bob_worker_token", RefreshToken: "ghr_b", ExpiresIn: 8 * 3600}); err != nil {
+		t.Fatal(err)
+	}
+	ref, _ := store.Grant("bob@x.test", "r-bob", time.Hour)
+	t.Setenv(credentialsEnv, ref)
+	if err := cfg.resolveCredentials(context.Background(), home, &bytes.Buffer{}); err != nil {
+		t.Fatalf("a person with only omp: %v", err)
+	}
+	if rm, ok := cfg.agentSetting(); !ok || rm.Harness != "omp" || !strings.HasPrefix(rm.Model, "anthropic/") {
+		t.Fatalf("agent for bob = %+v", rm)
+	}
+	if env := strings.Join(cfg.workerEnv(), "\n"); !strings.Contains(env, "T12_HARNESS=omp") || strings.Contains(env, "FACTORY-GEM") {
+		t.Fatalf("worker env = %s", env)
+	}
+}

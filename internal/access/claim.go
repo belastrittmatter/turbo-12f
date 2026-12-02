@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-func canBuildIn(role string) bool { return role == TeamOwner || role == TeamMember }
+func canBuildIn(role string) bool { return CapsOf(role).Run }
 
 func (st State) TeamsToBuildIn(u User) []WorkspaceTeam {
 	var out []WorkspaceTeam
@@ -51,7 +51,7 @@ func (s Store) ClaimProject(by User, project, teamSlug string) (WorkspaceTeam, e
 			if wt, found = st.Workspaces[teamSlug]; !found {
 				return nil, inputError(fmt.Sprintf("team %q not found", teamSlug))
 			}
-			if !canBuildIn(wt.Members[email]) && !u.Operator {
+			if !canBuildIn(wt.Members[email]) {
 				return nil, ErrDenied
 			}
 		default:
@@ -72,21 +72,21 @@ func (s Store) ClaimProject(by User, project, teamSlug string) (WorkspaceTeam, e
 				suffix := fmt.Sprintf("-%d", n)
 				slug = strings.TrimRight(base[:min(len(base), 39-len(suffix))], "-") + suffix
 			}
-			wt = WorkspaceTeam{Slug: slug, Name: name, Created: unix(s.now()), CreatedBy: email, Members: map[string]string{email: TeamOwner}, Projects: []string{}}
+			wt = WorkspaceTeam{Slug: slug, Name: name, Created: unix(s.now()), CreatedBy: email, Members: map[string]string{email: TeamAdmin}, Projects: []string{}}
 			if st.Workspaces == nil {
 				st.Workspaces = map[string]WorkspaceTeam{}
 			}
 			logged = append(logged, map[string]any{"by": email, "action": "create-team", "team": slug, "personal": true})
 		}
 		if owner, has := st.TeamOfProject(project); has && owner.Slug != wt.Slug {
-			if _, granted := st.Level(u, project); !granted {
+			if st.RoleIn(u, project) == "" {
 				return nil, fmt.Errorf("a project called %s already belongs to another team: %w", project, ErrDenied)
 			}
 			claimed = owner
 			return logged, nil
 		}
 		if direct := st.Teams[project]; len(direct) > 0 {
-			if _, granted := st.Level(u, project); !granted {
+			if st.RoleIn(u, project) == "" {
 				return nil, fmt.Errorf("a project called %s already has its own people: %w", project, ErrDenied)
 			}
 		}

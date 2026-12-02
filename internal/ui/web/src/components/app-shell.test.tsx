@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 import { api } from "@/api/client"
 import { AppShell } from "@/components/app-shell"
 import { setDetailedPreference, useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
-import type { Home } from "@/api/types"
+import type { Home, TeamRole } from "@/api/types"
 import { useApp } from "@/lib/store"
 import { emptyHome, observerOff, operatorUser, setupShellTestEnv, teardownShellTestEnv, viewerUser, type SignedIn } from "@/lib/test-utils"
 
@@ -98,7 +98,7 @@ afterEach(() => {
   teardownShellTestEnv()
 })
 
-const alpha = { slug: "alpha", name: "Alpha", role: "owner", canManage: true, memberCount: 1, projectCount: 1, projects: ["shop"] }
+const alpha = { slug: "alpha", name: "Alpha", role: "admin" as const, caps: { run: true, answer: true, notes: true, signOff: true, manage: true }, canManage: true, memberCount: 1, projectCount: 1, projects: ["shop"] }
 
 test("team scope: a flat list of sections, a Settings drill-in, Find, the account at the bottom, and every project of the team", () => {
   const draftAndTeams: Home = { ...richHome, requests: [...richHome.requests, { ...row, id: "c-9", title: "Bakery orders planner", fullTitle: "Bakery orders planner", project: "", draftProject: "bakery-orders", now: "Asking", state: "draft", updated: 300 }] }
@@ -167,6 +167,7 @@ test("Settings opens a panel in place of the list, with a way back", () => {
   expect(within(panel).getByRole("link", { name: "Account" }).getAttribute("href")).toBe("/settings")
   expect(within(panel).getByRole("link", { name: "Team" }).getAttribute("href")).toBe("/t/alpha")
   expect(within(panel).getByRole("link", { name: "People" }).getAttribute("href")).toBe("/t/alpha/people")
+  expect(within(panel).queryByRole("link", { name: /Observer/ })).toBeNull()
   expect(within(nav).queryByRole("link", { name: "All projects" })).toBeNull()
 
   fireEvent.click(within(nav).getByRole("button", { name: /^Back from/ }))
@@ -360,7 +361,7 @@ test("inside a project the list is the project's sections; its conversations are
 })
 
 test("a client sees only what they paid for in a project; the factory's roles see every section", () => {
-  const teamHome = (role: string): Home => ({ ...richHome, teams: [{ ...alpha, role }], projectTeams: { shop: "alpha", "bakery-blog": "alpha" } })
+  const teamHome = (role: TeamRole): Home => ({ ...richHome, teams: [{ ...alpha, role }], projectTeams: { shop: "alpha", "bakery-blog": "alpha" } })
   const hidden = ["CI", "Logs", "Analytics", "Environment Variables", "Storage", "Usage", "Settings"]
 
   localStorage.removeItem("t12:active-team")
@@ -373,7 +374,7 @@ test("a client sees only what they paid for in a project; the factory's roles se
   expect(within(clientNav).queryByRole("button", { name: "Settings" })).toBeNull()
   client.unmount()
 
-  for (const [user, role] of [[viewerUser, "member"], [viewerUser, "viewer"], [operatorUser, "client"]] as const) {
+  for (const [user, role] of [[viewerUser, "developer"], [viewerUser, "pm"], [operatorUser, "admin"]] as const) {
     const view = mountShell("/p/shop", user, ["bakery-blog", "shop"], teamHome(role))
     const nav = mainNav(view.container)
     for (const name of hidden.filter((n) => n !== "Settings")) expect(within(nav).getByRole("link", { name })).toBeTruthy()
@@ -794,7 +795,7 @@ test("the account menu at the bottom of the sidebar holds the theme switch; no f
   expect(screen.getByRole("menuitem", { name: "Your profile" })).toBeTruthy()
 })
 
-const beta = { slug: "beta", name: "Beta", role: "member", canManage: false, memberCount: 2, projectCount: 1, projects: ["bakery-blog"] }
+const beta = { slug: "beta", name: "Beta", role: "developer" as const, caps: { run: true, answer: true, notes: true, signOff: true, manage: false }, canManage: false, memberCount: 2, projectCount: 1, projects: ["bakery-blog"] }
 
 test("the team switcher has no All Teams option and always has a team selected", async () => {
   localStorage.removeItem("t12:active-team")

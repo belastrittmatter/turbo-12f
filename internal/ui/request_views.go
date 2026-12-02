@@ -31,7 +31,18 @@ type accessView struct {
 	Editor   bool   `json:"editor"`
 	Acceptor bool   `json:"acceptor"`
 	Run      bool   `json:"run"`
+	SignOff  bool   `json:"signOff"`
+	Manage   bool   `json:"manage"`
 	Role     string `json:"role,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+}
+
+func accessViewOf(a reqAccess) accessView {
+	v := accessView{Editor: a.Caps.Notes, Acceptor: a.Caps.Answer, Run: a.Caps.Run, SignOff: a.Caps.SignOff, Manage: a.Caps.Manage, Role: a.Role}
+	if !a.Caps.Run {
+		v.Reason = a.cannot("send to the factory", "Developer")
+	}
+	return v
 }
 
 type sourceView struct {
@@ -96,7 +107,7 @@ func (s *Server) baseOf(a reqAccess, r *http.Request) pageBase {
 	base := pageBase{
 		ID:       a.ID,
 		Project:  a.Project,
-		Access:   accessView{Editor: a.Editor, Acceptor: a.Acceptor, Run: a.Run, Role: a.Role},
+		Access:   accessViewOf(a),
 		Detailed: detailed(r),
 	}
 	if statusErr != nil {
@@ -377,6 +388,7 @@ type message struct {
 	Images    []imageView               `json:"images,omitempty"`
 	Questions []rolecontext.Question    `json:"questions,omitempty"`
 	Answers   []rolecontext.GivenAnswer `json:"answers,omitempty"`
+	Delivery  string                    `json:"delivery,omitempty"`
 }
 
 type gateView struct {
@@ -478,10 +490,11 @@ type conversationPage struct {
 	ReleaseActions    releaseActionsView     `json:"releaseActions"`
 	Pairs             []Pair                 `json:"pairs,omitempty"`
 	Activity          *liveActivity          `json:"activity,omitempty"`
+	Offline           bool                   `json:"offline,omitempty"`
 }
 
 func (s *Server) releaseActionsOf(a reqAccess, v viewer, bound bool, relState string) releaseActionsView {
-	if !bound || !a.Acceptor || relState == "delivered" {
+	if !bound || !a.Caps.SignOff || relState == "delivered" {
 		return releaseActionsView{}
 	}
 	g, carried, b, err := s.gateOf(context.Background(), a.ID)
@@ -630,6 +643,7 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 		}
 		page.Messages = append(page.Messages, message{From: m.From, Text: m.Text, Turn: m.Turn, Writer: writer, TS: ts, Took: tookS, Images: imgs, Questions: m.Questions, Answers: m.Answers})
 	}
+	s.chatAfterPage(v, a, c.Messages, events, &page)
 	writeJSON(w, http.StatusOK, page)
 }
 

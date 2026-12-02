@@ -9,6 +9,7 @@ import { type Agent } from "@/components/agent-tile"
 import { FailedBanner } from "@/components/banners"
 import { BrandMark } from "@/components/brand"
 import { ConversationColumns } from "@/components/conversation/columns"
+import { DeliveryMark, OfflineBanner } from "@/components/conversation/delivery"
 import { ReplyStamp } from "@/components/conversation/reply-stamp"
 import { useChatScrollbar } from "@/components/conversation/scroll-gutter"
 import { retryFailed } from "@/components/overview/actions/use-retry-failed"
@@ -42,6 +43,7 @@ import { buildTurnFormData } from "@/lib/image-attach"
 import { formatTime } from "@/lib/format"
 import { RequestFrame } from "@/components/request-frame"
 import { Tile } from "@/components/ui-kit"
+import { cantSendReason } from "@/lib/roles"
 import { useApp } from "@/lib/store"
 import { plainTitle } from "@/lib/text"
 import { useActions, type RunAction } from "@/lib/use-actions"
@@ -166,6 +168,7 @@ function Turn({
             <span>
               {m.writer}
               {m.ts > 0 && <time dateTime={new Date(m.ts * 1000).toISOString()}> · {formatTime(m.ts)}</time>}
+              {m.delivery && <DeliveryMark delivery={m.delivery} />}
             </span>
           }
         >
@@ -422,7 +425,8 @@ function Conversation({
   const attachedIssues = resolveSources(d.sources, d.source)
   const issueCap = d.maxIssues && d.maxIssues > 0 ? d.maxIssues : DEFAULT_MAX_ISSUES
   const hasInlinePlan = Boolean(d.plain || d.confirmedPlain)
-  const showDraftRepoCard = !d.bound && !d.confirmed && !d.project && d.access.editor
+  const offline = d.offline === true
+  const showDraftRepoCard = !d.bound && !d.confirmed && !d.project && d.access.editor && !offline
   const mockUIGatePassed = !d.mockUI || d.mockUI.approved || skipMockUI
   const showPlanCard = Boolean(d.plain) && mockUIGatePassed
   const activeQuestions = d.questions ?? []
@@ -460,6 +464,7 @@ function Conversation({
       <div className="@container w-full min-w-0 pb-18">
         <ConversationColumns>
           <div className="w-full min-w-0 space-y-4">
+            {offline && <OfflineBanner />}
             {d.messages.length > 0 && (
               <Tile id="transcript" title="Transcript" meta={d.messages.length}>
                 <div className="space-y-4">
@@ -522,7 +527,7 @@ function Conversation({
                 ) : (
                   !d.plain && !working && !interrupted && activeQuestions.length === 0 && d.gate.reason && <NotReady reason={d.gate.reason} />
                 ))}
-              <DeliveryWorkspace d={d} id={id} detailed={detailed} pending={pending} working={anyWorking} needsYou={needsYou} run={run} />
+              {!offline && <DeliveryWorkspace d={d} id={id} detailed={detailed} pending={pending} working={anyWorking} needsYou={needsYou} run={run} />}
             </div>
             {detailed && d.draft && <DraftFiles path={d.draft} />}
             <ImagePreviewDialog image={preview} onClose={() => setPreview(null)} />
@@ -621,7 +626,7 @@ function Conversation({
                     />
                   )}
                   <NeedsYou id={id} lanes={d.lanes} access={d.access} working={anyWorking} pending={pending} run={run} paused={paused} />
-                  <DeliveryWorkspace d={d} id={id} detailed={detailed} pending={pending} working={anyWorking} run={run} />
+                  {!offline && <DeliveryWorkspace d={d} id={id} detailed={detailed} pending={pending} working={anyWorking} run={run} />}
                   {detailed && d.draft && <DraftFiles path={d.draft} />}
                 </ChatTurn>
               </ChatContent>
@@ -629,9 +634,10 @@ function Conversation({
           </div>
           <ChatScrollButton />
           <ChatFooter className={cn("pr-[calc(var(--chat-scrollbar,0px)+1rem)] pb-3 pl-0", navShown && "pl-7")}>
-            {!d.job && workControls}
+            {offline && <OfflineBanner />}
+            {!d.job && !offline && workControls}
             <>
-              {editingIssues && (
+              {editingIssues && !offline && (
                 <IssueEditor
                   key={attachedIssues.map((i) => i.ref).join(",")}
                   d={d}
@@ -645,6 +651,8 @@ function Conversation({
               <PromptBar
                 mode="reply"
                 operator={operator}
+                disabled={!d.access.run}
+                disabledReason={d.access.run ? undefined : (d.access.reason ?? cantSendReason(d.access.role))}
                 agent={liveAgent}
                 lockedProject={d.project}
                 locked={blocked}
@@ -655,7 +663,8 @@ function Conversation({
                 }
                 onPreview={setPreview}
                 note={action.kind === "human" ? action.hint : null}
-                onEditIssues={() => setEditingIssues((o) => !o)}
+                attachmentsOff={offline ? "Pictures, files and issues need the factory, which is unreachable" : undefined}
+                onEditIssues={offline ? undefined : () => setEditingIssues((o) => !o)}
                 issueCount={attachedIssues.length}
                 issueCap={issueCap}
                 replyActions={

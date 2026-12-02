@@ -13,7 +13,7 @@ import (
 func TestTheInboxIsEmailedOnceToThePersonItWaitsFor(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
-	a.member(op, "viewer@example.com", "bakery-blog", "viewer")
+	a.member(op, "viewer@example.com", "bakery-blog", "client")
 
 	events, _ := a.home.Events(bakeryReq)
 	repo, _ := events[1].Detail["repo"].(string)
@@ -61,7 +61,7 @@ func TestAnUnreadableRequestDoesNotStopTheInboxMail(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	a.member(op, "bad@example.com", "bakery-blog", "editor")
+	a.member(op, "bad@example.com", "bakery-blog", "developer")
 
 	events, _ := a.home.Events(bakeryReq)
 	repo, _ := events[1].Detail["repo"].(string)

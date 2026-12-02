@@ -59,11 +59,14 @@ func TestATeamAdminAnswersARequestForAccessWithItsCode(t *testing.T) {
 	if err != nil || len(req.Code) != 6 {
 		t.Fatalf("request: %+v %v", req, err)
 	}
-	if err := s.ApproveTeamRequest(kimUser, "bakery", kimUser.Email, req.Code, access.TeamOwner); !errors.Is(err, access.ErrDenied) {
+	if err := s.ApproveTeamRequest(kimUser, "bakery", kimUser.Email, req.Code, access.TeamAdmin); !errors.Is(err, access.ErrDenied) {
 		t.Fatalf("the requester approved themselves: %v", err)
 	}
-	if err := s.ApproveTeamRequest(lan, "bakery", kimUser.Email, req.Code, access.TeamClient); err != nil {
-		t.Fatalf("an Operator could not answer: %v", err)
+	if err := s.ApproveTeamRequest(lan, "bakery", kimUser.Email, req.Code, access.TeamClient); !errors.Is(err, access.ErrDenied) {
+		t.Fatalf("an Operator outside the team answered: %v", err)
+	}
+	if err := s.ApproveTeamRequest(adaUser, "bakery", kimUser.Email, req.Code, access.TeamClient); err != nil {
+		t.Fatalf("the team admin could not answer: %v", err)
 	}
 	st, _ := s.Read()
 	if st.Workspaces["bakery"].Members[kimUser.Email] != access.TeamClient {

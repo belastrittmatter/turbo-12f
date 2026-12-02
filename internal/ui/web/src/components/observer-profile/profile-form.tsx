@@ -18,13 +18,13 @@ const defaultLimits = { short: 120, long: 600, learned: 240 }
 
 const tradeoffs = ["Simple over feature-rich", "Fast over polished", "Polished over fast", "Cheap over complete", "Safe over new"]
 
-const risks = [
+export const risks = [
   { value: "careful", label: "Careful", hint: "Takes the safe option and asks before anything hard to undo." },
   { value: "balanced", label: "Balanced", hint: "Moves on routine things and asks about costly ones." },
   { value: "bold", label: "Bold", hint: "Moves fast and fixes forward; asks only about what cannot be undone." },
 ] as const
 
-const askStyles = [
+export const askStyles = [
   { value: "recommend", label: "One recommendation", hint: "Tell me what you suggest and I will approve it." },
   { value: "options", label: "The options", hint: "Show me the choices and let me pick." },
   { value: "rarely", label: "Only when it matters", hint: "Decide the small things for me and ask about the big ones." },
@@ -43,9 +43,9 @@ const fields = [
   "generalContext",
 ] as const
 
-type Draft = Required<Pick<UserProfile, (typeof fields)[number]>>
+export type Draft = Required<Pick<UserProfile, (typeof fields)[number]>>
 
-const standards: { key: keyof Draft; label: string; example: string }[] = [
+export const standards: { key: keyof Draft; label: string; example: string }[] = [
   { key: "alwaysAccept", label: "What you always accept", example: "Sensible defaults, small copy changes, the simpler layout…" },
   { key: "nonNegotiables", label: "What you never accept", example: "Losing data, fake placeholder text, a change nobody asked for…" },
   { key: "observerMustWait", label: "What should always wait for you", example: "Prices, billing, anything a customer will see first…" },
@@ -130,12 +130,14 @@ export function ProfileForm({
   onSaved,
   skipping = false,
   onBack,
+  onCancel,
   children,
 }: {
   mode: "onboarding" | "settings"
   onSaved?: () => void
   skipping?: boolean
   onBack?: () => void
+  onCancel?: () => void
   children?: ReactNode
 }) {
   const setSession = useApp((s) => s.setSession)
@@ -303,6 +305,11 @@ export function ProfileForm({
           {onBack && (
             <Button type="button" variant="outline" disabled={busy} onClick={onBack}>
               <ArrowLeft aria-hidden /> Back to connections
+            </Button>
+          )}
+          {onCancel && (
+            <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
+              Cancel
             </Button>
           )}
         </div>

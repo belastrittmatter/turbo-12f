@@ -50,6 +50,9 @@ type PromptBarSharedProps = {
   textLabel?: string
   placeholder?: string
   disabled?: boolean
+  disabledReason?: string
+  /** Why adding pictures, files and issues is off (the factory they go to is unreachable); the words still send. */
+  attachmentsOff?: string
   locked?: boolean
   lockedReason?: string
 }
@@ -102,6 +105,8 @@ export function PromptBar(props: PromptBarProps) {
     inputId = props.mode === "new" ? "conversation-text" : "answer",
     textLabel = props.mode === "new" ? "What do you want?" : "Your answer",
     disabled = false,
+    disabledReason,
+    attachmentsOff,
     locked = false,
     lockedReason = "The factory is working on this. Buttons unlock when it finishes; you can keep typing.",
   } = props
@@ -173,7 +178,9 @@ export function PromptBar(props: PromptBarProps) {
       ? hasIssues
         ? "Extra notes (optional)"
         : "Describe what to build or change"
-      : disabled
+      : disabledReason
+        ? "Sending is off for your role"
+        : disabled
         ? "The factory is working on this…"
         : locked
           ? "The factory is working — keep typing; sending unlocks when it finishes"
@@ -521,7 +528,7 @@ export function PromptBar(props: PromptBarProps) {
               setText(e.target.value)
               setSubmitError(null)
             }}
-            onPaste={draft.onPaste}
+            onPaste={attachmentsOff ? undefined : draft.onPaste}
             onKeyDown={(e) => {
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canSubmit && !blocked) {
                 e.preventDefault()
@@ -551,14 +558,15 @@ export function PromptBar(props: PromptBarProps) {
             <div className="flex min-w-0 items-center gap-1">
               <LockTip reason={lockReason} className="flex min-w-0 items-center gap-1">
               <DropdownMenu>
-                <Tip label="Add files, images, or GitHub issues">
+                <Tip label={attachmentsOff ?? "Add files, images, or GitHub issues"}>
                   <DropdownMenuTrigger
                     render={
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon-sm"
-                        disabled={blocked}
+                        disabled={blocked || Boolean(attachmentsOff)}
+                        focusableWhenDisabled={Boolean(attachmentsOff)}
                         aria-label="Add attachment"
                         className="rounded-full"
                       />
@@ -627,7 +635,14 @@ export function PromptBar(props: PromptBarProps) {
           </div>
         </div>
       </form>
-      {!can.allowed && <ConnectGate reason="No AI connected" action="Connect" className="mt-3 px-1" />}
+      {disabledReason ? (
+        <p role="status" className="text-muted-foreground mt-3 flex items-center gap-1.5 px-1 text-sm text-pretty">
+          <span className="bg-muted-foreground/60 size-1.5 shrink-0 rounded-full" aria-hidden />
+          {disabledReason}
+        </p>
+      ) : (
+        !can.allowed && <ConnectGate reason="No AI connected" action="Connect" className="mt-3 px-1" />
+      )}
       <ImagePreviewDialog image={localPreview} onClose={() => setLocalPreview(null)} />
     </>
   )

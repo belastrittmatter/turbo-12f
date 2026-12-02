@@ -30,6 +30,7 @@ type eventEntry struct {
 	noSnap     bool
 	snapSeq    int
 	snapVerSeq int
+	snapVerAt  int64
 	snapVer    snapshotVerified
 }
 

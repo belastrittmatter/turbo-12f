@@ -1,6 +1,5 @@
 import { PencilSimple } from "@phosphor-icons/react"
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import { Link } from "react-router"
 
 import { api } from "@/api/client"
 import type { TeamPage } from "@/api/types"
@@ -11,7 +10,6 @@ import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { toast } from "@/components/optics/sonner"
 import { PageHeader } from "@/components/page"
-import { cn } from "@/lib/utils"
 
 export function TeamHeader({ d, syncAfterMutation }: { d: TeamPage; syncAfterMutation: () => Promise<void> }) {
   const [editing, setEditing] = useState(false)
@@ -92,34 +90,5 @@ export function TeamHeader({ d, syncAfterMutation }: { d: TeamPage; syncAfterMut
       </form>
       <div className="turbo-plum-divider" aria-hidden />
     </header>
-  )
-}
-
-export type TeamTab = "overview" | "people"
-
-export function TeamTabs({ slug, active }: { slug: string; active: TeamTab }) {
-  const base = `/t/${encodeURIComponent(slug)}`
-  const tabs: { id: TeamTab; label: string; to: string }[] = [
-    { id: "overview", label: "Overview", to: base },
-    { id: "people", label: "People", to: `${base}/people` },
-  ]
-  return (
-    <div role="tablist" aria-label="Team sections" className="mb-6 flex gap-6 border-b">
-      {tabs.map((t) => (
-        <Link
-          key={t.id}
-          to={t.to}
-          replace
-          role="tab"
-          aria-selected={active === t.id}
-          className={cn(
-            "focus-visible:ring-ring/50 -mb-px rounded-t border-b-2 px-0.5 py-2 text-sm font-medium transition-colors outline-none focus-visible:ring-2",
-            active === t.id ? "border-primary text-foreground" : "text-muted-foreground hover:text-foreground border-transparent",
-          )}
-        >
-          {t.label}
-        </Link>
-      ))}
-    </div>
   )
 }

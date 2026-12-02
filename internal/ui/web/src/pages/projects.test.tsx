@@ -31,9 +31,9 @@ const home: Home = {
   ],
   inbox: [{ request: "c-2", title: "Add sourdough menu", what: "Waiting for your OK", kind: "signoff", lane: "L1" }],
   projectStats: [
-    { name: "shop", requests: 2, active: 1, level: "operator", healthy: true },
-    { name: "bakery-blog", requests: 1, active: 1, level: "operator", healthy: false, diagnostic: "The repository moved." },
-    { name: "quiet", requests: 0, active: 0, level: "operator", healthy: true },
+    { name: "shop", requests: 2, active: 1, role: "admin", healthy: true },
+    { name: "bakery-blog", requests: 1, active: 1, role: "admin", healthy: false, diagnostic: "The repository moved." },
+    { name: "quiet", requests: 0, active: 0, role: "admin", healthy: true },
   ],
 }
 

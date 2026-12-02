@@ -8,6 +8,7 @@ import { Loaded, PageSkeleton } from "@/components/page"
 import { PromptBar } from "@/components/prompt-bar"
 import { type RepoTarget } from "@/components/repo-picker"
 import { fetchHome } from "@/lib/home"
+import { useSendGate } from "@/components/connect-gate"
 import { useApp } from "@/lib/store"
 import { useTeamScope } from "@/lib/team-scope"
 import { usePage } from "@/lib/use-page"
@@ -25,6 +26,7 @@ export function HomePage() {
   const [connectOpen, setConnectOpen] = useState(false)
   const [connectMode, setConnectMode] = useState<"github" | "init">("github")
   const scope = useTeamScope()
+  const sendReason = useSendGate(scope.current?.slug)
   const [createdTarget, setCreatedTarget] = useState<RepoTarget | null>(null)
 
   return (
@@ -44,6 +46,8 @@ export function HomePage() {
                   projectMaxIssues={d.projectMaxIssues}
                   maxIssues={d.maxIssues}
                   operator={operator}
+                  disabled={Boolean(sendReason)}
+                  disabledReason={sendReason}
                   agent={agent.data}
                   onAgentSaved={() => agent.refetch()}
                   initialProject={initialProject}

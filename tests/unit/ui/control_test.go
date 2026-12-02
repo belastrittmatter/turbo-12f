@@ -88,7 +88,7 @@ func TestPauseResumeAndStopTheFactorysWork(t *testing.T) {
 	a := newApp(t)
 	a.workingT12(t)
 	op := a.operator()
-	viewer := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
+	viewer := a.member(op, "viewer@example.com", "bakery-blog", "pm")
 	const req = "r-20261122-100000-abab"
 	a.openedOnBakery(t, req, "lan@example.com")
 	at := "|--home|" + a.home.Dir + "|--request|" + req + "|"
@@ -185,7 +185,7 @@ func TestResumeRestartsAnAnswerTheFactoryNeverFinished(t *testing.T) {
 	a := newApp(t)
 	a.workingT12(t)
 	op := a.operator()
-	viewer := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
+	viewer := a.member(op, "viewer@example.com", "bakery-blog", "pm")
 	const req = "r-20261122-100000-abab"
 	a.openedOnBakery(t, req, "lan@example.com")
 	if rec := a.post("/api/r/"+req+"/resume", nil, op); rec.Code != http.StatusConflict {

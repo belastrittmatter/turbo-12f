@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 
@@ -13,7 +13,7 @@ const lane = (state: string) => ({ lane: "L1", title: "Menu filter", state, reas
 const overview = {
   id: "r1",
   project: "",
-  access: { editor: true, acceptor: true, run: true },
+  access: { editor: true, acceptor: true, run: true, signOff: true, manage: true },
   detailed: false,
   title: "Add a basket",
   fullTitle: "Add a basket",
@@ -132,15 +132,19 @@ test("when nothing waits for a person the page says so and what comes next", asy
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull()
 })
 
-test("a stuck part is named with its reason and a Try again button", async () => {
+test("a stuck part says what to do first and keeps its raw reason in collapsed technical details", async () => {
   resetAppStore(viewerUser)
   const post = vi.spyOn(api, "post").mockResolvedValue({ notice: "ok" })
   renderOverview({ ...overview, lanes: [{ ...lane("Stuck: needs you"), reason: "tests keep failing" }] })
 
-  expect(await screen.findByText("tests keep failing")).toBeTruthy()
+  expect(await screen.findByText("“Menu filter” stopped and needs you.")).toBeTruthy()
+  expect(screen.getByText("Try again, or tell the factory how to fix it.")).toBeTruthy()
   expect(screen.getByText(/Stuck · 1 part/)).toBeTruthy()
-  fireEvent.click(screen.getByRole("button", { name: /Try again/ }))
-  await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/build", { text: "" }), { timeout: 4000 })
+  expect(screen.queryByText("tests keep failing")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: /Technical details/ }))
+  expect(await screen.findByText("tests keep failing")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+  await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/build", { text: "", lane: "L1" }), { timeout: 4000 })
 })
 
 test("a released conversation ends the track with the flag and nothing left to do", async () => {
@@ -196,7 +200,7 @@ const draft = { ...overview, state: "asking", lanes: [], busy: false, bound: fal
 const talk = {
   id: "r1",
   project: "",
-  access: { editor: true, acceptor: true, run: true },
+  access: { editor: true, acceptor: true, run: true, signOff: true, manage: true },
   detailed: false,
   title: "Add a basket",
   fullTitle: "Add a basket",
@@ -422,7 +426,7 @@ test("a bare exit status does not stand alone when a stuck part says why", async
   resetAppStore(viewerUser)
   renderOverview({ ...overview, lanes: [{ ...lane("Stuck: needs you"), reason: "tests keep failing" }], failed: "exit status 2" })
 
-  expect(await screen.findByText("tests keep failing")).toBeTruthy()
+  expect(await screen.findByText("“Menu filter” stopped and needs you.")).toBeTruthy()
   expect(screen.queryByText("exit status 2")).toBeNull()
   expect(screen.queryByText("The build stopped with an error")).toBeNull()
 })
@@ -477,4 +481,108 @@ test("a bound cloud conversation offers the free test site online and posts to i
   await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/try", {}), { timeout: 4000 })
   expect(screen.getByText("Refused")).toBeTruthy()
   expect(screen.getByText("The factory's free test sites are all in use.")).toBeTruthy()
+})
+
+const shotFinding = (viewport: string) => ({
+  lane: "L1",
+  laneTitle: "Menu filter",
+  role: "qc",
+  step: "qa",
+  severity: "blocking",
+  rule: "qc-ui-capture",
+  message: `shots of agent-office at ${viewport} after "the page opens" were still not byte-identical after 5 s: the page is not deterministic`,
+})
+
+const unstableShots = [shotFinding("375x812"), shotFinding("768x1024"), shotFinding("1440x900")]
+
+const stuckOnShots = { ...overview, lanes: [{ ...lane("Stuck: needs you"), reason: "- [blocking] raw reason that is not the headline" }], openFindings: unstableShots }
+
+test("a blocker opens with one plain sentence, and its three viewports are one row of technical details", async () => {
+  resetAppStore(viewerUser)
+  renderOverview(stuckOnShots)
+
+  expect(await screen.findByText("The pictures of agent-office kept changing between shots, so the checks cannot tell if it looks right.")).toBeTruthy()
+  expect(screen.getByRole("button", { name: /Technical details/ }).getAttribute("aria-expanded")).toBe("false")
+  expect(screen.queryByRole("list", { name: "Findings" })).toBeNull()
+
+  fireEvent.click(screen.getByRole("button", { name: /Technical details/ }))
+  const rows = within(await screen.findByRole("list", { name: "Findings" })).getAllByRole("listitem")
+  expect(rows.filter((r) => r.textContent?.includes("qc-ui-capture"))).toHaveLength(1)
+  const chips = within(screen.getByRole("list", { name: "Findings" }).querySelector("ul[aria-label=Viewports]") as HTMLElement).getAllByRole("listitem")
+  expect(chips.map((c) => c.textContent)).toEqual(["375x812", "768x1024", "1440x900"])
+  expect(screen.getByText(/raw reason that is not the headline/)).toBeTruthy()
+})
+
+test("a note is labelled for what it does and Try again carries it to the stuck part", async () => {
+  resetAppStore(viewerUser)
+  const post = vi.spyOn(api, "post").mockResolvedValue({ notice: "ok" })
+  renderOverview(stuckOnShots)
+
+  fireEvent.click(await screen.findByRole("button", { name: "Tell the factory how to fix it" }))
+  expect(screen.queryByRole("button", { name: "Add a note" })).toBeNull()
+  const field = screen.getByLabelText("How should the factory fix it?")
+  expect((field as HTMLTextAreaElement).placeholder).toMatch(/^For example: /)
+  fireEvent.change(field, { target: { value: "  Pause the 3D loop while photographing.  " } })
+  fireEvent.click(screen.getByRole("button", { name: "Try again with your note" }))
+  await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/build", { text: "Pause the 3D loop while photographing.", lane: "L1" }), { timeout: 4000 })
+})
+
+test("Ask why answers from the part's own findings and sends the earlier messages with each question", async () => {
+  resetAppStore(viewerUser)
+  const post = vi.spyOn(api, "post").mockResolvedValueOnce({ answer: "The page never stops moving." }).mockResolvedValueOnce({ answer: "Ask the factory to pause it." })
+  renderOverview(stuckOnShots)
+
+  fireEvent.click(await screen.findByRole("button", { name: "Ask why" }))
+  fireEvent.click(screen.getByRole("button", { name: "Why did it stop?" }))
+  expect(await screen.findByText("The page never stops moving.")).toBeTruthy()
+  expect(post).toHaveBeenNthCalledWith(1, "/api/c/r1/explain", { lane: "L1", question: "Why did it stop?", history: "[]" })
+
+  fireEvent.change(screen.getByLabelText(/Ask about this part/), { target: { value: "Can I fix it myself?" } })
+  fireEvent.click(screen.getByRole("button", { name: "Send question" }))
+  expect(await screen.findByText("Ask the factory to pause it.")).toBeTruthy()
+  expect(post).toHaveBeenNthCalledWith(2, "/api/c/r1/explain", {
+    lane: "L1",
+    question: "Can I fix it myself?",
+    history: JSON.stringify([
+      { role: "user", content: "Why did it stop?" },
+      { role: "assistant", content: "The page never stops moving." },
+    ]),
+  })
+})
+
+test("Ask why without a connected agy or omp shows the amber connect state and asks nothing", async () => {
+  resetAppStore({ ...viewerUser, can: { send: { allowed: true }, startConversation: { allowed: false, reason: "Connect agy or omp under Your connections to start a conversation." }, createProject: { allowed: true } } })
+  const post = vi.spyOn(api, "post").mockResolvedValue({})
+  renderOverview(stuckOnShots)
+
+  fireEvent.click(await screen.findByRole("button", { name: "Ask why" }))
+  expect(screen.getByText("Connect agy or omp under Your connections to start a conversation.")).toBeTruthy()
+  expect(screen.getByRole("link", { name: "Connect an AI" }).getAttribute("href")).toBe("/connections")
+  expect(screen.queryByRole("button", { name: "Send question" })).toBeNull()
+  expect(post).not.toHaveBeenCalled()
+})
+
+test("the detailed overview runs Progress, Map, Blockers beside Needs you, Parts, Release beside Activity, Tool errors, Timeline, Models", async () => {
+  resetAppStore(operatorUser)
+  renderAt(stuckOnShots, "/c/r1/overview?view=detailed")
+
+  const track = await screen.findByRole("list", { name: "Progress" })
+  const heading = (name: string) => screen.getByRole("heading", { name })
+  const sequence: [string, HTMLElement][] = [
+    ["Progress", track],
+    ["Map", heading("Map")],
+    ["Blockers", heading("Blockers")],
+    ["Needs you", screen.getByRole("region", { name: "Needs you" })],
+    ["Parts", heading("Parts")],
+    ["Release", heading("Release")],
+    ["Activity", heading("Activity")],
+    ["Tool errors", await screen.findByRole("heading", { name: "Tool errors" })],
+    ["Timeline", heading("Timeline")],
+    ["Models", heading("Models")],
+  ]
+  sequence.slice(1).forEach(([name, el], i) => {
+    const [before, prev] = sequence[i]!
+    expect(prev.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING, `${name} comes after ${before}`).toBeTruthy()
+  })
+  expect(heading("Blockers").closest("div.grid")).toBe(screen.getByRole("region", { name: "Needs you" }).closest("div.grid"))
 })

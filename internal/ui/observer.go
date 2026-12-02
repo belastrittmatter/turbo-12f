@@ -144,7 +144,7 @@ func (h observerHands) Rights(req string) (observer.Rights, bool) {
 		}
 		return observer.Rights{}, false
 	}
-	return observer.Rights{Editor: a.Editor, Acceptor: a.Acceptor, Run: a.Run}, true
+	return observer.Rights{Editor: a.Caps.Answer, Acceptor: a.Caps.Answer, Run: a.Caps.Run}, true
 }
 
 func (h observerHands) Busy(req string) observer.Busy {

@@ -381,3 +381,35 @@ func TestVercelSiteIsPublishedToTheTeamAndDeletedAfterItExpires(t *testing.T) {
 		t.Fatalf("the project was not deleted at Vercel: %v", calls)
 	}
 }
+
+type secretProvider struct {
+	fakeProvider
+	got map[string]string
+}
+
+func (p *secretProvider) Publish(ctx context.Context, s Site) (Published, error) {
+	p.got = s.Secrets
+	return p.fakeProvider.Publish(ctx, s)
+}
+
+func TestAMissingIntegrationKeyRefusesTheTestSiteBeforeAnythingIsBuiltAndAKeyIsHandedToTheWorker(t *testing.T) {
+	s, _ := setup(t)
+	p := &secretProvider{fakeProvider: fakeProvider{name: "cloudflare", server: true}}
+	built := false
+	build := func(context.Context) (string, error) { built = true; return "/dist", nil }
+	cfg := Config{Limits: Limits{TTL: 2 * time.Hour, MaxLive: 3, PerProjectDay: 3}}
+	advice := "Add your Google key (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET) in the project's Environment settings for Preview."
+
+	out, err := s.Publish(context.Background(), cfg, []Provider{p}, Request{Project: "sproutdo", Needs: advice}, build)
+	if err != nil || out.State != Refused || out.Reason != advice || built || len(p.pub) != 0 {
+		t.Fatalf("outcome %+v, built %v, published %v, %v", out, built, p.pub, err)
+	}
+	if st, _ := s.StatusOf(context.Background(), "sproutdo"); st.State != Refused || st.Reason != advice {
+		t.Fatalf("the person sees %+v", st)
+	}
+
+	out, err = s.Publish(context.Background(), cfg, []Provider{p}, Request{Project: "sproutdo", Secrets: map[string]string{"GOOGLE_CLIENT_ID": "id-value"}}, build)
+	if err != nil || out.State != Live || p.got["GOOGLE_CLIENT_ID"] != "id-value" {
+		t.Fatalf("outcome %+v, worker secrets %v, %v", out, p.got, err)
+	}
+}

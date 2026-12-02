@@ -458,9 +458,10 @@ first" and never borrows another person's credential or the factory's.
 
 **Factory-wide fallback is off, and is for Operators only.** The Operator can turn it on with `T12_SHARED_CREDENTIALS=1` (where `t12 ui` or the
 Vercel function runs, and as the repository variable `T12_SHARED_CREDENTIALS` = `1` on `T12_WORKFLOW_REPO`, which also
-releases `T12_GH_TOKEN`/`GITHUB_TOKEN`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and the `AGY_OAUTH_TOKEN_B64` restore
-step to the worker). Then **an Operator** with no connection of their own runs on the factory's credentials; a regular
-user never does, whatever the flag says. The factory's own `GITHUB_TOKEN` still dispatches the worker workflow either way.
+releases `T12_GH_TOKEN`/`GITHUB_TOKEN` to the worker). Then **an Operator** with no GitHub connection of their own uses the
+factory's GitHub account; a regular user never does, whatever the flag says. **agy and omp are never shared:** a run uses only the
+agy and omp connections of the person who started its conversation (a retry or resume by someone else keeps using the
+starter's), never another member's and never the factory's own. The factory's own `GITHUB_TOKEN` still dispatches the worker workflow either way.
 
 **What needs a connection.** Starting or continuing a conversation (composer, board Start, answer, build, retry, resume)
 needs an AI: agy, or omp with an Anthropic key, an OpenAI key or omp's sign-in. Creating a project, which creates its repository

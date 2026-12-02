@@ -103,7 +103,7 @@ export function SettingsTab() {
                           ? "The factory is already working on this."
                           : d.canBuild
                             ? "Runs the whole build again from the plan."
-                            : "Only the person who accepts this conversation, or an Operator, can start a build."}
+                            : "Only a Developer or Admin of the team can start a build."}
                     </ActionRow>
                     <ActionRow
                       title="Test site"

@@ -43,7 +43,7 @@ func (r *run) handleSendBack(ctx *Ctx, state *lane, step string, out Outcome, qu
 	}
 	hash := rootHash(step, hashInput)
 	var advice StrategistChoice
-	if _, matched := cfg.Rules.Match(step, record.Blocking); cfg.Strategist != nil && !out.Conflict && !sizeCap && (!matched || state.hashes[hash] == 1) {
+	if _, matched := cfg.Rules.Match(step, record.Blocking); cfg.Strategist != nil && !out.Conflict && !out.FixByEngineer && !sizeCap && (!matched || state.hashes[hash] == 1) {
 		c, err := cfg.Strategist(StrategistCall{Ctx: *ctx, Step: step, Findings: out.Findings, Repeat: matched})
 		switch {
 		case err != nil:

@@ -138,7 +138,7 @@ func (s *Server) setTeamIcon(w http.ResponseWriter, r *http.Request, v viewer) {
 	}
 	slug := strings.TrimSpace(r.PathValue("team"))
 	if err := s.Access.SetTeamIcon(v.User, slug, d); err != nil {
-		s.denyAccessErr(w, err, "only an Operator or team Owner can change the team's icon")
+		s.denyAccessErr(w, err, "only a team admin can change the team's icon")
 		return
 	}
 	okJSON(w, fields{"notice": "Team icon saved.", "icon": d})

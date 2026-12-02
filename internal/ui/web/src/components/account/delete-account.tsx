@@ -3,6 +3,7 @@ import { Link } from "react-router"
 
 import { api } from "@/api/client"
 import type { AccountSettingsPage } from "@/api/types"
+import { FactoryAccounts } from "@/components/account/factory-accounts"
 import { SettingsGroup, SettingsRow, SettingsRows } from "@/components/account/settings-group"
 import { Confirm } from "@/components/confirm"
 import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
@@ -33,6 +34,9 @@ export function OperatorTools() {
           }
         />
       </SettingsRows>
+      <div className="mt-6">
+        <FactoryAccounts />
+      </div>
     </SettingsGroup>
   )
 }
@@ -70,7 +74,7 @@ export function DeleteAccount({ d, refetch }: { d: AccountSettingsPage; refetch:
             {d.teams.some((t) => t.canManage) && (
               <div className="mt-2 flex flex-wrap gap-2">
                 {d.teams
-                  .filter((t) => t.role === "owner")
+                  .filter((t) => t.role === "admin")
                   .map((t) => (
                     <Button key={t.slug} render={<Link to={`/t/${encodeURIComponent(t.slug)}/people`} />} variant="outline" size="sm">
                       Open {t.name} people

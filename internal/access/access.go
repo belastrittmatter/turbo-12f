@@ -14,12 +14,6 @@ import (
 )
 
 const (
-	Viewer = "viewer"
-	Editor = "editor"
-	Client = "client"
-)
-
-const (
 	LinkTTL           = 15 * time.Minute
 	SignInEvery       = time.Minute
 	SessionTTL        = 30 * 24 * time.Hour

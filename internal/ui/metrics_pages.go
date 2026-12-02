@@ -87,7 +87,7 @@ func (s *Server) sloppinessPage(w http.ResponseWriter, r *http.Request, v viewer
 			s.fail(w, err)
 			return
 		}
-		if _, granted := st.Level(v.User, project); !granted && !v.User.Operator {
+		if st.RoleIn(v.User, project) == "" {
 			notFound(w)
 			return
 		}

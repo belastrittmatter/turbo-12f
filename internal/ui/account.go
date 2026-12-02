@@ -21,10 +21,10 @@ type accountTeamView struct {
 }
 
 type accountProjectView struct {
-	Name  string          `json:"name"`
-	Level string          `json:"level"`
-	Via   string          `json:"via"`
-	Team  *projectTeamRef `json:"team,omitempty"`
+	Name string          `json:"name"`
+	Role string          `json:"role"`
+	Via  string          `json:"via"`
+	Team *projectTeamRef `json:"team,omitempty"`
 }
 
 type accountSettingsPage struct {
@@ -86,18 +86,19 @@ func (s *Server) accountSettingsPage(w http.ResponseWriter, r *http.Request, v v
 	slices.Sort(seen)
 	projects := make([]accountProjectView, 0, len(seen))
 	for _, name := range seen {
-		level, _ := st.Level(v.User, name)
-		p := accountProjectView{Name: name, Level: level, Via: "direct"}
+		role := st.RoleIn(v.User, name)
+		p := accountProjectView{Name: name, Role: role, Via: "direct"}
 		if wt, ok := st.TeamOfProject(name); ok {
 			p.Team = &projectTeamRef{Slug: wt.Slug, Name: wt.Name}
 		}
+		_, inTeam := st.TeamOfProject(name)
 		switch {
-		case v.User.Operator:
-			p.Via = "operator"
-		case st.Teams[name][email] == level:
+		case st.Teams[name][email] == role:
 			p.Via = "direct"
-		case p.Team != nil:
+		case inTeam:
 			p.Via = "team"
+		default:
+			p.Via = "operator"
 		}
 		projects = append(projects, p)
 	}

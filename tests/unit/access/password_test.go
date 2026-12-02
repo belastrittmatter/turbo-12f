@@ -124,7 +124,7 @@ func TestRedeemWithPasswordSetsPasswordOnBootstrapAndInvite(t *testing.T) {
 		t.Fatalf("sign in after bootstrap password: %v", err)
 	}
 
-	inv, err := s.Invite(lan, "bakery-blog", "baker@example.com", access.Editor, access.InviteOptions{Password: "invite-pw-123"})
+	inv, err := s.Invite(lan, "bakery-blog", "baker@example.com", access.TeamDeveloper, access.InviteOptions{Password: "invite-pw-123"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestTailscaleLinkingFlows(t *testing.T) {
 		t.Fatalf("operator user = %+v, want tailscale op-ts@github", op)
 	}
 
-	if _, err := s.Invite(op, "demo", "alice@example.com", access.Editor, access.InviteOptions{Tailscale: "alice-ts@github"}); err != nil {
+	if _, err := s.Invite(op, "demo", "alice@example.com", access.TeamDeveloper, access.InviteOptions{Tailscale: "alice-ts@github"}); err != nil {
 		t.Fatalf("invite with credentials: %v", err)
 	}
 	if _, u, ok, err := s.SignInTailscale("alice-ts@github"); err != nil || !ok || u.Email != "alice@example.com" {
@@ -198,7 +198,7 @@ func TestTailscaleLinkingFlows(t *testing.T) {
 		t.Fatalf("a second sign-up overwrote the tailscale mapping: ok=%v err=%v", ok, err)
 	}
 
-	if _, err := s.Invite(op, "demo", "carol@example.com", access.Viewer, access.InviteOptions{}); err != nil {
+	if _, err := s.Invite(op, "demo", "carol@example.com", access.TeamPM, access.InviteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.LinkOwnTailscale(access.User{Email: "carol@example.com"}, "bela-ts@github"); !errors.Is(err, access.ErrTailscaleClaimed) {
@@ -218,7 +218,7 @@ func TestTailscaleNamespaceDisjointnessAndSessionRevocation(t *testing.T) {
 	if err := s.SetTailscale(lan, lan.Email, "alice@example.com"); err != nil {
 		t.Fatalf("SetTailscale: %v", err)
 	}
-	if _, err := s.Invite(lan, "demo", "alice@example.com", access.Viewer, access.InviteOptions{}); !errors.Is(err, access.ErrTailscaleClaimed) {
+	if _, err := s.Invite(lan, "demo", "alice@example.com", access.TeamPM, access.InviteOptions{}); !errors.Is(err, access.ErrTailscaleClaimed) {
 		t.Fatalf("invite email colliding with Tailscale alias: got %v, want ErrTailscaleClaimed", err)
 	}
 	if _, err := s.SignUp("alice@example.com", access.SignUpOptions{Local: true}); !errors.Is(err, access.ErrTailscaleClaimed) {
@@ -256,14 +256,14 @@ func TestTailscaleNamespaceDisjointnessAndSessionRevocation(t *testing.T) {
 		t.Fatalf("session survived SetUserPassword: ok=%v err=%v", ok, err)
 	}
 
-	inv, err := s.Invite(lan, "demo", "dana@example.com", access.Editor, access.InviteOptions{Password: "invite-pw-123", Tailscale: "dana-ts@github"})
+	inv, err := s.Invite(lan, "demo", "dana@example.com", access.TeamDeveloper, access.InviteOptions{Password: "invite-pw-123", Tailscale: "dana-ts@github"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Invite(lan, "demo", "dana@example.com", access.Viewer, access.InviteOptions{Password: "overwrite-pw-123"}); !errors.Is(err, access.ErrBadInput) {
+	if _, err := s.Invite(lan, "demo", "dana@example.com", access.TeamPM, access.InviteOptions{Password: "overwrite-pw-123"}); !errors.Is(err, access.ErrBadInput) {
 		t.Fatalf("expected ErrBadInput overwriting existing password on invite, got %v", err)
 	}
-	if _, err := s.Invite(lan, "demo", "dana@example.com", access.Viewer, access.InviteOptions{Tailscale: "other-dana@github"}); !errors.Is(err, access.ErrBadInput) {
+	if _, err := s.Invite(lan, "demo", "dana@example.com", access.TeamPM, access.InviteOptions{Tailscale: "other-dana@github"}); !errors.Is(err, access.ErrBadInput) {
 		t.Fatalf("expected ErrBadInput overwriting existing Tailscale on invite, got %v", err)
 	}
 	preRedeemSess, _, err := s.SignInPassword("dana@example.com", "invite-pw-123")

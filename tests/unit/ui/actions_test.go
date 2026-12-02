@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/observer"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -64,15 +63,15 @@ func TestAMemberTakenOffTheTeamCannotActOnTheirOwnRequest(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	ed := a.member(op, "ed@example.com", "bakery-blog", "editor")
+	ed := a.member(op, "ed@example.com", "bakery-blog", "developer")
 	const req = "r-20261122-100000-abab"
 	a.openedOnBakery(t, req, "ed@example.com")
 	if page := decode[requestPayload](t, a.get("/api/r/"+req, ed)); !page.Access.Acceptor || !page.Access.Editor || !page.Bound {
 		t.Fatalf("the Editor's Request tab: %+v", page)
 	}
 
-	if rec := a.post("/api/access/level", url.Values{"email": {"ed@example.com"}, "project": {"bakery-blog"}, "level": {"viewer"}}, op); rec.Code != http.StatusOK {
-		t.Fatalf("downgrade to viewer: %d %s", rec.Code, rec.Body.String())
+	if rec := a.post("/api/access/level", url.Values{"email": {"ed@example.com"}, "project": {"bakery-blog"}, "level": {"client"}}, op); rec.Code != http.StatusOK {
+		t.Fatalf("downgrade to client: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := a.post("/api/r/"+req+"/build", nil, ed); rec.Code != http.StatusForbidden {
 		t.Errorf("a downgraded viewer built: %d", rec.Code)
@@ -101,7 +100,7 @@ func TestAViewerInvitedToTestMarksAndReports(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	viewer := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
+	viewer := a.member(op, "viewer@example.com", "bakery-blog", "client")
 	const req = "r-20261122-100000-abab"
 	a.openedOnBakery(t, req, "lan@example.com")
 
@@ -689,7 +688,7 @@ func TestRequestActionStatusMappingsAndObserverRightsErrorLog(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	viewer := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
+	viewer := a.member(op, "viewer@example.com", "bakery-blog", "pm")
 
 	if rec := a.post("/api/r/r-20261122-100000-ffff/answer", url.Values{"text": {"hello"}}, op); rec.Code != http.StatusNotFound {
 		t.Errorf("missing request status = %d, want %d", rec.Code, http.StatusNotFound)
@@ -751,7 +750,7 @@ func TestDemotedOperatorAndBadEmailOnBugbashInvite(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	op2Sess := a.member(op, "minh@example.com", "bakery-blog", "editor")
+	op2Sess := a.member(op, "minh@example.com", "bakery-blog", "developer")
 	st, err := a.acc.Read()
 	if err != nil {
 		t.Fatal(err)
@@ -765,9 +764,6 @@ func TestDemotedOperatorAndBadEmailOnBugbashInvite(t *testing.T) {
 
 	const req = "r-20261122-100000-abac"
 	a.openedOnBakery(t, req, "lan@example.com")
-	if _, err := a.acc.Invite(operatorOf(st), "bakery-blog", "lan@example.com", "viewer", access.InviteOptions{}); err != nil {
-		t.Fatal(err)
-	}
 	st, err = a.acc.Read()
 	if err != nil {
 		t.Fatal(err)
@@ -775,14 +771,9 @@ func TestDemotedOperatorAndBadEmailOnBugbashInvite(t *testing.T) {
 	if err := a.acc.SetOperator(st.Users[1], "lan@example.com", false); err != nil {
 		t.Fatal(err)
 	}
-	if rec := a.post("/api/r/"+req+"/bugbash/invite", url.Values{"email": {"tess@example.com"}}, op); rec.Code != http.StatusForbidden {
-		t.Fatalf("demoted Operator invite status = %d %s, want 403", rec.Code, rec.Body.String())
-	}
-	if err := a.acc.SetLevel(st.Users[1], "bakery-blog", "lan@example.com", "editor"); err != nil {
-		t.Fatal(err)
-	}
+	// The Operator flag never gave this: lan invites as the admin of the project's team, demoted or not.
 	if rec := a.post("/api/r/"+req+"/bugbash/invite", url.Values{"email": {"tess@example.com"}}, op); rec.Code != http.StatusOK {
-		t.Fatalf("demoted Operator restored to project Editor invite status = %d %s, want 200", rec.Code, rec.Body.String())
+		t.Fatalf("demoted Operator who is the team's admin: invite status = %d %s, want 200", rec.Code, rec.Body.String())
 	}
 	_ = op2Sess
 }

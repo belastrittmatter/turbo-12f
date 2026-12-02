@@ -1,7 +1,7 @@
 import { CheckCircle } from "@phosphor-icons/react"
 import { Link } from "react-router"
 
-import type { Approval, ProjectPage } from "@/api/types"
+import type { Approval, InboxItem, ProjectPage } from "@/api/types"
 import { CommandApprovals } from "@/components/command-approvals"
 import { Confirm } from "@/components/confirm"
 import { Button } from "@/components/optics/button"
@@ -14,8 +14,23 @@ import { cn } from "@/lib/utils"
 
 const rowClass = "relative flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3 pr-4 pl-5"
 
-function Edge({ danger }: { danger?: boolean }) {
-  return <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", danger ? "kerb-danger" : "kerb")} />
+function Edge({ danger, warn }: { danger?: boolean; warn?: boolean }) {
+  return <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", danger ? "kerb-danger" : warn ? "bg-warning" : "kerb")} />
+}
+
+function KeyRow({ item }: { item: InboxItem }) {
+  return (
+    <li className={rowClass}>
+      <Edge warn />
+      <div className="min-w-0 flex-1 basis-64">
+        <p className="truncate font-medium">{item.what}</p>
+        <p className="text-muted-foreground font-mono text-xs break-all">{(item.vars ?? []).join(", ")}</p>
+      </div>
+      <Button size="sm" render={<Link to={item.link ?? "/"} />} nativeButton={false}>
+        Add key
+      </Button>
+    </li>
+  )
 }
 
 function DecisionRow({ need, run, pending }: { need: Extract<Need, { kind: "decision" }>; run: ReturnType<typeof useActions>["run"]; pending: boolean }) {
@@ -110,7 +125,11 @@ export function NeedsYou({
         <span className="text-muted-foreground text-xs font-normal tabular-nums">{total}</span>
       </h2>
       <ul className="divide-y border-t">
-        {needs.map((need) => (need.kind === "decision" ? <DecisionRow key={need.key} need={need} run={run} pending={pending} /> : <StoppedRow key={need.key} need={need} />))}
+        {needs.map((need) => {
+          if (need.kind === "stopped") return <StoppedRow key={need.key} need={need} />
+          if (need.item.kind === "key") return <KeyRow key={need.key} item={need.item} />
+          return <DecisionRow key={need.key} need={need} run={run} pending={pending} />
+        })}
       </ul>
       {approvals.length > 0 && (
         <div className={cn("relative px-5 py-3", needs.length > 0 && "border-t")}>

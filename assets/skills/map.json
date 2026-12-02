@@ -7,6 +7,7 @@
     "diagnosing-bugs": {"source": "the diagnosing-bugs skill, adapted", "sha256": "4493fe9630c17813c25b3aa23f2e7ab4c26501d3159a322bfe529a66d9a0d1fc"},
     "engineer": {"source": "the tdd skill, adapted for the Engineer", "sha256": "18aafc0eb076715ede114b1d964a49d43e474b1d0ae940e2dc18608412652434"},
     "frontend-design": {"source": "the frontend-design skill, adapted for the Engineer", "sha256": "0330b636535dcd72982593d77b167dd04590c9ca6f6644a4d42fe8c500687f2a", "when": ["ui"]},
+    "integrations": {"source": "written for the factory; provider facts from each vendor's developer documentation", "sha256": "00b1f30fa195c953e0a963b67b4ac8f21669094fb8142721b4beb621615d852e", "when": ["integrations"]},
     "pick-ui-library": {"source": "the pick-ui-library skill of github.com/emilkowalski/skills, adapted for the Engineer", "sha256": "f60198be1e94de7585d7a4109b8533df365e16daa8f29427d76cd7210eeba213", "when": ["ui"]},
     "testing-principles": {"source": "the principle-test-behavior-not-implementation skill", "sha256": "152fd950138a1f996d2f5e98ce336ba0861b2137ada06887339f4e4e4bb8fb65"},
     "code-review": {"source": "the code-review skill, adapted", "sha256": "2ec60a4f1ed5932fbb01f19c621fd4e115e2a7807f2cd6287acf4a59c2ffa7df"},
@@ -17,7 +18,7 @@
   "roles": {
     "context-creator": ["grilling", "domain-modeling"],
     "analyzer": ["diagnosing-bugs"],
-    "engineer": ["engineer", "testing-principles", "frontend-design", "pick-ui-library"],
+    "engineer": ["engineer", "testing-principles", "frontend-design", "pick-ui-library", "integrations"],
     "code-review": ["code-review"],
     "red-team": ["pr-security-review"],
     "deslop": ["principle-subtract-before-you-add", "principle-laziness-protocol"]

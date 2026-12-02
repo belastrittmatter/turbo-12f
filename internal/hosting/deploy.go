@@ -45,6 +45,8 @@ type CloudflareDeploy struct {
 	Project Project
 	D1Names map[string]string
 	Domain  string
+	// Secrets are set on the Worker as secret text after the deploy: the integration keys of the environment it serves.
+	Secrets map[string]string
 }
 
 type CloudflareResult struct {

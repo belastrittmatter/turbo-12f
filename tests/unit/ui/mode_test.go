@@ -50,7 +50,7 @@ func TestOnlyAnOperatorSwitchesTheFactoryModeAndNewJobsRunUnderIt(t *testing.T) 
 	}
 	a.srv = (&ui.Server{Home: a.home, Access: a.acc, BaseURL: base, Log: a.log, T12: fake}).Handler()
 	op := a.operator()
-	ed := a.member(op, "ed@example.com", "bakery-blog", "editor")
+	ed := a.member(op, "ed@example.com", "bakery-blog", "developer")
 
 	got := decode[modePayload](t, a.get("/api/mode", ed))
 	if got.Mode != "default" || got.CanChange || len(got.Modes) != 4 || got.Modes[0].Label != "Request Review" || got.Modes[0].Description != "Every command requires approval" {
@@ -92,9 +92,9 @@ func TestACommandWaitsForItsRequestsAcceptorOrAnOperator(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	ed := a.member(op, "ed@example.com", "bakery-blog", "editor")
-	viewer := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
-	florist := a.member(op, "fl@example.com", "florist", "editor")
+	ed := a.member(op, "ed@example.com", "bakery-blog", "developer")
+	viewer := a.member(op, "viewer@example.com", "bakery-blog", "client")
+	florist := a.member(op, "fl@example.com", "florist", "developer")
 	const req = "r-20261122-100000-abab"
 	a.openedOnBakery(t, req, "ed@example.com")
 	askFor := func(request, command string) string {

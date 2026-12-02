@@ -217,6 +217,7 @@ func (a *app) operator() string {
 // member is an account the Operator invites onto project at level, signed in through its mailed link.
 func (a *app) member(op, email, project, level string) string {
 	a.t.Helper()
+	a.ensureTeam(op, project)
 	before := a.log.Len()
 	rec := a.post("/api/access/invite", url.Values{"email": {email}, "project": {project}, "level": {level}}, op)
 	if rec.Code != http.StatusOK {
@@ -227,6 +228,52 @@ func (a *app) member(op, email, project, level string) string {
 		a.t.Fatalf("no link for %s in %q", email, a.log.String()[before:])
 	}
 	return a.signIn(m[1], "")
+}
+
+// ensureTeam puts a project in a team its Operator administers. The Operator flag grants nothing inside a team, so once
+// a project has people the Operator must be a member of its team to keep acting on it.
+func (a *app) ensureTeam(session, project string) {
+	a.t.Helper()
+	u, ok, err := a.acc.User(session)
+	if err != nil || !ok {
+		a.t.Fatalf("no account behind session: %v %v", ok, err)
+	}
+	st, err := a.acc.Read()
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	if _, in := st.TeamOfProject(project); in {
+		return
+	}
+	wt, err := a.acc.CreateTeam(u, "", "Team of "+project, "")
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	if err := a.acc.AssignProjectToTeam(u, project, wt.Slug); err != nil {
+		a.t.Fatal(err)
+	}
+}
+
+// admin is a team admin of the project's team: the one role besides Operator-on-unclaimed that manages people.
+func (a *app) admin(op, email, project string) string {
+	a.t.Helper()
+	session := a.member(op, email, project, "developer")
+	u, _, err := a.acc.User(op)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	st, err := a.acc.Read()
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	wt, ok := st.TeamOfProject(project)
+	if !ok {
+		a.t.Fatalf("%s has no team", project)
+	}
+	if _, _, err := a.acc.InviteTeamMember(u, wt.Slug, email, "admin", access.InviteOptions{}); err != nil {
+		a.t.Fatal(err)
+	}
+	return session
 }
 
 type homePayload struct {
@@ -306,11 +353,11 @@ func TestAMemberSeesOnlyTheirTeamsProjectAndNothingOfAnother(t *testing.T) {
 		t.Fatalf("the Operator's home: %+v", home)
 	}
 
-	rec := a.post("/api/access/invite", url.Values{"email": {"baker@example.com"}, "project": {"bakery-blog"}, "level": {"viewer"}}, op)
+	rec := a.post("/api/access/invite", url.Values{"email": {"baker@example.com"}, "project": {"bakery-blog"}, "level": {"pm"}}, op)
 	if notice := decode[struct {
 		Ok     bool
 		Notice string
-	}](t, rec); rec.Code != http.StatusOK || !notice.Ok || notice.Notice != "Invited baker@example.com to bakery-blog as viewer." {
+	}](t, rec); rec.Code != http.StatusOK || !notice.Ok || notice.Notice != "Invited baker@example.com to bakery-blog as pm." {
 		t.Fatalf("invite: %d %s", rec.Code, rec.Body.String())
 	}
 	m := linkRe.FindStringSubmatch(a.log.String())
@@ -328,7 +375,7 @@ func TestAMemberSeesOnlyTheirTeamsProjectAndNothingOfAnother(t *testing.T) {
 	if rec := a.get("/api/access", member); rec.Code != http.StatusNotFound {
 		t.Errorf("a Member opened the access page: %d", rec.Code)
 	}
-	if rec := a.post("/api/access/invite", url.Values{"email": {"x@example.com"}, "project": {"florist"}, "level": {"editor"}}, member); rec.Code != http.StatusForbidden {
+	if rec := a.post("/api/access/invite", url.Values{"email": {"x@example.com"}, "project": {"florist"}, "level": {"developer"}}, member); rec.Code != http.StatusForbidden {
 		t.Errorf("a Member invited someone: %d", rec.Code)
 	}
 }
@@ -337,7 +384,7 @@ func TestTheAccessPageAndItsActionsAreForOperators(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	a.member(op, "ed@example.com", "bakery-blog", "editor")
+	a.member(op, "ed@example.com", "bakery-blog", "developer")
 
 	page := decode[struct {
 		Users []struct {
@@ -350,7 +397,7 @@ func TestTheAccessPageAndItsActionsAreForOperators(t *testing.T) {
 		}
 	}](t, a.get("/api/access", op))
 	if len(page.Users) != 2 || page.Users[0].Email != "ed@example.com" || page.Users[0].Operator || !page.Users[1].Operator ||
-		len(page.Teams) != 1 || page.Teams[0].Project != "bakery-blog" || page.Teams[0].Members[0].Level != "editor" {
+		len(page.Teams) != 1 || page.Teams[0].Project != "bakery-blog" || page.Teams[0].Members[0].Level != "developer" {
 		t.Fatalf("access page: %+v", page)
 	}
 	notice := func(rec *httptest.ResponseRecorder) string {
@@ -360,7 +407,7 @@ func TestTheAccessPageAndItsActionsAreForOperators(t *testing.T) {
 		}
 		return decode[struct{ Notice string }](t, rec).Notice
 	}
-	if n := notice(a.post("/api/access/level", url.Values{"email": {"ed@example.com"}, "project": {"bakery-blog"}, "level": {"viewer"}}, op)); n != "ed@example.com is now viewer on bakery-blog." {
+	if n := notice(a.post("/api/access/level", url.Values{"email": {"ed@example.com"}, "project": {"bakery-blog"}, "level": {"pm"}}, op)); n != "ed@example.com is now pm on bakery-blog." {
 		t.Errorf("level notice %q", n)
 	}
 	if n := notice(a.post("/api/access/level", url.Values{"email": {"ed@example.com"}, "project": {"bakery-blog"}, "level": {""}}, op)); n != "ed@example.com is off the bakery-blog team." {
@@ -375,11 +422,11 @@ func TestTheAccessPageAndItsActionsAreForOperators(t *testing.T) {
 	if n := notice(a.post("/api/access/transfer", url.Values{"email": {"ed@example.com"}}, op)); n != "You handed the Operator role to ed@example.com." {
 		t.Errorf("transfer notice %q", n)
 	}
-	if rec := a.post("/api/access/invite", url.Values{"email": {"not an address"}, "project": {"bakery-blog"}, "level": {"viewer"}}, a.signInAs(t, "ed@example.com")); rec.Code != http.StatusBadRequest ||
+	if rec := a.post("/api/access/invite", url.Values{"email": {"not an address"}, "project": {"bakery-blog"}, "level": {"pm"}}, a.signInAs(t, "ed@example.com")); rec.Code != http.StatusBadRequest ||
 		decode[errorBody](t, rec).Error == "" {
 		t.Errorf("a bad address: %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := a.post("/api/access/invite", url.Values{"email": {"x@example.com"}, "project": {"bakery-blog"}, "level": {"viewer"}}, op); rec.Code != http.StatusForbidden {
+	if rec := a.post("/api/access/invite", url.Values{"email": {"x@example.com"}, "project": {"bakery-blog"}, "level": {"pm"}}, op); rec.Code != http.StatusForbidden {
 		t.Errorf("a former Operator invited: %d", rec.Code)
 	}
 }
@@ -429,7 +476,7 @@ type decisionPayload struct {
 func TestAViewerReadsAndAnEditorsAnswerReachesTheFactoryUnderTheirName(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
-	viewer, editor := a.member(op, "viewer@example.com", "bakery-blog", "viewer"), a.member(op, "editor@example.com", "bakery-blog", "editor")
+	viewer, editor := a.member(op, "viewer@example.com", "bakery-blog", "client"), a.member(op, "editor@example.com", "bakery-blog", "developer")
 	if _, err := a.home.WriteDecision(record.Decision{Request: bakeryReq, Kind: "decided-for-you", Question: "Who sees a new comment?", Options: []string{"everyone", "Lan first"},
 		Choice: "Lan first", Reason: "<script>alert(1)</script> moderation stops spam", By: "factory:context-creator", DecidedForYou: true}); err != nil {
 		t.Fatal(err)
@@ -568,7 +615,7 @@ func TestTheConversationNamesWhoWroteAndWhatTheAcceptorStillMustSay(t *testing.T
 func TestTheEvidenceViewsFollowTheirAudienceAndTheScorecardWritesNothing(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
-	viewer := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
+	viewer := a.member(op, "viewer@example.com", "bakery-blog", "pm")
 	for _, path := range []string{"/report", "/report?view=detailed", "/acceptance", "/acceptance?view=detailed", "/trace"} {
 		if rec := a.get("/api/r/"+bakeryReq+path, viewer); rec.Code != http.StatusOK {
 			t.Errorf("the Viewer's %s: %d %s", path, rec.Code, rec.Body.String())
@@ -673,7 +720,7 @@ func (p prefsPayload) has(key string) bool {
 func TestPreferencesAreReadByTheTeamAndChangedByOperatorsThroughConfigSet(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
-	viewer, outsider := a.member(op, "viewer@example.com", "bakery-blog", "viewer"), a.member(op, "florist@example.com", "florist", "editor")
+	viewer, outsider := a.member(op, "viewer@example.com", "bakery-blog", "pm"), a.member(op, "florist@example.com", "florist", "developer")
 
 	page := a.get("/api/p/bakery-blog/preferences", viewer)
 	plain := decode[prefsPayload](t, page)
@@ -787,7 +834,7 @@ func TestStartingARequestChecksTheProjectAndTheRole(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	viewer, editor := a.member(op, "viewer@example.com", "bakery-blog", "viewer"), a.member(op, "editor@example.com", "bakery-blog", "editor")
+	viewer, editor := a.member(op, "viewer@example.com", "bakery-blog", "pm"), a.member(op, "editor@example.com", "bakery-blog", "developer")
 	if h := decode[homePayload](t, a.get("/api/home", editor)); len(h.Projects) != 1 || h.Projects[0] != "bakery-blog" {
 		t.Fatalf("the Editor may start on %v", h.Projects)
 	}

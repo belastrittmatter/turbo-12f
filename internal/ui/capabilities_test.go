@@ -56,14 +56,14 @@ func TestACapabilityFollowsWhatThePersonConnected(t *testing.T) {
 	}
 }
 
-func TestTheFactorysSharedCredentialsOpenTheGatesOnlyForOperators(t *testing.T) {
+func TestTheFactorysSharedCredentialsStandInForGitHubOnlyAndOnlyForOperators(t *testing.T) {
 	projectenvtest.UseKey(t)
 	f := newAccountFixture(t)
 	f.addUser(t, "ada@example.com")
 
 	t.Setenv(connections.SharedEnv, "1")
-	if c := f.srv.capabilitiesOf("op@example.com"); !c.StartConversation.Allowed || !c.CreateProject.Allowed {
-		t.Fatalf("an Operator with shared credentials on: %+v", c)
+	if c := f.srv.capabilitiesOf("op@example.com"); c.StartConversation.Allowed || c.StartConversation.Reason != reasonNoAI || !c.CreateProject.Allowed {
+		t.Fatalf("an Operator with shared credentials on still needs their own agy or omp: %+v", c)
 	}
 	if c := f.srv.capabilitiesOf("ada@example.com"); c.StartConversation.Allowed || c.CreateProject.Allowed {
 		t.Fatalf("a regular user must connect their own even with shared credentials on: %+v", c)
@@ -71,6 +71,31 @@ func TestTheFactorysSharedCredentialsOpenTheGatesOnlyForOperators(t *testing.T) 
 	t.Setenv(connections.SharedEnv, "")
 	if c := f.srv.capabilitiesOf("op@example.com"); c.StartConversation.Allowed || c.CreateProject.Allowed {
 		t.Fatalf("an Operator with shared credentials off connects their own too: %+v", c)
+	}
+}
+
+func TestATeammatesAIDoesNotOpenAPersonsGate(t *testing.T) {
+	projectenvtest.UseKey(t)
+	t.Setenv(connections.SharedEnv, "1")
+	f := newAccountFixture(t)
+	f.addUser(t, "ada@example.com")
+	f.addUser(t, "bob@example.com")
+	connectAI(t, f, "ada@example.com")
+	if c := f.srv.capabilitiesOf("bob@example.com"); c.StartConversation.Allowed {
+		t.Fatalf("bob started on ada's connection: %+v", c)
+	}
+	if err := f.srv.requireAI("bob@example.com"); err == nil {
+		t.Fatal("bob passed the AI gate on ada's connection")
+	}
+}
+
+func TestSharedCredentialsNeverMakeAHarnessAvailable(t *testing.T) {
+	host := map[string]harnessAvailability{"agy": {Installed: true, Connected: true}, "omp": {Installed: true, Connected: true}}
+	mine := map[string]connections.Status{"omp": {Kind: "omp", Connected: true}}
+	t.Setenv(connections.SharedEnv, "1")
+	got := personalAvailability(host, mine)
+	if got["agy"].Connected || got["agy"].Reason == "" || !got["omp"].Connected {
+		t.Fatalf("availability = %+v", got)
 	}
 }
 

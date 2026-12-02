@@ -11,14 +11,8 @@ import { Label } from "@/components/optics/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/optics/select"
 import { CopyButton } from "@/components/ui-kit"
 import { fetchHome } from "@/lib/home"
+import { teamRoleOptions } from "@/lib/roles"
 import { useApp } from "@/lib/store"
-
-export const teamRoleOptions: { value: TeamRole; label: string; hint: string }[] = [
-  { value: "owner", label: "Owner", hint: "Factory · manages the team and its people" },
-  { value: "member", label: "Member", hint: "Factory · builds and answers in every team project" },
-  { value: "viewer", label: "Viewer", hint: "Factory · reads every team project with its checks" },
-  { value: "client", label: "Client", hint: "Asks for work, answers and signs off; sees the client view" },
-]
 
 type Invited = { email: string; role: TeamRole; notice: string; inviteLink?: string }
 
@@ -37,7 +31,7 @@ export function TeamSetupPanel({ onDone, onCreated }: { onDone: (slug: string | 
   const [team, setTeam] = useState<{ slug: string; name: string } | null>(null)
 
   const [inviteEmail, setInviteEmail] = useState("")
-  const [inviteRole, setInviteRole] = useState<TeamRole>("member")
+  const [inviteRole, setInviteRole] = useState<TeamRole>("developer")
   const [inviting, setInviting] = useState(false)
   const [inviteError, setInviteError] = useState<string | null>(null)
   const [invited, setInvited] = useState<Invited[]>([])

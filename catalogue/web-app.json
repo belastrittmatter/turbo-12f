@@ -3,6 +3,7 @@
   "version": 2,
   "title": "Web app",
   "template": "templates/web-react",
+  "choose_when": "Something people use and change every day with their own data after signing in: a to-do list, a tracker, a booking tool, a game with saved progress. No 3D scene.",
   "project": {
     "stack": "React with Optics components (Base UI) and Tailwind CSS, built by Vite; a Hono API with accounts on Cloudflare Workers, data in D1, TypeScript strict, Vitest",
     "cage_image": "t12-web-blog:2",

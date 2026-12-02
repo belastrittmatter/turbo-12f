@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
@@ -201,16 +202,28 @@ FROM events WHERE stream = ANY($1::text[]) GROUP BY 1`, db.TextArray(scopes))
 
 const KindSummary = "ui-home-summary"
 
+const summariesTTL = 5 * time.Second
+
+func (s Store) summaries() *db.ReadCache[map[string]json.RawMessage] {
+	return db.CacheOf[map[string]json.RawMessage](s.DB, "uistate.summaries")
+}
+
+// Summaries are the stored home summaries, as read up to summariesTTL ago: they are KBs per conversation and a page
+// asks for them more than once. A summary carries the stamp it was built for, so an older one is never taken for a newer.
+// The map is shared: callers read it, never change it.
 func (s Store) Summaries(ctx context.Context) (map[string]json.RawMessage, error) {
-	docs, err := s.DB.ListDocs(ctx, KindSummary, "")
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]json.RawMessage, len(docs))
-	for _, d := range docs {
-		out[d.Key] = d.Data
-	}
-	return out, nil
+	out, _, err := s.summaries().Load("all", summariesTTL, func() (map[string]json.RawMessage, bool, error) {
+		docs, err := s.DB.ListDocs(ctx, KindSummary, "")
+		if err != nil {
+			return nil, false, err
+		}
+		out := make(map[string]json.RawMessage, len(docs))
+		for _, d := range docs {
+			out[d.Key] = d.Data
+		}
+		return out, true, nil
+	})
+	return out, err
 }
 
 func (s Store) Summary(ctx context.Context, key string) (raw json.RawMessage, ok bool, err error) {
@@ -226,6 +239,7 @@ func (s Store) SaveSummary(ctx context.Context, key string, v any) error {
 	if err != nil {
 		return err
 	}
+	defer s.summaries().Drop("all")
 	_, err = s.DB.ExecIdem(ctx, `
 INSERT INTO documents (kind, key, doc) VALUES ($1, $2, $3::jsonb)
 ON CONFLICT (kind, key) DO UPDATE SET doc = EXCLUDED.doc, rev = documents.rev + 1, updated_at = now()`, KindSummary, key, json.RawMessage(raw))
@@ -233,6 +247,7 @@ ON CONFLICT (kind, key) DO UPDATE SET doc = EXCLUDED.doc, rev = documents.rev + 
 }
 
 func (s Store) DropSummaries(ctx context.Context) error {
+	defer s.summaries().Drop("all")
 	_, err := s.DB.ExecIdem(ctx, `DELETE FROM documents WHERE kind = $1`, KindSummary)
 	return err
 }

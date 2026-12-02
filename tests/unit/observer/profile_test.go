@@ -8,8 +8,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/observer"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
@@ -50,6 +52,16 @@ func setupObserverProfileHome(t *testing.T, opener string) (record.Home, access.
 	if _, _, err := acc.Redeem(boot, op, ""); err != nil {
 		t.Fatal(err)
 	}
+	opUser := access.User{Email: op, Operator: true}
+	if _, err := acc.CreateTeam(opUser, "bakery-team", "Bakery", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := acc.AssignProjectToTeam(opUser, "bakery", "bakery-team"); err != nil {
+		t.Fatal(err)
+	}
+	if err := connections.Open(h).Save(op, connections.Omp, map[string]string{connections.FieldAnthropicKey: "sk-ant-fake-" + strings.Repeat("k", 20)}, "", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
 	if err := uistate.Open(h.DB).SetAgent(context.Background(), map[string]string{"harness": "omp", "model": "fake/model"}); err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +78,7 @@ func TestObserverInjectsActingUserProfileFallbackAndDegradesGracefully(t *testin
 		t.Parallel()
 		const author = "author@example.com"
 		h, acc := setupObserverProfileHome(t, "person:"+author)
-		link, err := acc.Invite(access.User{Email: op, Operator: true}, "bakery", author, access.Editor, access.InviteOptions{})
+		link, err := acc.Invite(access.User{Email: op, Operator: true}, "bakery", author, access.TeamDeveloper, access.InviteOptions{})
 		if err != nil {
 			t.Fatal(err)
 		}

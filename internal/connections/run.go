@@ -16,9 +16,15 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 )
 
+// hostAgentVars are the factory's own agent credentials in the environment: a run for a named person never gets them.
+var hostAgentVars = []string{
+	"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CLAUDE_CONFIG_DIR", "GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL", "AGY_ADC_AUTH",
+}
+
+// hostSecretVars are the factory's own GitHub and deploy credentials: a run for a named person gets them only when
+// the Operator turned shared credentials on and the person is an Operator.
 var hostSecretVars = []string{
 	"GITHUB_TOKEN", "GH_TOKEN", "T12_GH_TOKEN", "TURBO_GITHUB_TOKEN", "GIT_ASKPASS",
-	"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CLAUDE_CONFIG_DIR", "GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL",
 	hosting.CloudflareTokenEnv, hosting.CloudflareAccountEnv, hosting.VercelTokenEnv, hosting.VercelTeamEnv,
 }
 
@@ -50,10 +56,36 @@ func (s Store) Resolve(ctx context.Context, email string, app GitHubApp, withhol
 	return c, nil
 }
 
-func (c Credentials) Need(shared bool, kinds ...string) error {
-	if shared {
-		return nil
+// AgentKinds are the connections that are strictly the starting person's own: no shared fallback, no other member's.
+var AgentKinds = []string{Agy, Omp}
+
+// ResolveRun is Resolve for a run: GitHub and deploy connections come from actor (who dispatched it), agy and omp
+// only from starter (who started the conversation), so a retry by another member never runs on theirs.
+func (s Store) ResolveRun(ctx context.Context, actor, starter string, app GitHubApp, withhold ...string) (Credentials, error) {
+	actor, starter = normalize(actor), normalize(starter)
+	if starter == "" || starter == actor {
+		return s.Resolve(ctx, actor, app, withhold...)
 	}
+	c, err := s.Resolve(ctx, actor, app, append(slices.Clone(withhold), AgentKinds...)...)
+	if err != nil {
+		return Credentials{}, err
+	}
+	own, err := s.Load(starter)
+	if err != nil {
+		return Credentials{}, err
+	}
+	var used []string
+	for _, k := range AgentKinds {
+		if own.Has(k) {
+			c.Fields[k] = own.Fields[k]
+			used = append(used, k)
+		}
+	}
+	s.Touch(starter, used)
+	return c, nil
+}
+
+func (c Credentials) Need(kinds ...string) error {
 	for _, k := range kinds {
 		if !c.Has(k) {
 			return &NotConnectedError{Kind: k}
@@ -62,12 +94,12 @@ func (c Credentials) Need(shared bool, kinds ...string) error {
 	return nil
 }
 
-func (c Credentials) NeedHarness(shared bool, harness string) error {
+func (c Credentials) NeedHarness(harness string) error {
 	switch harness {
 	case "agy":
-		return c.Need(shared, Agy)
+		return c.Need(Agy)
 	case "omp", "claude":
-		return c.Need(shared, Omp)
+		return c.Need(Omp)
 	}
 	return nil
 }
@@ -83,10 +115,15 @@ func (c Credentials) Prepare(dir string, shared bool, hostHome, ompProfile strin
 		return RunEnv{}, err
 	}
 	re := RunEnv{Dir: dir, Set: []string{credhome.Env + "=" + dir}}
+	// Only a run with no person (the factory's own, such as a docs chat) keeps the factory's agent credentials.
+	hostAgent := c.Email == ""
 	for _, v := range hostSecretVars {
 		if !shared {
 			re.Drop = append(re.Drop, v)
 		}
+	}
+	if !hostAgent {
+		re.Drop = append(re.Drop, hostAgentVars...)
 	}
 	if gh := c.Get(GitHub, FieldAccessToken); gh != "" {
 		askpass := filepath.Join(dir, "git-askpass.sh")
@@ -162,10 +199,10 @@ func (c Credentials) Prepare(dir string, shared bool, hostHome, ompProfile strin
 		if !c.Has(Agy) {
 			hostFiles = append(hostFiles, filepath.Join(".gemini", "antigravity-cli", "settings.json"))
 		}
-		if shared && !c.Has(Agy) {
+		if hostAgent && shared && !c.Has(Agy) {
 			hostFiles = append(hostFiles, filepath.Join(".gemini", "antigravity-cli", "antigravity-oauth-token"), filepath.Join(".config", "antigravity", "credential-user-scope"))
 		}
-		if shared && !c.Has(Omp) {
+		if hostAgent && shared && !c.Has(Omp) {
 			hostFiles = append(hostFiles, filepath.Join(OmpProfileDir(ompProfile), "auth.json"), filepath.Join(OmpProfileDir(ompProfile), "agent.db"))
 		}
 		for _, rel := range hostFiles {

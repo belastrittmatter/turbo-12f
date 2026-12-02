@@ -5,6 +5,7 @@ import type { ProjectPage } from "@/api/types"
 import { toneClasses } from "@/components/status"
 import { formatTime } from "@/lib/format"
 import { safeGitHubRepoURL } from "@/lib/github-repo"
+import { roleLabel } from "@/lib/roles"
 import { cn } from "@/lib/utils"
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -60,7 +61,7 @@ export function AboutProject({ d }: { d: ProjectPage }) {
           )}
         </Fact>
         <Fact label="Your access">
-          <span className="capitalize">{d.level}</span>
+          {roleLabel(d.role)}
         </Fact>
         {d.started > 0 && <Fact label="First conversation">{formatTime(d.started)}</Fact>}
         {d.archived && <Fact label="Status">Archived{d.archivedAt ? ` ${d.archivedAt}` : ""}</Fact>}

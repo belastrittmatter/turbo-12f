@@ -13,8 +13,8 @@ func TestAnyoneStartsAProjectInTheirOwnTeamAndOthersDoNotSeeIt(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	kim := a.member(op, "kim@example.com", "florist", "viewer")
-	lee := a.member(op, "lee@example.com", "florist", "viewer")
+	kim := a.member(op, "kim@example.com", "florist", "pm")
+	lee := a.member(op, "lee@example.com", "florist", "pm")
 
 	a.connectGitHub(kim)
 	rec := a.post("/api/projects", url.Values{"name": {"kims-shop"}, "type": {"web-app"}}, kim)
@@ -33,7 +33,7 @@ func TestAnyoneStartsAProjectInTheirOwnTeamAndOthersDoNotSeeIt(t *testing.T) {
 	}
 	var found bool
 	for _, tm := range home.Teams {
-		if slices.Contains(tm.Projects, "kims-shop") && tm.Role == "owner" {
+		if slices.Contains(tm.Projects, "kims-shop") && tm.Role == "admin" {
 			found = true
 		}
 	}

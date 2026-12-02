@@ -100,7 +100,7 @@ func TestConversationAPIRoutesParityAndErrors(t *testing.T) {
 		t.Fatalf("missing conversation = %d %s", missing.Code, missing.Body.String())
 	}
 
-	viewer := a.member(op, "viewer-c@example.com", "bakery-blog", "viewer")
+	viewer := a.member(op, "viewer-c@example.com", "bakery-blog", "client")
 	forbidden := a.post("/api/c/"+bakeryReq+"/confirm", nil, viewer)
 	if forbidden.Code != http.StatusForbidden || !strings.Contains(decode[errorBody](t, forbidden).Error, "conversation") {
 		t.Fatalf("viewer confirm = %d %s", forbidden.Code, forbidden.Body.String())

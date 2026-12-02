@@ -24,8 +24,8 @@ func (a *app) openedBy(t *testing.T, req, by string) {
 func TestAnOperatorActsOnARequestStartedFromTheCommandLine(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
-	ed := a.member(op, "ed@example.com", "bakery-blog", "editor")
-	viewer := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
+	ed := a.member(op, "ed@example.com", "bakery-blog", "developer")
+	viewer := a.member(op, "viewer@example.com", "bakery-blog", "client")
 	const req = "r-20261122-100000-abab"
 	a.openedBy(t, req, "person")
 
@@ -67,6 +67,7 @@ func TestAnOperatorActsOnARequestStartedFromTheCommandLine(t *testing.T) {
 func TestAnOperatorBuildsAnotherPersonsRequestAndTellsTheFactoryWhatHelps(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
+	a.member(op, "ed@example.com", "bakery-blog", "developer") // runs on a request use the credentials of whoever started it
 	const req = "r-20261122-100000-abab"
 	a.openedBy(t, req, "person:ed@example.com")
 
@@ -74,7 +75,7 @@ func TestAnOperatorBuildsAnotherPersonsRequestAndTellsTheFactoryWhatHelps(t *tes
 		t.Fatalf("the Operator's access to another person's request: %+v", page.Access)
 	}
 	if rec := a.post("/api/r/"+req+"/approve", url.Values{"lane": {"t1"}}, op); rec.Code != http.StatusOK {
-		t.Errorf("Operator approve on project conversation = %d, want 200", rec.Code)
+		t.Errorf("Operator approve on project conversation = %d %s, want 200", rec.Code, rec.Body.String())
 	}
 	a.callsAfter(1, op, "/api/r/"+req)
 	if rec := a.post("/api/r/"+req+"/build", url.Values{"text": {"  "}}, op); rec.Code != http.StatusOK {
@@ -97,7 +98,7 @@ func TestAnOperatorBuildsAnotherPersonsRequestAndTellsTheFactoryWhatHelps(t *tes
 func TestTheAcceptorSendsAPartBackWithANote(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
-	viewer := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
+	viewer := a.member(op, "viewer@example.com", "bakery-blog", "client")
 	const req = "r-20261122-100000-abab"
 	a.openedBy(t, req, "person:lan@example.com")
 

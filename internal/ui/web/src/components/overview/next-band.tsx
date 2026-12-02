@@ -201,7 +201,7 @@ export function NextBand({ reading, eta, ...ctx }: Ctx & { reading: Reading; eta
           .map((n) => (
             <NeedRow key={n.kind} need={n} here={reading.here} {...ctx} />
           ))}
-        <PartNeeds id={id} parts={parts} access={d.access} working={d.busy || d.building} pending={pending} run={run} paused={paused} />
+        <PartNeeds id={id} parts={parts} access={d.access} working={d.busy || d.building} pending={pending} run={run} paused={paused} findings={d.openFindings} />
         {commands.length > 0 && (
           <li className="grid gap-3">
             <p className="text-base font-medium">Commands waiting for an OK</p>
@@ -221,8 +221,8 @@ export function NextBand({ reading, eta, ...ctx }: Ctx & { reading: Reading; eta
 const waitingCopy = [
   { title: "Waiting for answers", sub: "The factory is waiting for the person who opened this conversation." },
   { title: "Waiting for confirmation", sub: "The plan is ready. Only the person who accepts this conversation can confirm it." },
-  { title: "Waiting for someone to start the build", sub: "Only the person who opened this conversation, or an Operator, can start it." },
-  { title: "Waiting for sign-off", sub: "Only the person who opened this conversation can sign it off." },
+  { title: "Waiting for someone to start the build", sub: "A Developer or Admin of the team starts it." },
+  { title: "Waiting for sign-off", sub: "A PM, BA or Admin of the team signs it off." },
 ]
 
 function CalmBand({ reading, eta, d, id, detailed }: { reading: Reading; eta: number | null; d: OverviewPage; id: string; detailed: boolean }) {

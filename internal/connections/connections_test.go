@@ -101,15 +101,12 @@ func TestEachPersonSeesOnlyTheirOwnConnections(t *testing.T) {
 	if len(list) != len(Kinds) || !list[1].Connected || list[2].Connected {
 		t.Fatalf("status = %+v", list)
 	}
-	if err := ada.Need(false, Agy); err != nil {
+	if err := ada.Need(Agy); err != nil {
 		t.Fatal(err)
 	}
 	var nc *NotConnectedError
-	if err := ada.Need(false, Omp); !errors.As(err, &nc) || nc.Kind != Omp || !errors.Is(err, ErrNotConnected) {
+	if err := ada.Need(Omp); !errors.As(err, &nc) || nc.Kind != Omp || !errors.Is(err, ErrNotConnected) {
 		t.Fatalf("Need(omp) = %v", err)
-	}
-	if err := ada.Need(true, Omp); err != nil {
-		t.Fatalf("shared fallback should satisfy Need: %v", err)
 	}
 	if ok, err := s.Delete("ada@x.test", Agy); err != nil || !ok {
 		t.Fatalf("Delete = %v, %v", ok, err)
@@ -144,9 +141,9 @@ func TestGrantNamesNoSecretAndExpires(t *testing.T) {
 	if strings.Contains(ref, "ada") || strings.Contains(ref, "ghu_") {
 		t.Fatalf("the reference carries a name or secret: %s", ref)
 	}
-	email, ok, err := s.Redeem(ref)
-	if err != nil || !ok || email != "ada@x.test" {
-		t.Fatalf("Redeem = %q %v %v", email, ok, err)
+	who, ok, err := s.Redeem(ref)
+	if err != nil || !ok || who.Email != "ada@x.test" || who.Starter != "ada@x.test" {
+		t.Fatalf("Redeem = %+v %v %v", who, ok, err)
 	}
 	if _, ok, _ := s.Redeem("rc_unknown"); ok {
 		t.Fatal("an unknown reference redeemed")
@@ -161,8 +158,8 @@ func TestGrantNamesNoSecretAndExpires(t *testing.T) {
 	if _, err := s.Grant("", "req-1", time.Hour); !errors.Is(err, ErrBadInput) {
 		t.Fatalf("Grant without a person = %v", err)
 	}
-	email, _, _ = s.Redeem(ref)
-	creds, err := s.Resolve(context.Background(), email, GitHubApp{})
+	who, _, _ = s.Redeem(ref)
+	creds, err := s.Resolve(context.Background(), who.Email, GitHubApp{})
 	must(t, err)
 	if creds.Get(GitHub, FieldAccessToken) != "ghu_secret" {
 		t.Fatalf("worker resolution = %v", creds.Fields)
@@ -302,35 +299,52 @@ func TestPrepareGivesARunOnlyItsPersonsCredentials(t *testing.T) {
 	}
 }
 
-func TestSharedFallbackKeepsTheFactorysCredentialsOnlyWhenEnabled(t *testing.T) {
+func TestSharedFallbackCoversGitHubAndDeployNeverAgy(t *testing.T) {
 	hostHome := t.TempDir()
 	hostAgy := filepath.Join(hostHome, ".gemini", "antigravity-cli")
 	must(t, os.MkdirAll(hostAgy, 0o700))
 	must(t, os.WriteFile(filepath.Join(hostAgy, "antigravity-oauth-token"), []byte("OWNER-agy"), 0o600))
 	none := Credentials{Email: "bob@x.test", Fields: map[string]map[string]string{}}
+	agentVars := []string{"GITHUB_TOKEN=OWNER", "GEMINI_API_KEY=OWNER-gem", "ANTHROPIC_API_KEY=OWNER-ant", "AGY_ADC_AUTH=OWNER-adc"}
 
 	re, err := none.Prepare(filepath.Join(t.TempDir(), "strict"), false, hostHome, "t12-worker")
 	must(t, err)
 	if _, err := os.Stat(filepath.Join(re.Dir, ".gemini", "antigravity-cli", "antigravity-oauth-token")); err == nil {
 		t.Fatal("without the Operator's opt-in a person with no agy sign-in got the owner's")
 	}
-	if env := strings.Join(re.Apply([]string{"GITHUB_TOKEN=OWNER"}), "\n"); strings.Contains(env, "OWNER") {
-		t.Fatalf("owner's GitHub token leaked: %s", env)
+	if env := strings.Join(re.Apply(agentVars), "\n"); strings.Contains(env, "OWNER") {
+		t.Fatalf("owner's credentials leaked: %s", env)
 	}
-	if err := none.NeedHarness(false, "agy"); !errors.Is(err, ErrNotConnected) {
+	if err := none.NeedHarness("agy"); !errors.Is(err, ErrNotConnected) {
 		t.Fatalf("NeedHarness = %v", err)
 	}
 
 	re, err = none.Prepare(filepath.Join(t.TempDir(), "shared"), true, hostHome, "t12-worker")
 	must(t, err)
-	if b, _ := os.ReadFile(filepath.Join(re.Dir, ".gemini", "antigravity-cli", "antigravity-oauth-token")); string(b) != "OWNER-agy" {
-		t.Fatalf("shared fallback did not provide the factory's agy sign-in: %q", b)
+	if _, err := os.Stat(filepath.Join(re.Dir, ".gemini", "antigravity-cli", "antigravity-oauth-token")); err == nil {
+		t.Fatal("shared credentials gave a person the factory's agy sign-in")
 	}
-	if env := strings.Join(re.Apply([]string{"GITHUB_TOKEN=OWNER"}), "\n"); !strings.Contains(env, "GITHUB_TOKEN=OWNER") {
+	env := strings.Join(re.Apply(agentVars), "\n")
+	if !strings.Contains(env, "GITHUB_TOKEN=OWNER") {
 		t.Fatalf("shared fallback dropped the factory's GitHub token: %s", env)
 	}
-	if err := none.NeedHarness(true, "agy"); err != nil {
-		t.Fatal(err)
+	for _, leaked := range []string{"OWNER-gem", "OWNER-ant", "OWNER-adc"} {
+		if strings.Contains(env, leaked) {
+			t.Fatalf("shared credentials gave a person the factory's agent credential %s: %s", leaked, env)
+		}
+	}
+	if err := none.NeedHarness("agy"); !errors.Is(err, ErrNotConnected) {
+		t.Fatalf("shared credentials satisfied agy: %v", err)
+	}
+	if err := none.NeedHarness("omp"); !errors.Is(err, ErrNotConnected) {
+		t.Fatalf("shared credentials satisfied omp: %v", err)
+	}
+
+	factory := Credentials{Fields: map[string]map[string]string{}}
+	re, err = factory.Prepare(filepath.Join(t.TempDir(), "factory"), true, hostHome, "t12-worker")
+	must(t, err)
+	if b, _ := os.ReadFile(filepath.Join(re.Dir, ".gemini", "antigravity-cli", "antigravity-oauth-token")); string(b) != "OWNER-agy" {
+		t.Fatalf("a run for no person lost the factory's own agy sign-in: %q", b)
 	}
 
 	t.Setenv(SharedEnv, "")
@@ -340,6 +354,38 @@ func TestSharedFallbackKeepsTheFactorysCredentialsOnlyWhenEnabled(t *testing.T) 
 	t.Setenv(SharedEnv, "1")
 	if !SharedAllowed() {
 		t.Fatal("T12_SHARED_CREDENTIALS=1 did not enable fallback")
+	}
+}
+
+func TestARetryKeepsTheStartersAgentConnections(t *testing.T) {
+	s := newStore(t, "ada@x.test", "bob@x.test")
+	must(t, s.Save("ada@x.test", Agy, map[string]string{FieldGeminiKey: "ada-gemini-key-0123456789"}, "", time.Time{}))
+	must(t, s.Save("ada@x.test", GitHub, map[string]string{FieldAccessToken: "ghu_ada"}, "ada", time.Time{}))
+	must(t, s.Save("bob@x.test", Omp, map[string]string{FieldAnthropicKey: "bob-anthropic-key-0123456789"}, "", time.Time{}))
+	must(t, s.Save("bob@x.test", GitHub, map[string]string{FieldAccessToken: "ghu_bob"}, "bob", time.Time{}))
+	_, err := s.Home.DB.Exec(context.Background(), `INSERT INTO conversations (request_id, created_by) VALUES ('r-1', 'ada@x.test')`)
+	must(t, err)
+
+	ref, err := s.Grant("bob@x.test", "r-1", time.Hour)
+	must(t, err)
+	who, ok, err := s.Redeem(ref)
+	if err != nil || !ok || who.Email != "bob@x.test" || who.Starter != "ada@x.test" {
+		t.Fatalf("Redeem = %+v %v %v", who, ok, err)
+	}
+	c, err := s.ResolveRun(context.Background(), who.Email, who.Starter, GitHubApp{})
+	must(t, err)
+	if c.Get(Agy, FieldGeminiKey) != "ada-gemini-key-0123456789" {
+		t.Fatal("the retry did not run on the starter's agy")
+	}
+	if c.Has(Omp) {
+		t.Fatal("the retry picked up the retrying member's omp connection")
+	}
+	if c.Get(GitHub, FieldAccessToken) != "ghu_bob" {
+		t.Fatal("GitHub should stay the dispatching person's")
+	}
+
+	if c, err := s.ResolveRun(context.Background(), "bob@x.test", "", GitHubApp{}); err != nil || !c.Has(Omp) {
+		t.Fatalf("without a starter the dispatcher's own connections apply: %v %v", c.Fields, err)
 	}
 }
 
@@ -724,7 +770,7 @@ func TestOnlyAReleaseOpensTheHostingAccountsAndTheRunGetsWranglersVariables(t *t
 	if secrets := strings.Join(creds.Secrets(), " "); !strings.Contains(secrets, "cf-token-0123456789") {
 		t.Fatalf("the token must be masked in logs: %s", secrets)
 	}
-	if err := (Credentials{Fields: map[string]map[string]string{}}).Need(false, Cloudflare); err == nil || !strings.Contains(err.Error(), "own Cloudflare account") {
+	if err := (Credentials{Fields: map[string]map[string]string{}}).Need(Cloudflare); err == nil || !strings.Contains(err.Error(), "own Cloudflare account") {
 		t.Fatalf("missing connection says %v", err)
 	}
 }

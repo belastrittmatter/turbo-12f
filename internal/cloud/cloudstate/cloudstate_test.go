@@ -160,3 +160,56 @@ func TestImportLoadsAnOldHomesJobsTasksImagesAndSnapshots(t *testing.T) {
 		t.Fatalf("snapshot = %+v, %v, %v", snap, ok, err)
 	}
 }
+
+func TestAJobAndASnapshotReadTwiceAreFetchedOnceAndAWriteShowsAtOnce(t *testing.T) {
+	home := recordtest.New(t)
+	s := cloudstate.Open(home)
+	rec := cloudstate.JobRecord{Key: "r-2", Action: "run", Status: "in_progress", StartedAt: 1700000000, Lines: []string{"a"}}
+	if err := s.SaveJob(rec); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.WriteSnapshot("bakery", cloudstate.Snapshot{Config: []byte(`{"a":1}`), Preferences: []byte(`{"b":2}`), StagingTree: "abc"}); err != nil {
+		t.Fatal(err)
+	}
+
+	before := home.DB.Calls()
+	for range 5 {
+		if got, ok, err := s.LoadJob("r-2"); err != nil || !ok || got.Status != "in_progress" {
+			t.Fatalf("LoadJob = %+v, %v, %v", got, ok, err)
+		}
+		if _, ok, err := s.ReadSnapshot("bakery"); err != nil || !ok {
+			t.Fatalf("ReadSnapshot = %v, %v", ok, err)
+		}
+		if _, ok, err := s.LoadJob("r-none"); err != nil || ok {
+			t.Fatalf("LoadJob of nothing = %v, %v", ok, err)
+		}
+	}
+	if n := home.DB.Calls() - before; n != 3 {
+		t.Fatalf("15 reads made %d database calls, want one per distinct row", n)
+	}
+
+	rec.Status, rec.Conclusion = "completed", "success"
+	if err := s.SaveJob(rec); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, _ := s.LoadJob("r-2"); got.Status != "completed" {
+		t.Fatalf("after SaveJob LoadJob says %q: a write did not drop the cached job", got.Status)
+	}
+	if err := s.WriteSnapshot("bakery", cloudstate.Snapshot{StagingTree: "def"}); err != nil {
+		t.Fatal(err)
+	}
+	if snap, _, _ := s.ReadSnapshot("bakery"); snap.StagingTree != "def" {
+		t.Fatalf("after WriteSnapshot the tree is %q", snap.StagingTree)
+	}
+
+	other := cloudstate.Open(home)
+	if _, err := home.DB.Exec(t.Context(), `UPDATE cloud_jobs SET doc = jsonb_set(doc, '{status}', '"queued"') WHERE key = 'r-2'`); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, _ := other.LoadJob("r-2"); got.Status != "completed" {
+		t.Fatalf("a write by another process showed at once (%q): the cache is not holding", got.Status)
+	}
+	if got, _, _ := other.LoadJobFresh("r-2"); got.Status != "queued" {
+		t.Fatalf("LoadJobFresh = %q, want what the database holds", got.Status)
+	}
+}

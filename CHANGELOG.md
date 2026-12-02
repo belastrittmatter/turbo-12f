@@ -10,6 +10,9 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Breaking
 
+- Team roles are Admin, PM, BA, Developer and Client (migration 0020 maps owner, member/editor, viewer, client);
+  the Operator flag grants nothing inside a team, and a hosted sign-up never becomes Operator.
+- agy and omp are personal: a run uses only its starter's own, never a teammate's or the factory's shared ones.
 - Anyone starts or connects a project in their own team (a personal one if they have none) with their own GitHub;
   `POST /api/projects` and `GET /api/github/repos` are open to every signed-in person.
 - Unique handles checked as you type; pictures for people and teams (`users.avatar`, migration 0012,
@@ -83,6 +86,16 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Added
 
+- People page: one list with role chips, role change for admins and what each role may do; chat says why it is off.
+- `web-3d` project kind (react-three-fiber, scene pauses for checks) and `freeform`, chosen when no other kind fits.
+- A stopped part opens with one plain sentence and Try again; technical details and "Ask why" chat sit below it.
+- Chat can live in its own Neon project (`T12_CHAT_DATABASE_URL`): it reads and queues messages while the factory
+  database is down; `t12 db copy-chat` copies existing transcripts.
+- Specs list third-party integrations; their keys become required project variables, a missing one is an amber need,
+  and the `integrations` skill builds on official APIs only (scraping is refused).
+- Environment settings show each integration's status, callback URLs and where to get keys.
+- Usage and each worker run show the month's Neon transfer, amber from 60 % and red from 85 % (`t12 db-usage`).
+- `scripts/db-cutover.sh` copies the factory's database into a fresh one and verifies counts, sequences and schema.
 - Stored files can live in Cloudflare R2 (`T12_R2_*`, migration 0019): only their row stays in Neon, whose 5 GB month
   they ate; `t12 db move-blobs` moves the older ones; a caged `t12` reaches the bucket through its broker.
 - Each cloud run's summary shows its database transfer by statement (`T12_DB_TRACE` names the trace file), so a run
@@ -318,6 +331,12 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Changed
 
+- The detailed overview runs Progress, Map, Blockers beside Needs you, Parts, Release, Activity, Tool errors,
+  Timeline, Models.
+- "Add a note" is "Tell the factory how to fix it": the note sends the stopped part back to its Engineer.
+- Observer is one page (status, your profile, what it learned, decisions); its button is no longer white when on.
+- The composer offers only the harnesses you connected; the others are amber Connect links.
+- Pages reuse jobs, snapshots, projects and spend for a few seconds and re-verify a log daily: about 6x less transfer.
 - Pictures and other stored files come out of the database as base64, not bytea hex: a third less of Neon's monthly
   transfer per read (300 KB read: 600 KB on the wire before, 400 KB now).
 - Deployments reads like Vercel's: Production shows the live site drawn small beside its domain, status and source;
@@ -453,6 +472,10 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- A page with a canvas or video no longer blocks QC as "not deterministic": those areas are masked in the shot.
+- The same block on the same code goes back to the Engineer or stops with what must change, not Try again forever.
+- A conversation waits for sign-off only once every part is merged.
+- A run that ends blocked or waiting exits 0, so GitHub no longer mails "Run failed" for it.
 - When GitHub refuses the factory a project's repository, the run says to install the factory's GitHub App on its
   owner, with the install link, instead of git's raw 403.
 - In the cloud, a delivered conversation's plan, feature, lane and question issues stayed open; the release now closes
@@ -669,6 +692,7 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Removed
 
+- Observer from the Settings sidebar, and the people page's tabs.
 - The conversation's GitHub card and its New issue endpoint (`POST /api/c/{id}/github/issues`); the board files
   issues.
 - FactoryBench reporting, the `bench/` harness, `t12-bench`, `t12 ask --source` and `t12-cc bench-version` and

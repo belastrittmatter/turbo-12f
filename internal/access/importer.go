@@ -38,6 +38,16 @@ func importAccess(ctx context.Context, e *importer.Env) error {
 }
 
 func importStmts(e *importer.Env, st State) []db.Stmt {
+	for _, members := range st.Teams {
+		for email, level := range members {
+			members[email] = LegacyRole(level)
+		}
+	}
+	for _, wt := range st.Workspaces {
+		for email, role := range wt.Members {
+			wt.Members[email] = LegacyRole(role)
+		}
+	}
 	r := st.rows()
 	for id, ss := range r.sessions {
 		if _, ok := r.users[ss.Email]; !ok {

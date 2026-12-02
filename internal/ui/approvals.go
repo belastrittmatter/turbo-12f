@@ -44,10 +44,10 @@ func (s *Server) approvalRights(v viewer) func(approvals.Approval) (approvalRigh
 }
 
 func (s *Server) approvalRight(request string, v viewer) (approvalRight, error) {
-	if v.User.Operator {
-		return approvalDecidable, nil
-	}
 	if request == "" {
+		if v.User.Operator {
+			return approvalDecidable, nil
+		}
 		return approvalHidden, nil
 	}
 	a, err := s.accessTo(request, v)
@@ -56,7 +56,7 @@ func (s *Server) approvalRight(request string, v viewer) (approvalRight, error) 
 		return approvalHidden, nil
 	case err != nil:
 		return approvalHidden, err
-	case a.Acceptor:
+	case a.Caps.Answer:
 		return approvalDecidable, nil
 	default:
 		return approvalVisible, nil
@@ -112,7 +112,7 @@ func (s *Server) decideApproval(w http.ResponseWriter, r *http.Request, v viewer
 		notFound(w)
 		return
 	case approvalVisible:
-		deny(w, http.StatusForbidden, "only the person who accepts this conversation, or an Operator, approves its commands")
+		deny(w, http.StatusForbidden, "your role can't approve this conversation's commands; ask an admin for Developer")
 		return
 	}
 	verdict, ok := approvals.ParseVerdict(r.PostFormValue("decision"))

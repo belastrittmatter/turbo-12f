@@ -230,10 +230,10 @@ test("the way back from GitHub is announced and the security note is said once",
   expect(screen.queryByText(/Runs fall back to the factory/)).toBeNull()
 })
 
-test("a factory that lends its own credentials says so", async () => {
+test("an Operator on a factory that lends its GitHub account is told exactly what falls back", async () => {
   resetAppStore(viewerUser)
   renderPage({ ...none, shared: true })
-  expect(await screen.findByText(/Runs fall back to the factory's own credentials/)).toBeTruthy()
+  expect(await screen.findByText(/your runs fall back to the factory's GitHub account when yours is missing\. agy and omp always run on your own/)).toBeTruthy()
 })
 
 test("the team prompt sits on the same card padding as the connection rows", async () => {

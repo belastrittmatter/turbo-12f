@@ -24,7 +24,7 @@ func twoOperators(t *testing.T) (s access.Store, staleLan, minh access.User) {
 	if err != nil || sess == "" {
 		t.Fatalf("bootstrap sign-in: %v", err)
 	}
-	link, err := s.Invite(lan, "bakery-blog", "minh@example.com", access.Editor, access.InviteOptions{})
+	link, err := s.Invite(lan, "bakery-blog", "minh@example.com", access.TeamDeveloper, access.InviteOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,10 +46,10 @@ func TestADemotedOperatorsCopyOfTheirUserCannotChangeAccess(t *testing.T) {
 	}
 	for name, err := range map[string]error{
 		"set-operator": s.SetOperator(staleLan, "minh@example.com", false),
-		"set-level":    s.SetLevel(staleLan, "bakery-blog", "minh@example.com", access.Viewer),
+		"set-level":    s.SetLevel(staleLan, "bakery-blog", "minh@example.com", access.TeamPM),
 		"transfer":     s.Transfer(staleLan, "minh@example.com"),
 		"invite": func() error {
-			_, err := s.Invite(staleLan, "bakery-blog", "x@example.com", access.Viewer, access.InviteOptions{})
+			_, err := s.Invite(staleLan, "bakery-blog", "x@example.com", access.TeamPM, access.InviteOptions{})
 			return err
 		}(),
 	} {
@@ -61,7 +61,7 @@ func TestADemotedOperatorsCopyOfTheirUserCannotChangeAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Teams["bakery-blog"]["minh@example.com"] != access.Editor {
+	if st.Teams["bakery-blog"]["minh@example.com"] != access.TeamDeveloper {
 		t.Fatalf("the demoted Operator changed a team: %v", st.Teams)
 	}
 }
@@ -102,7 +102,7 @@ func TestAnUnreadableProjectOrRequestHidesOnlyItselfFromTheList(t *testing.T) {
 	}
 	corruptEvents(t, h, corrupt)
 	minh := access.User{Email: "minh@example.com"}
-	st := access.State{Teams: map[string]map[string]string{"bakery-blog": {"minh@example.com": access.Viewer}}}
+	st := access.State{Teams: map[string]map[string]string{"bakery-blog": {"minh@example.com": access.TeamPM}}}
 	got, err := access.Visible(h, st, minh)
 	if err != nil {
 		t.Fatalf("one unreadable project or request took down the list: %v", err)
@@ -165,7 +165,7 @@ func TestVisibleWithWarningsReportsCorruptProjectAndSkipsMisclassification(t *te
 	corruptEvents(t, h, corruptEvReq)
 
 	minh := access.User{Email: "minh@example.com"}
-	st := access.State{Teams: map[string]map[string]string{"bakery-blog": {"minh@example.com": access.Viewer}}}
+	st := access.State{Teams: map[string]map[string]string{"bakery-blog": {"minh@example.com": access.TeamPM}}}
 	got, warnings, err := access.VisibleWithWarnings(h, st, minh)
 	if err != nil {
 		t.Fatalf("VisibleWithWarnings failed: %v", err)

@@ -11,12 +11,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/db"
+	"github.com/huyle-gradion/turbo-12f/internal/envname"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 )
@@ -38,12 +38,6 @@ const (
 	MaxValueBytes = 32 << 10
 	keyBytes      = 32
 	minRedact     = 6
-)
-
-var (
-	namePattern      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
-	reservedPrefixes = []string{"XDG_", "GIT_", "T12_", "LD_", "DYLD_", "NODE_OPTIONS"}
-	reservedNames    = []string{"HOME", "TMPDIR", "PATH", "GOCACHE", "GOENV", "GOFLAGS", "SHELL", "USER", "PWD"}
 )
 
 type Entry struct {
@@ -84,22 +78,6 @@ func (s Store) ctx() context.Context { return context.Background() }
 func checkProject(p string) error {
 	if p == "" || p == "." || p == ".." || strings.ContainsAny(p, `/\`) || strings.HasPrefix(p, ".") {
 		return fmt.Errorf("%q is not a project name", p)
-	}
-	return nil
-}
-
-func ValidName(name string) error {
-	if !namePattern.MatchString(name) {
-		return errors.New("a variable name starts with a letter or underscore and holds letters, digits and underscores (at most 128)")
-	}
-	upper := strings.ToUpper(name)
-	if slices.Contains(reservedNames, upper) {
-		return fmt.Errorf("%s is set by the factory's sandbox and cannot be changed here", name)
-	}
-	for _, p := range reservedPrefixes {
-		if strings.HasPrefix(upper, p) {
-			return fmt.Errorf("%s is reserved for the factory's own sandbox", name)
-		}
 	}
 	return nil
 }
@@ -194,7 +172,7 @@ func (s Store) Set(project, name, value string, envs []string, by string) (Entry
 	if err := checkProject(project); err != nil {
 		return Entry{}, err
 	}
-	if err := ValidName(name); err != nil {
+	if err := envname.Valid(name); err != nil {
 		return Entry{}, err
 	}
 	if value == "" {
@@ -256,6 +234,10 @@ func (s Store) DeleteProject(project string) error {
 	if err := checkProject(project); err != nil {
 		return err
 	}
+	defer s.integrationCache().Drop(project)
+	if _, err := s.Home.DB.ExecIdem(s.ctx(), `DELETE FROM project_integrations WHERE project = $1`, project); err != nil {
+		return err
+	}
 	_, err := s.Home.DB.ExecIdem(s.ctx(), `DELETE FROM project_env_vars WHERE project = $1`, project)
 	return err
 }
@@ -304,12 +286,30 @@ func open(g cipher.AEAD, project string, v sealed) (string, error) {
 	return string(plain), nil
 }
 
+// Inject hands the project's variables to the factory's own runs: building, testing and verifying. Integration keys
+// (see integrations.go) are left out: those runs use fakes, so an agent in the cage never sees a real key.
 func (s Store) Inject(env map[string]string, project, environment string) error {
+	skip, err := s.integrationVars(project)
+	if err != nil {
+		return err
+	}
+	return s.inject(env, project, environment, skip)
+}
+
+// InjectWithKeys is Inject for a run that serves the project to a person (the local preview): integration keys included.
+func (s Store) InjectWithKeys(env map[string]string, project, environment string) error {
+	return s.inject(env, project, environment, nil)
+}
+
+func (s Store) inject(env map[string]string, project, environment string, skip map[string]bool) error {
 	vars, err := s.Resolve(project, environment)
 	if err != nil {
 		return err
 	}
 	for k, v := range vars {
+		if skip[k] {
+			continue
+		}
 		env[k] = v
 		if len(v) >= minRedact {
 			runner.RegisterSecret(v)

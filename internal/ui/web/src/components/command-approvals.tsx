@@ -97,7 +97,7 @@ function CommandRow({ approval: a, showRequest, edge, compact }: { approval: App
         )}
       </div>
       {!a.canDecide ? (
-        <p className="text-muted-foreground text-sm">Waiting for the person who opened the conversation, or an Operator, to decide.</p>
+        <p className="text-muted-foreground text-sm">Waiting for an admin, PM, BA or Developer of the team to decide.</p>
       ) : (
         denying && (
           <form onSubmit={deny} className="grid gap-2">

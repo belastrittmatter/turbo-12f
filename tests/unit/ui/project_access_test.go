@@ -57,15 +57,14 @@ func TestProjectAccessEndpointsInviteUpdateRemoveAndSync(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	editor := a.member(op, "ed@example.com", "bakery-blog", "editor")
-	viewer := a.member(op, "view@example.com", "bakery-blog", "viewer")
-	outsider := a.member(op, "out@example.com", "florist", "editor")
+	editor := a.admin(op, "ed@example.com", "bakery-blog")
+	viewer := a.member(op, "view@example.com", "bakery-blog", "pm")
+	outsider := a.member(op, "out@example.com", "florist", "developer")
 
 	type projectAccessResp struct {
 		Project    string   `json:"project"`
 		CanManage  bool     `json:"canManage"`
 		Mail       bool     `json:"mail"`
-		Operators  []string `json:"operators"`
 		KnownUsers []string `json:"knownUsers"`
 		Members    []struct {
 			Email string `json:"email"`
@@ -77,7 +76,7 @@ func TestProjectAccessEndpointsInviteUpdateRemoveAndSync(t *testing.T) {
 		t.Fatalf("outsider GET access = %d, want 404", rec.Code)
 	}
 	vPage := decode[projectAccessResp](t, a.get("/api/p/bakery-blog/access", viewer))
-	if vPage.CanManage || len(vPage.KnownUsers) != 0 || !slices.Equal(vPage.Operators, []string{"lan@example.com"}) || len(vPage.Members) != 2 {
+	if vPage.CanManage || len(vPage.KnownUsers) != 0 || len(vPage.Members) != 2 {
 		t.Fatalf("viewer access page mismatch: %+v", vPage)
 	}
 	ePage := decode[projectAccessResp](t, a.get("/api/p/bakery-blog/access", editor))
@@ -91,7 +90,7 @@ func TestProjectAccessEndpointsInviteUpdateRemoveAndSync(t *testing.T) {
 
 	pendRec := a.post("/api/p/bakery-blog/access/invite", url.Values{
 		"email": {"unknown@example.com"},
-		"level": {"viewer"},
+		"level": {"pm"},
 	}, editor)
 	if pendRec.Code != http.StatusForbidden {
 		t.Fatalf("non-operator inviting an address with no account = %d %s, want 403", pendRec.Code, pendRec.Body.String())
@@ -100,7 +99,7 @@ func TestProjectAccessEndpointsInviteUpdateRemoveAndSync(t *testing.T) {
 	tokensBefore := rowCount(t, a.acc, "auth_tokens")
 	existRec := a.post("/api/p/bakery-blog/access/invite", url.Values{
 		"email": {"out@example.com"},
-		"level": {"viewer"},
+		"level": {"pm"},
 	}, editor)
 	if existRec.Code != http.StatusOK {
 		t.Fatalf("invite existing non-operator = %d %s", existRec.Code, existRec.Body.String())
@@ -117,7 +116,7 @@ func TestProjectAccessEndpointsInviteUpdateRemoveAndSync(t *testing.T) {
 
 	deniedNewRec := a.post("/api/p/bakery-blog/access/invite", url.Values{
 		"email": {"alice@example.com"},
-		"level": {"viewer"},
+		"level": {"pm"},
 	}, editor)
 	if deniedNewRec.Code != http.StatusForbidden {
 		t.Fatalf("non-operator creating new account = %d %s, want 403", deniedNewRec.Code, deniedNewRec.Body.String())
@@ -135,7 +134,7 @@ func TestProjectAccessEndpointsInviteUpdateRemoveAndSync(t *testing.T) {
 
 	invRec := a.post("/api/p/bakery-blog/access/invite", url.Values{
 		"email": {"alice@example.com"},
-		"level": {"viewer"},
+		"level": {"pm"},
 	}, op)
 	if invRec.Code != http.StatusOK {
 		t.Fatalf("operator invite = %d %s", invRec.Code, invRec.Body.String())
@@ -152,7 +151,7 @@ func TestProjectAccessEndpointsInviteUpdateRemoveAndSync(t *testing.T) {
 
 	reinvRec := a.post("/api/p/bakery-blog/access/invite", url.Values{
 		"email": {"alice@example.com"},
-		"level": {"editor"},
+		"level": {"developer"},
 	}, editor)
 	if reinvRec.Code != http.StatusOK {
 		t.Fatalf("re-invite = %d %s", reinvRec.Code, reinvRec.Body.String())
@@ -186,13 +185,13 @@ func TestProjectAccessEndpointsInviteUpdateRemoveAndSync(t *testing.T) {
 			}
 		}
 	}
-	if aliceCount != 1 || aliceLevel != "editor" {
+	if aliceCount != 1 || aliceLevel != "developer" {
 		t.Fatalf("/api/access not synchronized cleanly: count=%d level=%q teams=%+v", aliceCount, aliceLevel, globalAccess.Teams)
 	}
 
 	lvlRec := a.post("/api/p/bakery-blog/access/level", url.Values{
 		"email": {"alice@example.com"},
-		"level": {"viewer"},
+		"level": {"pm"},
 	}, op)
 	if lvlRec.Code != http.StatusOK {
 		t.Fatalf("set level = %d %s", lvlRec.Code, lvlRec.Body.String())
@@ -273,7 +272,8 @@ func TestProjectShareOmitsInviteLinkWhenSMTPConfiguredAndEnforcesValidationAndAu
 			break
 		}
 	}
-	vLink, err := a.acc.Invite(opActor, "shop", "view@example.com", access.Viewer, access.InviteOptions{})
+	a.ensureTeam(op, "shop")
+	vLink, err := a.acc.Invite(opActor, "shop", "view@example.com", access.TeamPM, access.InviteOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +282,7 @@ func TestProjectShareOmitsInviteLinkWhenSMTPConfiguredAndEnforcesValidationAndAu
 		t.Fatal(err)
 	}
 
-	okRec := a.post("/api/p/shop/access/invite", url.Values{"email": {"sam@example.com"}, "level": {"editor"}}, op)
+	okRec := a.post("/api/p/shop/access/invite", url.Values{"email": {"sam@example.com"}, "level": {"developer"}}, op)
 	if okRec.Code != http.StatusOK {
 		t.Fatalf("smtp invite = %d %s", okRec.Code, okRec.Body.String())
 	}
@@ -293,20 +293,20 @@ func TestProjectShareOmitsInviteLinkWhenSMTPConfiguredAndEnforcesValidationAndAu
 		t.Fatalf("smtp invite should email link without exposing inviteLink in JSON: mailed=%v body=%s", mailedCopy, okRec.Body.String())
 	}
 
-	if rec := a.post("/api/p/shop/access/invite", url.Values{"email": {"x@example.com"}, "level": {"viewer"}}, viewer); rec.Code != http.StatusForbidden {
+	if rec := a.post("/api/p/shop/access/invite", url.Values{"email": {"x@example.com"}, "level": {"pm"}}, viewer); rec.Code != http.StatusForbidden {
 		t.Fatalf("viewer invite = %d, want 403", rec.Code)
 	}
 	if rec := a.post("/api/p/shop/access/level", url.Values{"email": {"sam@example.com"}, "level": {""}}, viewer); rec.Code != http.StatusForbidden {
 		t.Fatalf("viewer remove = %d, want 403", rec.Code)
 	}
 
-	csrfDenied := a.raw(http.MethodPost, "/api/p/shop/access/invite", url.Values{"email": {"x@example.com"}, "level": {"viewer"}}, op, map[string]string{
+	csrfDenied := a.raw(http.MethodPost, "/api/p/shop/access/invite", url.Values{"email": {"x@example.com"}, "level": {"pm"}}, op, map[string]string{
 		"Origin": "http://evil.test",
 	})
 	if csrfDenied.Code != http.StatusForbidden {
 		t.Fatalf("cross-origin invite = %d, want 403", csrfDenied.Code)
 	}
-	noToken := a.raw(http.MethodPost, "/api/p/shop/access/invite", url.Values{"email": {"x@example.com"}, "level": {"viewer"}}, op, map[string]string{
+	noToken := a.raw(http.MethodPost, "/api/p/shop/access/invite", url.Values{"email": {"x@example.com"}, "level": {"pm"}}, op, map[string]string{
 		"Origin": a.origin,
 	})
 	if noToken.Code != http.StatusForbidden {
@@ -318,10 +318,9 @@ func TestProjectShareOmitsInviteLinkWhenSMTPConfiguredAndEnforcesValidationAndAu
 		path string
 		form url.Values
 	}{
-		"bad-email":       {"/api/p/shop/access/invite", url.Values{"email": {"not-an-email"}, "level": {"viewer"}}},
-		"unknown-project": {"/api/p/does-not-exist/access/invite", url.Values{"email": {"bob@example.com"}, "level": {"viewer"}}},
+		"bad-email":       {"/api/p/shop/access/invite", url.Values{"email": {"not-an-email"}, "level": {"pm"}}},
+		"unknown-project": {"/api/p/does-not-exist/access/invite", url.Values{"email": {"bob@example.com"}, "level": {"pm"}}},
 		"bad-level":       {"/api/p/shop/access/invite", url.Values{"email": {"bob@example.com"}, "level": {"admin"}}},
-		"invite-operator": {"/api/p/shop/access/invite", url.Values{"email": {"lan@example.com"}, "level": {"editor"}}},
 		"bad-set-level":   {"/api/p/shop/access/level", url.Values{"email": {"sam@example.com"}, "level": {"owner"}}},
 	} {
 		rec := a.post(c.path, c.form, op)
@@ -341,9 +340,9 @@ func TestProjectMembershipGrantsAcrossAllConversationsAndRevokesImmediately(t *t
 	op := a.operator()
 	c1, c2 := seedBakeryConversations(t, a, "ed1@example.com")
 
-	ed1 := a.member(op, "ed1@example.com", "bakery-blog", "editor")
-	ed2 := a.member(op, "ed2@example.com", "bakery-blog", "editor")
-	view := a.member(op, "view@example.com", "bakery-blog", "viewer")
+	ed1 := a.member(op, "ed1@example.com", "bakery-blog", "developer")
+	ed2 := a.member(op, "ed2@example.com", "bakery-blog", "developer")
+	view := a.member(op, "view@example.com", "bakery-blog", "pm")
 
 	a.connectGitHub(ed2)
 	for i, id := range []string{c1, c2} {
@@ -363,7 +362,7 @@ func TestProjectMembershipGrantsAcrossAllConversationsAndRevokesImmediately(t *t
 		a.callsAfter(2*i+2, ed2, "/api/c/"+id)
 	}
 
-	if rec := a.post("/api/p/bakery-blog/access/level", url.Values{"email": {"ed1@example.com"}, "level": {"viewer"}}, op); rec.Code != http.StatusOK {
+	if rec := a.post("/api/p/bakery-blog/access/level", url.Values{"email": {"ed1@example.com"}, "level": {"client"}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("downgrade opener: %d %s", rec.Code, rec.Body.String())
 	}
 	for _, id := range []string{c1, c2} {
@@ -398,9 +397,9 @@ func TestConcurrentProjectShareEditsSerializeAndAuditActor(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	ed := a.member(op, "ed@example.com", "bakery-blog", "editor")
-	a.member(op, "c2@example.com", "florist", "viewer")
-	a.member(op, "c4@example.com", "florist", "viewer")
+	ed := a.admin(op, "ed@example.com", "bakery-blog")
+	a.member(op, "c2@example.com", "florist", "pm")
+	a.member(op, "c4@example.com", "florist", "pm")
 
 	emails := []string{"c1@example.com", "c2@example.com", "c3@example.com", "c4@example.com"}
 	var wg sync.WaitGroup
@@ -410,7 +409,7 @@ func TestConcurrentProjectShareEditsSerializeAndAuditActor(t *testing.T) {
 			actorSess = ed
 		}
 		wg.Go(func() {
-			rec := a.post("/api/p/bakery-blog/access/invite", url.Values{"email": {em}, "level": {"viewer"}}, actorSess)
+			rec := a.post("/api/p/bakery-blog/access/invite", url.Values{"email": {em}, "level": {"pm"}}, actorSess)
 			if rec.Code != http.StatusOK {
 				t.Errorf("concurrent invite %s = %d %s", em, rec.Code, rec.Body.String())
 			}
@@ -423,7 +422,7 @@ func TestConcurrentProjectShareEditsSerializeAndAuditActor(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, em := range emails {
-		if st.Teams["bakery-blog"][em] != "viewer" {
+		if st.Teams["bakery-blog"][em] != "pm" {
 			t.Fatalf("missing concurrently invited member %s: %v", em, st.Teams["bakery-blog"])
 		}
 	}

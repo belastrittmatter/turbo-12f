@@ -62,6 +62,9 @@ type workerConfig struct {
 	HTMLURL     string
 	AskPass     string
 	Progress    func(string)
+	// Creds are the credentials of the person the run is for; the agent setting is read through them, so a person
+	// with only one of agy and omp connected runs on that one.
+	Creds connections.Credentials
 }
 
 type rollingTail struct {
@@ -467,6 +470,9 @@ func (c workerConfig) agentSetting() (project.RoleModel, bool) {
 	if json.Unmarshal(raw, &rm) != nil || rm.Harness == "" {
 		return project.RoleModel{}, false
 	}
+	if c.Creds.Email != "" {
+		rm = c.Creds.AgentFor(rm)
+	}
 	return rm, true
 }
 
@@ -694,10 +700,22 @@ func runMain() error {
 		rec.Conclusion = "success"
 		rec.Error = ""
 	}
-	if serr := cfg.State.SaveJob(rec); serr != nil && execErr == nil {
+	if serr := cfg.State.SaveJob(rec); serr != nil && (execErr == nil || isFactoryOutcome(execErr)) {
 		return serr
 	}
+	if isFactoryOutcome(execErr) {
+		cfg.Progress("The run ended as a factory outcome (a part blocked or waiting for a person). It is recorded on the conversation, so this job exits 0: " + execErr.Error())
+		return nil
+	}
 	return execErr
+}
+
+// isFactoryOutcome is true when `t12 run` ended because a lane blocked, paused or waits for a person. That is the
+// factory's answer about the work, recorded on the request and shown in the app; only a crash, a database or
+// authentication error is a failed job (and so a failed GitHub Actions run with its e-mail).
+func isFactoryOutcome(err error) bool {
+	var exit *exec.ExitError
+	return errors.As(err, &exit) && exit.ExitCode() == orchestrator.ExitOutcome
 }
 
 func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord, tail *rollingTail) error {
@@ -897,7 +915,7 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 			perr := cfg.pushProjectRepo(prodDir)
 			if perr != nil {
 				_, _ = fmt.Fprintf(tail, "push failed: %v\n", perr)
-				if err == nil {
+				if err == nil || isFactoryOutcome(err) {
 					err = perr
 					runRec.Conclusion = "failure"
 					runRec.Error = perr.Error()
@@ -947,7 +965,7 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 		ans := cfg.Args["answer"]
 		if ans == "" && cfg.Args["by"] != "observer" {
 			if paused, perr := orchestrator.Paused(home, cfg.RequestID); perr == nil && len(paused) > 0 {
-				ans = "Try again."
+				ans = orchestrator.TryAgainText
 			}
 		}
 		if ans != "" {
@@ -967,7 +985,7 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 		perr := cfg.pushProjectRepo(prodDir)
 		if perr != nil {
 			_, _ = fmt.Fprintf(tail, "push failed: %v\n", perr)
-			if err == nil {
+			if err == nil || isFactoryOutcome(err) {
 				err = perr
 			}
 		}

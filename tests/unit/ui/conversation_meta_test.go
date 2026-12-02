@@ -93,7 +93,7 @@ func TestOnlyEditorsChangeAConversationAndDeleteRemovesIt(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	viewer := a.member(op, "vi@example.com", "bakery-blog", "viewer")
+	viewer := a.member(op, "vi@example.com", "bakery-blog", "client")
 	for _, action := range []string{"rename", "pin", "archive", "delete"} {
 		if rec := a.post("/api/r/"+bakeryReq+"/"+action, url.Values{"title": {"x"}}, viewer); rec.Code != http.StatusForbidden {
 			t.Errorf("a viewer's %s: %d, want 403", action, rec.Code)

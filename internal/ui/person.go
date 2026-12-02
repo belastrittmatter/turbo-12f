@@ -149,7 +149,7 @@ func (s *Server) personPage(w http.ResponseWriter, r *http.Request, v viewer) {
 		if _, active := projects[name]; !active || !slices.Contains(pinnable, name) {
 			continue
 		}
-		if _, seen := st.Level(v.User, name); !seen {
+		if st.RoleIn(v.User, name) == "" {
 			continue
 		}
 		p := pinnedProject{Name: name, Repository: repos[name]}

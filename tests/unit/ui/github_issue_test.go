@@ -26,9 +26,9 @@ func TestStartingRequestFromGitHubIssueEnforcesPermissionsAndPassesSnapshot(t *t
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	viewer := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
+	viewer := a.member(op, "viewer@example.com", "bakery-blog", "pm")
 	a.connectGitHub(viewer)
-	editor := a.member(op, "editor@example.com", "bakery-blog", "editor")
+	editor := a.member(op, "editor@example.com", "bakery-blog", "developer")
 	a.connectGitHub(editor)
 
 	snapOut := filepath.Join(filepath.Dir(a.calls), "staged-snapshot.json")

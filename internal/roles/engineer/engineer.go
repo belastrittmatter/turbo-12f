@@ -84,6 +84,7 @@ type Input struct {
 	Screens        []string
 	RiskTags       []string
 	PlannedFiles   []string
+	Integrations   bool
 
 	Thinking       string
 	MaxTurns       int

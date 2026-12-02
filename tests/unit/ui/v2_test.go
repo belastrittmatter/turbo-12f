@@ -170,7 +170,7 @@ func TestTheSettingsPageStatesWhatTheViewerMayDo(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	viewer := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
+	viewer := a.member(op, "viewer@example.com", "bakery-blog", "client")
 	a.worked(t, "lan@example.com")
 	type settings struct {
 		Opener, Repo                           string
@@ -194,7 +194,7 @@ func TestTheHomePageCarriesProgressAndProjectStats(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	viewer := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
+	viewer := a.member(op, "viewer@example.com", "bakery-blog", "pm")
 	a.worked(t, "lan@example.com")
 	type home struct {
 		Requests []struct {
@@ -205,7 +205,7 @@ func TestTheHomePageCarriesProgressAndProjectStats(t *testing.T) {
 		ProjectStats []struct {
 			Name             string
 			Requests, Active int
-			Level            string
+			Role             string
 		}
 	}
 	h := decode[home](t, a.get("/api/home", op))
@@ -222,11 +222,11 @@ func TestTheHomePageCarriesProgressAndProjectStats(t *testing.T) {
 	if row.TasksTotal != 2 || row.TasksDone != 1 || row.State != "building" || row.Updated == 0 || strings.ContainsAny(row.Title, "#*`") {
 		t.Errorf("request row: %+v", row)
 	}
-	if len(h.ProjectStats) != 2 || h.ProjectStats[0].Name != "bakery-blog" || h.ProjectStats[0].Requests != 2 || h.ProjectStats[0].Active != 2 || h.ProjectStats[0].Level != "operator" {
+	if len(h.ProjectStats) != 2 || h.ProjectStats[0].Name != "bakery-blog" || h.ProjectStats[0].Requests != 2 || h.ProjectStats[0].Active != 2 || h.ProjectStats[0].Role != "admin" {
 		t.Errorf("operator's project stats: %+v", h.ProjectStats)
 	}
 	mine := decode[home](t, a.get("/api/home", viewer))
-	if len(mine.ProjectStats) != 1 || mine.ProjectStats[0].Level != "viewer" || mine.ProjectStats[0].Requests != 2 {
+	if len(mine.ProjectStats) != 1 || mine.ProjectStats[0].Role != "pm" || mine.ProjectStats[0].Requests != 2 {
 		t.Errorf("a Viewer's project stats: %+v", mine.ProjectStats)
 	}
 }
@@ -235,8 +235,8 @@ func TestTheProjectPageSumsWhatItsRequestsCostForWhoeverMaySeeThem(t *testing.T)
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	viewer := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
-	outsider := a.member(op, "florist@example.com", "florist", "editor")
+	viewer := a.member(op, "viewer@example.com", "bakery-blog", "pm")
+	outsider := a.member(op, "florist@example.com", "florist", "developer")
 	a.worked(t, "lan@example.com")
 	type project struct {
 		Project  string
@@ -253,7 +253,7 @@ func TestTheProjectPageSumsWhatItsRequestsCostForWhoeverMaySeeThem(t *testing.T)
 		}
 		Unreadable int
 	}
-	for who, viewerOf := range map[string]string{"operator": op, "viewer": viewer} {
+	for who, viewerOf := range map[string]string{"operator": op, "pm": viewer} {
 		p := decode[project](t, a.get("/api/p/bakery-blog", viewerOf))
 		if p.Project != "bakery-blog" || len(p.Requests) != 2 || p.Spend.Tokens != 1500 || p.Spend.USD != 0.75 || p.Spend.Seconds != 90 || p.Unreadable != 0 {
 			t.Errorf("%s's project page: %+v", who, p)

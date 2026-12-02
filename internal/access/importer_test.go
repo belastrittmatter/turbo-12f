@@ -61,11 +61,11 @@ func TestImportOldAccessHome(t *testing.T) {
 	if st.Users[0].Handle != "op" || st.Users[0].Created != 1700000000.5 {
 		t.Fatalf("op = %+v", st.Users[0])
 	}
-	if st.Teams["bakery"]["dev@example.com"] != Editor {
+	if st.Teams["bakery"]["dev@example.com"] != TeamDeveloper {
 		t.Fatalf("project team = %v", st.Teams)
 	}
 	wt := st.Workspaces["core"]
-	if wt.Name != "Core" || wt.Members["dev@example.com"] != TeamMember || wt.Members["op@example.com"] != TeamOwner ||
+	if wt.Name != "Core" || wt.Members["dev@example.com"] != TeamDeveloper || wt.Members["op@example.com"] != TeamAdmin ||
 		len(wt.Projects) != 1 || wt.Invites["dev@example.com"].By != "op@example.com" || wt.Invites["dev@example.com"].Created != 1700000300 {
 		t.Fatalf("workspace = %+v", wt)
 	}

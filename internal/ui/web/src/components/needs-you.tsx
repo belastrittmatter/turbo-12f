@@ -3,7 +3,7 @@ import { useId, useState, type ReactNode } from "react"
 
 import { refreshLive, useLive } from "@/api/live"
 import { useApprovals } from "@/api/observer"
-import type { Approval, QuestionEntry, QuestionsPage, ReqAccess, Task } from "@/api/types"
+import type { Approval, OpenFinding, QuestionEntry, QuestionsPage, ReqAccess, Task } from "@/api/types"
 import { CommandApprovals } from "@/components/command-approvals"
 import { Confirm } from "@/components/confirm"
 import { Button } from "@/components/optics/button"
@@ -14,10 +14,12 @@ import { optionLetter } from "@/components/qa-history"
 import { stateInfo, toneClasses } from "@/components/status"
 import { STUCK, YOUR_OK } from "@/components/overview/stage"
 import type { RunAction } from "@/lib/use-actions"
+import { roleLabel } from "@/lib/roles"
 import { cn } from "@/lib/utils"
+import { StuckPart } from "@/components/conversation/stuck-part"
 import { Tip } from "@/components/optics/tooltip"
 
-type Props = { id: string; lanes: Task[]; access: ReqAccess; working: boolean; pending: boolean; run: RunAction; paused: string }
+type Props = { id: string; lanes: Task[]; access: ReqAccess; working: boolean; pending: boolean; run: RunAction; paused: string; findings?: OpenFinding[] }
 
 export function useNeeds(id: string, lanes: Task[]): { parts: Task[]; commands: Approval[] } {
   const rawPending = useApprovals().data?.pending
@@ -40,43 +42,6 @@ export function laneQuestion(questions: QuestionEntry[], lane: string): Question
 
 function Hint({ children }: { children: string }) {
   return <p className="text-muted-foreground max-w-xs text-xs text-pretty">{children}</p>
-}
-
-function TryAgain({ id, disabled, run }: { id: string; disabled: boolean; run: RunAction }) {
-  const [note, setNote] = useState(false)
-  const [text, setText] = useState("")
-  const fieldId = useId()
-  return (
-    <div className="grid w-full gap-2 sm:w-auto sm:justify-items-end">
-      {note && (
-        <div className="grid w-full gap-1.5 sm:w-72">
-          <Label htmlFor={fieldId}>Tell the factory something that helps</Label>
-          <Textarea id={fieldId} value={text} onChange={(e) => setText(e.target.value)} rows={3} autoFocus />
-        </div>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        {!note && (
-          <Button variant="ghost" size="sm" onClick={() => setNote(true)}>
-            Add a note
-          </Button>
-        )}
-        <Button
-          size="sm"
-          disabled={disabled}
-          onClick={() =>
-            void run(`/api/c/${id}/build`, { text }, "The factory is trying again.").then((ok) => {
-              if (ok) {
-                setText("")
-                setNote(false)
-              }
-            })
-          }
-        >
-          <Hammer aria-hidden /> Try again
-        </Button>
-      </div>
-    </div>
-  )
 }
 
 function LaneQuestion({ id, question, working, pending, run }: { id: string; question: QuestionEntry; working: boolean; pending: boolean; run: RunAction }) {
@@ -152,14 +117,9 @@ function LaneQuestion({ id, question, working, pending, run }: { id: string; que
   )
 }
 
-function Actions({ id, lane, question, access, working, pending, run }: Omit<Props, "lanes"> & { lane: Task; question?: QuestionEntry }) {
-  if (lane.state === STUCK) {
-    if (!lane.resumable) return <Hint>This part waits for the factory. Try again from the conversation when it stops.</Hint>
-    if (!access.run) return <Hint>Only the person who opened this conversation, or an Operator, can try again.</Hint>
-    if (question) return <LaneQuestion id={id} question={question} working={working} pending={pending} run={run} />
-    return <TryAgain id={id} disabled={working || pending} run={run} />
-  }
-  if (!access.acceptor) return <Hint>Only the person who opened this conversation can give this OK.</Hint>
+function Actions({ id, lane, question, access, working, pending, run }: Omit<Props, "lanes" | "findings"> & { lane: Task; question?: QuestionEntry }) {
+  if (question) return <LaneQuestion id={id} question={question} working={working} pending={pending} run={run} />
+  if (!access.acceptor) return <Hint>{`Your role (${roleLabel(access.role)}) can't give this OK. Ask an admin for Developer.`}</Hint>
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Confirm
@@ -181,12 +141,18 @@ function Actions({ id, lane, question, access, working, pending, run }: Omit<Pro
   )
 }
 
-function PartNeed({ lane, ...props }: Omit<Props, "lanes"> & { lane: Task }) {
+function PartNeed({ lane, findings = [], ...props }: Omit<Props, "lanes"> & { lane: Task }) {
   const questions = useLaneQuestions(props.id, props.paused !== "")
   const question = lane.state === STUCK && props.access.run && lane.resumable ? laneQuestion(questions, lane.lane) : undefined
   const paused = props.paused !== ""
   const info = paused ? { tone: "neutral" as const, icon: PauseCircle } : stateInfo(question ? YOUR_OK : lane.state)
   const asking = question !== undefined
+  if (lane.state === STUCK && !asking)
+    return (
+      <li>
+        <StuckPart {...props} lane={lane} findings={findings} />
+      </li>
+    )
   return (
     <li className={cn(asking ? "grid gap-3" : "flex flex-wrap items-start justify-between gap-x-6 gap-y-3")}>
       <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">

@@ -112,7 +112,7 @@ func TestInviteTesterEnforcesProjectTeamPermissions(t *testing.T) {
 		}
 	}
 
-	edLink, err := s.Invite(minh, "bakery-blog", "ed@example.com", access.Editor, access.InviteOptions{})
+	edLink, err := s.Invite(minh, "bakery-blog", "ed@example.com", access.TeamDeveloper, access.InviteOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,11 +124,11 @@ func TestInviteTesterEnforcesProjectTeamPermissions(t *testing.T) {
 	if link, err := s.InviteTester(h, ed, edReq, "tess@example.com"); err != nil || link == "" {
 		t.Fatalf("project Editor inviting tester on own request: link=%q err=%v", link, err)
 	}
-	if err := s.SetLevel(minh, "bakery-blog", "ed@example.com", access.Viewer); err != nil {
+	if err := s.SetLevel(minh, "bakery-blog", "ed@example.com", access.TeamClient); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.InviteTester(h, ed, edReq, "tess@example.com"); !errors.Is(err, access.ErrDenied) {
-		t.Fatalf("downgraded Viewer invited tester: got %v, want ErrDenied", err)
+		t.Fatalf("downgraded client invited tester: got %v, want ErrDenied", err)
 	}
 	if err := s.SetLevel(minh, "bakery-blog", "ed@example.com", ""); err != nil {
 		t.Fatal(err)

@@ -148,9 +148,9 @@ func TestStartingRequestWithRepoEnforcesPermissionsAndPassesRepoFlag(t *testing.
 	}); err != nil {
 		t.Fatal(err)
 	}
-	viewer := a.member(op, "viewer@example.com", "shop-web", "viewer")
+	viewer := a.member(op, "viewer@example.com", "shop-web", "pm")
 	a.connectGitHub(viewer)
-	editor := a.member(op, "editor@example.com", "shop-web", "editor")
+	editor := a.member(op, "editor@example.com", "shop-web", "developer")
 	a.connectGitHub(editor)
 
 	var getErr error
@@ -333,7 +333,7 @@ func TestGitHubRoutesRequireOperatorHideProjectDirAndPreventRedirectTOCTOU(t *te
 	}); err != nil {
 		t.Fatal(err)
 	}
-	editor := a.member(op, "editor@example.com", "shop-web", "editor")
+	editor := a.member(op, "editor@example.com", "shop-web", "developer")
 	a.connectGitHub(editor)
 
 	var repoErr error
@@ -355,7 +355,7 @@ func TestGitHubRoutesRequireOperatorHideProjectDirAndPreventRedirectTOCTOU(t *te
 
 	// A person with no GitHub of their own is refused everywhere GitHub is read: the host's login, which on this
 	// factory is the Operator's, is never lent to them.
-	plain := a.member(op, "plain@example.com", "shop-web", "editor")
+	plain := a.member(op, "plain@example.com", "shop-web", "developer")
 	for name, rec := range map[string]*httptest.ResponseRecorder{
 		"repository list": a.get("/api/github/repos", plain),
 		"issue read":      a.get("/api/github/issues?repo=acme/unconnected", plain),
@@ -501,7 +501,7 @@ func TestSlowRepoHelper(t *testing.T) {
 	}
 	if _, err := h.Create(reqID, map[string]any{
 		"title":     "Slow clone request",
-		"opened_by": "person:op@example.com",
+		"opened_by": "person:lan@example.com",
 		"repository": map[string]any{
 			"slug":           slug,
 			"url":            "https://github.com/" + slug,
@@ -587,7 +587,7 @@ func TestSlowRepoStartReturnsImmediatelyAndSurfacesBlockedErrors(t *testing.T) {
 	const blockedID = "r-20261126-111000-dead"
 	if _, err := a.home.Create(blockedID, map[string]any{
 		"title":      "Unsupported repo",
-		"opened_by":  "person:op@example.com",
+		"opened_by":  "person:lan@example.com",
 		"repository": map[string]any{"slug": "acme/html-only", "url": "https://github.com/acme/html-only"},
 	}); err != nil {
 		t.Fatal(err)

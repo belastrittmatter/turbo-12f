@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 import { Tip } from "@/components/optics/tooltip"
 
 export const rail =
-  "group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:p-0! group-data-[collapsible=icon]:data-active:bg-sidebar-primary group-data-[collapsible=icon]:data-active:text-sidebar-primary-foreground"
+  "group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:p-0! group-data-[collapsible=icon]:data-active:text-sidebar-primary"
 export const railIcon = "size-[18px] shrink-0 group-data-[collapsible=icon]:size-5"
 export const railLabel = "truncate group-data-[collapsible=icon]:hidden"
 export const focusRing = "ring-sidebar-ring outline-none focus-visible:ring-2"

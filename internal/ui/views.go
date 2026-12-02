@@ -114,10 +114,12 @@ func (s *Server) qualityPage(w http.ResponseWriter, r *http.Request, v viewer) {
 }
 
 type databaseUsage struct {
-	TodayBytes      int64 `json:"todayBytes"`
-	MonthBytes      int64 `json:"monthBytes"`
-	MonthLimitBytes int64 `json:"monthLimitBytes"`
-	TodayCalls      int64 `json:"todayCalls"`
+	TodayBytes      int64  `json:"todayBytes"`
+	MonthBytes      int64  `json:"monthBytes"`
+	MonthLimitBytes int64  `json:"monthLimitBytes"`
+	TodayCalls      int64  `json:"todayCalls"`
+	Source          string `json:"source"`
+	Level           string `json:"level"`
 }
 
 type scorecardPage struct {
@@ -143,7 +145,12 @@ func (s *Server) scorecardPage(w http.ResponseWriter, r *http.Request, v viewer)
 }
 
 func (s *Server) readDatabaseUsage() *databaseUsage {
-	u, ok, err := db.ReadUsage(context.Background(), s.Home.DB, time.Now())
+	now := time.Now()
+	var api *db.NeonAPI
+	if a, ok := db.NeonAPIFromEnv(); ok {
+		api = &a
+	}
+	t, ok, err := db.MonthlyTransfer(context.Background(), s.Home.DB, now, api)
 	if err != nil {
 		if s.Log != nil {
 			fmt.Fprintf(s.Log, "t12 ui: database usage: %v\n", err)
@@ -153,5 +160,9 @@ func (s *Server) readDatabaseUsage() *databaseUsage {
 	if !ok {
 		return nil
 	}
-	return &databaseUsage{TodayBytes: u.TodayBytes, MonthBytes: u.MonthBytes, MonthLimitBytes: db.NeonFreeTransferBytes, TodayCalls: u.TodayCalls}
+	out := &databaseUsage{MonthBytes: t.MonthBytes, MonthLimitBytes: t.LimitBytes, Source: t.Source, Level: t.Level()}
+	if u, known, err := db.ReadUsage(context.Background(), s.Home.DB, now); err == nil && known {
+		out.TodayBytes, out.TodayCalls = u.TodayBytes, u.TodayCalls
+	}
+	return out
 }

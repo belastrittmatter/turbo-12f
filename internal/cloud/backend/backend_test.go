@@ -157,7 +157,6 @@ func TestBackendRunAskConnectAndDispatch(t *testing.T) {
 		RequestID:  reqID,
 		Text:       "Build a bakery blog",
 		First:      true,
-		By:         "op@example.com",
 		Repository: "acme/app",
 	}); err != nil {
 		t.Fatalf("RunAsk: %v", err)

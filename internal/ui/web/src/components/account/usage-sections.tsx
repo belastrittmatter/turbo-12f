@@ -53,13 +53,13 @@ export function formatTransfer(bytes: number): string {
   return `${value >= 100 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${transferUnits[unit]}`
 }
 
-export function transferTone(monthBytes: number, limitBytes: number): string | undefined {
-  if (limitBytes <= 0) return undefined
-  const used = monthBytes / limitBytes
-  if (used >= 0.9) return toneClasses.danger.text
-  if (used >= 0.7) return toneClasses.warn.text
+export function transferTone(level: "ok" | "warn" | "critical"): string | undefined {
+  if (level === "critical") return toneClasses.danger.text
+  if (level === "warn") return toneClasses.warn.text
   return undefined
 }
+
+const transferSource = { neon: "Neon's count", measured: "counted by the factory" }
 
 const unknown = "—"
 
@@ -72,8 +72,8 @@ export function DatabaseUsage({ d }: { d: ScorecardPage }) {
         <MetricCell
           label="Transfer this month"
           value={u ? formatTransfer(u.monthBytes) : unknown}
-          hint={u ? `${formatPercent(u.monthBytes / u.monthLimitBytes)} of ${formatTransfer(u.monthLimitBytes)}` : undefined}
-          tone={u ? transferTone(u.monthBytes, u.monthLimitBytes) : undefined}
+          hint={u ? `${formatPercent(u.monthBytes / u.monthLimitBytes)} of ${formatTransfer(u.monthLimitBytes)}, ${transferSource[u.source]}` : undefined}
+          tone={u ? transferTone(u.level) : undefined}
         />
         <MetricCell label="Calls today" value={u ? formatNumber(u.todayCalls) : unknown} />
       </MetricRow>

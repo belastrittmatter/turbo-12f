@@ -28,16 +28,22 @@ func (s *Server) bound(id string) (bool, error) {
 }
 
 func (s *Server) build(w http.ResponseWriter, r *http.Request, v viewer) {
-	s.writeActionResult(w, s.buildRequest(v, r.PathValue("id"), r.PostFormValue("text"), false))
+	s.writeActionResult(w, s.buildRequestLane(v, r.PathValue("id"), r.PostFormValue("lane"), r.PostFormValue("text"), false))
 }
 
 func (s *Server) startBuild(by, id, text string, observer bool) error {
+	return s.startBuildLane(by, id, "", text, observer)
+}
+
+// startBuildLane starts the build; the text, when there is one, answers the part named by lane (the last one that
+// stopped when lane is empty).
+func (s *Server) startBuildLane(by, id, lane, text string, observer bool) error {
 	if err := s.requireAI(by); err != nil {
 		return err
 	}
 	if text == "" && !observer {
 		if paused, err := orchestrator.Paused(s.Home, id); err == nil && len(paused) > 0 {
-			text = "Try again."
+			text = orchestrator.TryAgainText
 		}
 	}
 	if s.Cloud != nil {
@@ -52,6 +58,9 @@ func (s *Server) startBuild(by, id, text string, observer bool) error {
 		extra := map[string]string{}
 		if text != "" {
 			extra["answer"] = text
+			if lane != "" {
+				extra["lane"] = lane
+			}
 		}
 		if observer {
 			extra["by"] = "observer"
@@ -61,6 +70,9 @@ func (s *Server) startBuild(by, id, text string, observer bool) error {
 	args := []string{"run", "--home", s.Home.Dir, "--request", id}
 	if text != "" {
 		args = append(args, "--answer", text)
+		if lane != "" {
+			args = append(args, "--lane", lane)
+		}
 	}
 	if text != "" && observer {
 		args = append(args, "--by", "observer")

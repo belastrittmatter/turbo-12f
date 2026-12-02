@@ -14,10 +14,7 @@ func (s *Server) claimNewProject(u access.User, name, team string) error {
 }
 
 func (s *Server) refuseTakenName(st access.State, u access.User, name string) error {
-	if u.Operator {
-		return nil
-	}
-	if _, granted := st.Level(u, name); granted {
+	if st.RoleIn(u, name) != "" {
 		return nil
 	}
 	if _, taken, err := s.Home.FindProjectByName(name); err == nil && taken {

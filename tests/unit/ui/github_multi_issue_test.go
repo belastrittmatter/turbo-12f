@@ -90,9 +90,9 @@ func TestGitHubIssuesEndpointFiltersAuthErrorsAndProjectCap(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	member := a.member(op, "member@example.com", "shop-custom", "viewer")
+	member := a.member(op, "member@example.com", "shop-custom", "pm")
 	a.connectGitHub(member)
-	outsider := a.member(op, "outsider@example.com", "bakery-blog", "editor")
+	outsider := a.member(op, "outsider@example.com", "bakery-blog", "developer")
 	a.connectGitHub(outsider)
 
 	var gotRepo, gotState, gotQuery string
@@ -272,7 +272,7 @@ func TestUpdateRequestIssuesReusesEvidenceClearsAndEnforcesAccess(t *testing.T) 
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	viewer := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
+	viewer := a.member(op, "viewer@example.com", "bakery-blog", "pm")
 	a.connectGitHub(viewer)
 
 	snapOut := filepath.Join(filepath.Dir(a.calls), "updated-issues.json")
@@ -414,7 +414,7 @@ func TestClearingSourcesDoesNotResurrectInitialSource(t *testing.T) {
 	const reqID = "r-20261126-090000-dead"
 	if _, err := a.home.Create(reqID, map[string]any{
 		"title":     "Cleared source check",
-		"opened_by": "person:alice@example.com",
+		"opened_by": "person:lan@example.com",
 		"source": map[string]any{
 			"ref":   "acme/shop#88",
 			"url":   "https://github.com/acme/shop/issues/88",

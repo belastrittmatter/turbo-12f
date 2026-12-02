@@ -131,7 +131,7 @@ func TestOperatorSetupEndpointsPermissionsMaskingAndLiveJobEnv(t *testing.T) {
 	t.Cleanup(srvObj.Close)
 
 	op := a.operator()
-	editor := a.member(op, "editor@example.com", "bakery-blog", "editor")
+	editor := a.member(op, "editor@example.com", "bakery-blog", "developer")
 
 	if unauth := a.get("/api/setup/status", ""); unauth.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated GET /api/setup/status = %d, want 401", unauth.Code)
@@ -212,8 +212,9 @@ func TestOperatorSetupEndpointsPermissionsMaskingAndLiveJobEnv(t *testing.T) {
 	for time.Now().Before(deadline) {
 		if raw, err := os.ReadFile(seenFile); err == nil && len(raw) > 0 {
 			got := strings.TrimSpace(string(raw))
-			if got != rawKey {
-				t.Fatalf("child t12 saw env %q, want %q", got, rawKey)
+			// agy is personal: a conversation runs on the key its starter connected, not on the factory's setup key.
+			if personal := "AIza-fake-" + strings.Repeat("k", 20); got != personal {
+				t.Fatalf("child t12 saw env %q, want the Operator's own %q", got, personal)
 			}
 			break
 		}

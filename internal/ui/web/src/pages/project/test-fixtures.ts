@@ -2,7 +2,7 @@ import type { ProjectPage } from "@/api/types"
 
 export const healthyProjectPage: ProjectPage = {
   project: "bakery-blog",
-  level: "operator",
+  role: "admin",
   canStart: true,
   canManageAccess: true,
   memberCount: 2,

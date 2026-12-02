@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/e2e"
@@ -40,7 +41,7 @@ func (r *run) uiCapture() error {
 	}
 	var lines []string
 	var findings []record.Finding
-	unstable := false
+	var masked []string
 	for _, s := range shots {
 		data, err := os.ReadFile(filepath.Join(r.in.Worktree, filepath.FromSlash(e2e.ShotsDir), filepath.Base(s.File)))
 		if err != nil {
@@ -62,12 +63,20 @@ func (r *run) uiCapture() error {
 			return err
 		}
 		r.res.Shots = append(r.res.Shots, Shot{Shot: s, Ref: ref})
-		lines = append(lines, fmt.Sprintf("%s %s %s at %s: %s (stable %t)", s.Scenario, s.Screen, s.Step, s.Viewport, ref.Path, s.Stable))
-		if !s.Stable {
-			unstable = true
+		lines = append(lines, fmt.Sprintf("%s %s %s at %s: %s (stable %t, masked %t)", s.Scenario, s.Screen, s.Step, s.Viewport, ref.Path, s.Stable, s.Masked))
+		switch {
+		case !s.Stable:
 			findings = append(findings, record.Finding{ID: stableID("qc-ui-capture-unstable", s.File), Severity: record.Blocking, Rule: "qc-ui-capture",
-				Message: fmt.Sprintf("shots of %s at %s after %q were still not byte-identical after %d s: the page is not deterministic (an endless animation, a clock or random data); make it stable", s.Screen, s.Viewport, s.Step, e2e.SettleSeconds)})
+				Message: fmt.Sprintf("shots of %s at %s after %q were still not byte-identical after %d s and no canvas or video on the page explains it: the page is not deterministic (a clock, random data, a timer or a CSS animation); make it stable (fixed seed, no Date.now() or Math.random() in what renders, no endless animation outside a canvas)", s.Screen, s.Viewport, s.Step, e2e.SettleSeconds)})
+		case s.Masked:
+			masked = append(masked, s.Screen+" at "+s.Viewport)
 		}
+	}
+	if len(masked) > 0 {
+		slices.Sort(masked)
+		masked = slices.Compact(masked)
+		findings = append(findings, record.Finding{ID: stableID("qc-ui-capture-masked", strings.Join(masked, ",")), Severity: record.Note, Rule: "qc-ui-capture",
+			Message: "3D/animated area excluded from the pixel compare: a canvas or video repaints every frame, so it is covered by a solid box in the shots of " + strings.Join(masked, ", ")})
 	}
 	if len(shots) == 0 {
 		findings = append(findings, record.Finding{ID: stableID("qc-ui-capture-none", strings.Join(named, ",")), Severity: record.Blocking, Rule: "qc-ui-capture",
@@ -80,10 +89,7 @@ func (r *run) uiCapture() error {
 		return err
 	}
 	res := StepResult{Name: StepUICapture, Status: StatusPassed, Coverage: record.CoverageRan, Evidence: ref, Detail: fmt.Sprintf("%d shots of %d screens", len(r.res.Shots), len(named))}
-	switch {
-	case unstable:
-		res.Status = StatusBlocked
-	case len(findings) > 0:
+	if slices.ContainsFunc(findings, func(f record.Finding) bool { return f.Severity == record.Blocking }) {
 		res.Status = StatusFailed
 	}
 	r.add(res, findings...)

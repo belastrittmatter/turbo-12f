@@ -237,7 +237,7 @@ func TestTheObserverApprovesAPartForTheProjectOwnerWhoOpenedTheRequest(t *testin
 	t.Parallel()
 	const chau = "chau@example.com"
 	f := newFactoryOpenedBy(t, "person:"+chau, parked)
-	if _, err := f.acc.Invite(access.User{Email: op, Operator: true}, "bakery", chau, access.Editor, access.InviteOptions{}); err != nil {
+	if _, err := f.acc.Invite(access.User{Email: op, Operator: true}, "bakery", chau, access.TeamDeveloper, access.InviteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	f.connectAI(chau)
@@ -574,6 +574,7 @@ func (f *factory) member(email, level string) string {
 	if err != nil {
 		f.t.Fatal(err)
 	}
+	f.connectAI(email)
 	return session
 }
 
@@ -581,7 +582,7 @@ func TestTheObserverDoesNotDecideACommandForAnOpenerWhoIsNowAViewer(t *testing.T
 	t.Parallel()
 	const chau = "chau@example.com"
 	f := newFactoryOpenedBy(t, "person:"+chau, parked)
-	f.member(chau, access.Viewer)
+	f.member(chau, access.TeamClient)
 	f.switchOn()
 	f.waitNextTicks(2)
 
@@ -648,7 +649,7 @@ func TestClosingTheServerStopsADecisionInFlightFromStartingAJob(t *testing.T) {
 func TestOnlyAnOperatorSwitchesTheObserver(t *testing.T) {
 	t.Parallel()
 	f := newFactory(t, nil)
-	ed := f.member("ed@example.com", access.Editor)
+	ed := f.member("ed@example.com", access.TeamDeveloper)
 	if rec := f.doAs(ed, http.MethodPost, "/api/observer", url.Values{"on": {"true"}}); rec.Code != http.StatusForbidden {
 		t.Fatalf("an Editor switched the Observer: %d %s", rec.Code, rec.Body.String())
 	}
@@ -664,7 +665,7 @@ func TestAViewerSeesOnlyTheObserverLogOfRequestsTheyCanSee(t *testing.T) {
 	if _, err := f.home.Create(hidden, map[string]any{"title": "Elsewhere"}); err != nil {
 		t.Fatal(err)
 	}
-	viewer := f.member("viewer@example.com", access.Viewer)
+	viewer := f.member("viewer@example.com", access.TeamPM)
 	for _, r := range []string{req, hidden} {
 		line, err := json.Marshal(observer.Entry{At: "2026-11-24T10:00:00Z", Request: r, Kind: observer.Command, Item: "x-" + r,
 			Result: observer.Done, By: "observer", For: op, EnabledBy: op})
@@ -815,7 +816,7 @@ func TestUnscopingDuringDecisionSkipsCarryOutAndVisibilityFiltersAvailableTarget
 	const hiddenReq = "r-20261124-100003-f003"
 	f.addProjectConversation(hiddenReq, "florist", "Secret project", nil)
 
-	viewer := f.member("viewer@example.com", access.Viewer)
+	viewer := f.member("viewer@example.com", access.TeamPM)
 	started, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	f.decider.mu.Lock()

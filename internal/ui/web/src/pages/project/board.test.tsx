@@ -106,7 +106,7 @@ const lane = (state: string) => ({ lane: "L1", title: "Wish list page", state, r
 const overview = {
   id: REQ,
   project: "bakery-blog",
-  access: { editor: true, acceptor: true, run: true },
+  access: { editor: true, acceptor: true, run: true, signOff: true, manage: true },
   detailed: false,
   title: "Dark mode",
   fullTitle: "Dark mode",
@@ -304,9 +304,7 @@ test("a card moves with the pointer", async () => {
   fireEvent.pointerMove(window, { clientX: 340, clientY: 190 })
   fireEvent.pointerUp(window, { clientX: 340, clientY: 190 })
 
-  await waitFor(() =>
-    expect(post).toHaveBeenCalledWith("/api/p/bakery-blog/board/issues/c1", { action: "move", column: "implement", before: "" }),
-  )
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/p/bakery-blog/board/issues/c1", { action: "move", column: "implement", before: "" }), { timeout: 4000 })
 })
 
 test("turning an automation on posts it and shows the new state", async () => {

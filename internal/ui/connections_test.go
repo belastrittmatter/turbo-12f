@@ -214,9 +214,12 @@ func TestALocalJobStartsWithTheRequestingPersonsCredentials(t *testing.T) {
 		t.Fatal("a job with no person ran")
 	}
 	t.Setenv(connections.SharedEnv, "1")
-	env, release, err = f.srv.personalEnv(actionSlot("r-4").as("op@example.com"), "ask", factoryEnv)
-	if err != nil || !strings.Contains(strings.Join(env, "\n"), "GITHUB_TOKEN=OWNER-GH") {
-		t.Fatalf("shared fallback: %v\n%v", err, env)
+	if _, _, err = f.srv.personalEnv(actionSlot("r-4").as("op@example.com"), "ask", factoryEnv); err == nil || err.Error() != reasonNoAI {
+		t.Fatalf("shared credentials let an Operator without agy or omp start an agent: %v", err)
+	}
+	env, release, err = f.srv.personalEnv(localSlot("preview").as("op@example.com"), "preview", factoryEnv)
+	if err != nil || !strings.Contains(strings.Join(env, "\n"), "GITHUB_TOKEN=OWNER-GH") || strings.Contains(strings.Join(env, "\n"), "OWNER-ANT") {
+		t.Fatalf("shared fallback covers GitHub, never an agent key: %v\n%v", err, env)
 	}
 	release()
 }
@@ -288,6 +291,13 @@ func TestTheAgentPickerOffersAgyAndOmpForWhatThePersonConnected(t *testing.T) {
 	}
 	if b := page(bob); b.Availability["omp"].Connected || b.Availability["agy"].Connected {
 		t.Fatalf("the operator is connected through Ada: %+v", b.Availability)
+	}
+	t.Setenv(connections.SharedEnv, "1")
+	if b := page(bob); b.Availability["omp"].Connected || b.Availability["agy"].Connected {
+		t.Fatalf("shared credentials made a harness available to an Operator with none connected: %+v", b.Availability)
+	}
+	if a := page(ada); a.Harness != "omp" || !strings.HasPrefix(a.Model, "anthropic/") {
+		t.Fatalf("Ada has only omp, yet the composer defaults to %s %s", a.Harness, a.Model)
 	}
 }
 

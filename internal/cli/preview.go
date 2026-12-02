@@ -96,7 +96,7 @@ func cmdPreview(e env, set *flag.FlagSet, args []string) error {
 	inner := appPort + 1
 	script := fmt.Sprintf(previewForward, appPort, inner) + "exec " + served.ShellJoin(p.Commands.Serve)
 	vars := map[string]string{}
-	if err := projectenv.Open(h).Inject(vars, p.Name, projectenv.Preview); err != nil {
+	if err := projectenv.Open(h).InjectWithKeys(vars, p.Name, projectenv.Preview); err != nil {
 		return err
 	}
 	envFlags, previewEnv := previewEnvArgs(vars)

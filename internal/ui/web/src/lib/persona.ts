@@ -6,7 +6,7 @@ export type AudienceView = "client" | "factory"
 
 export type FactoryLayout = "operator" | "lead" | "checks"
 
-export type ProjectRole = "operator" | TeamRole
+export type ProjectRole = TeamRole
 
 export type PersonaFacts = {
   operator: boolean
@@ -16,11 +16,11 @@ export type PersonaFacts = {
 }
 
 export function derivePersona(f: PersonaFacts): Persona {
-  if (f.operator || f.role === "operator") return "operator"
-  if (f.role === "owner" || f.role === "member") return "lead"
+  if (f.operator) return "operator"
+  if (f.role === "admin" || f.role === "developer") return "lead"
   if (f.role === "client") return "client"
   if (f.testing && !f.access?.editor && !f.access?.acceptor) return "tester"
-  if (f.role === "viewer") return "viewer"
+  if (f.role === "pm" || f.role === "ba") return "viewer"
   return "client"
 }
 
@@ -37,7 +37,7 @@ export function factoryLayout(persona: Persona): FactoryLayout {
 export const personaLabels: Record<Persona, string> = {
   operator: "Operator",
   lead: "Team member",
-  viewer: "Viewer",
+  viewer: "PM or BA",
   client: "Client",
   tester: "Tester",
 }

@@ -19,6 +19,7 @@ import { usePage } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
 import { ProjectPageFrame, projectApi, useProjectName } from "@/pages/project/shared"
 import { isTeamOnly, TeamOnlyPage } from "@/components/team-only"
+import { IntegrationsSection } from "@/components/project-settings/integrations"
 import { Tip } from "@/components/optics/tooltip"
 
 const environmentInfo: Record<ProjectEnvironment, { label: string; hint: string }> = {
@@ -30,10 +31,13 @@ const environmentInfo: Record<ProjectEnvironment, { label: string; hint: string 
 const howValuesAreKept =
   "Write-only. Values are encrypted here and handed only to the environments you pick: you can replace one, never read it back. Saved values are scrubbed from recorded output and logs."
 
+type Preset = { name: string; environments: ProjectEnvironment[] }
+
 function EnvDialog({
   project,
   page,
   existing,
+  preset,
   open,
   onOpenChange,
   onSaved,
@@ -41,13 +45,14 @@ function EnvDialog({
   project: string
   page: EnvPage
   existing: ProjectEnvVar | null
+  preset?: Preset | undefined
   open: boolean
   onOpenChange: (open: boolean) => void
   onSaved: () => void
 }) {
-  const [name, setName] = useState(existing?.name ?? "")
+  const [name, setName] = useState(existing?.name ?? preset?.name ?? "")
   const [value, setValue] = useState("")
-  const [envs, setEnvs] = useState<ProjectEnvironment[]>(existing?.environments ?? page.environments)
+  const [envs, setEnvs] = useState<ProjectEnvironment[]>(existing?.environments ?? preset?.environments ?? page.environments)
   const [reveal, setReveal] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -79,7 +84,7 @@ function EnvDialog({
       <DialogPopup containerClassName="gap-5 pb-0">
         <form onSubmit={(e) => void submit(e)} className="grid gap-4" autoComplete="off">
           <DialogHeader>
-            <DialogTitle>{existing ? `Replace ${existing.name}` : "Add a variable"}</DialogTitle>
+            <DialogTitle>{existing ? `Replace ${existing.name}` : preset ? `Add ${preset.name}` : "Add a variable"}</DialogTitle>
             <DialogDescription>
               {existing
                 ? "The saved value cannot be shown. Enter the new value to replace it and choose where it applies."
@@ -91,7 +96,7 @@ function EnvDialog({
             <Input
               id="env-name"
               value={name}
-              disabled={Boolean(existing)}
+              disabled={Boolean(existing || preset)}
               onChange={(e) => setName(e.target.value)}
               placeholder="STRIPE_SANDBOX_KEY"
               pattern="[A-Za-z_][A-Za-z0-9_]*"
@@ -152,7 +157,7 @@ function EnvDialog({
 export function ProjectEnvPage() {
   const project = useProjectName()
   const page = usePage<EnvPage>(projectApi(project, "env"))
-  const [dialog, setDialog] = useState<{ existing: ProjectEnvVar | null } | null>(null)
+  const [dialog, setDialog] = useState<{ existing: ProjectEnvVar | null; preset?: Preset } | null>(null)
 
   const remove = async (name: string): Promise<boolean> => {
     try {
@@ -198,6 +203,11 @@ export function ProjectEnvPage() {
                   )
                 }
               >
+                <IntegrationsSection
+                  integrations={d.integrations}
+                  canEdit={d.canEdit}
+                  onAddKey={(name) => setDialog({ existing: null, preset: { name, environments: d.keyEnvironments } })}
+                />
                 {d.vars.length === 0 ? (
                   <Empty>
                     <EmptyHeader>
@@ -241,11 +251,12 @@ export function ProjectEnvPage() {
                             <tr key={v.name} className="group align-middle max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:gap-x-3 max-md:gap-y-1 max-md:py-3">
                               <th scope="row" className="py-2.5 pr-3 text-left max-md:order-1 max-md:p-0">
                                 <span className="inline-flex items-center gap-0.5">
-                                  <span className="font-mono text-[0.8125rem] font-medium break-all">{v.name}</span>
+                                  <span className="font-mono text-[0.8125rem] font-medium break-all md:break-normal md:whitespace-nowrap">{v.name}</span>
                                   <span className="pointer-coarse:opacity-100 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
                                     <CopyButton text={v.name} label={`Copy the name ${v.name}`} />
                                   </span>
                                 </span>
+                                {v.requiredBy && <span className="text-muted-foreground block text-xs font-normal">Key for {v.requiredBy}</span>}
                               </th>
                               <td className="text-muted-foreground px-3 py-2.5 max-md:order-3 max-md:col-span-2 max-md:p-0 max-md:text-xs">{v.environments.map((e) => environmentInfo[e]?.label ?? e).join(", ")}</td>
                               <td className="text-muted-foreground px-3 py-2.5 text-right text-xs tabular-nums max-md:order-4 max-md:col-span-2 max-md:p-0 max-md:text-left">
@@ -284,10 +295,11 @@ export function ProjectEnvPage() {
 
                 {dialog && (
                   <EnvDialog
-                    key={dialog.existing?.name ?? "new"}
+                    key={dialog.preset?.name ?? dialog.existing?.name ?? "new"}
                     project={project}
                     page={d}
                     existing={dialog.existing}
+                    preset={dialog.preset}
                     open
                     onOpenChange={(open) => {
                       if (!open) setDialog(null)

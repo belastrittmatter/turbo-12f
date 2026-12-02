@@ -42,7 +42,7 @@ func (s *Server) trySiteOf(a reqAccess, bound bool) *trySiteView {
 	if !bound {
 		return nil
 	}
-	return s.trySiteOfProject(a.Project, a.Editor || a.Run)
+	return s.trySiteOfProject(a.Project, a.Caps.Notes || a.Caps.Run)
 }
 
 func (s *Server) tryPublish(w http.ResponseWriter, r *http.Request, v viewer) {
@@ -54,8 +54,8 @@ func (s *Server) tryPublish(w http.ResponseWriter, r *http.Request, v viewer) {
 		deny(w, http.StatusConflict, "free test sites are published by the cloud factory")
 		return
 	}
-	if !a.Editor && !a.Run {
-		deny(w, http.StatusForbidden, "only an Editor of the project, or the person who accepts this conversation, publishes its test site")
+	if !a.Caps.Run {
+		deny(w, http.StatusForbidden, a.cannot("publish the test site", "Developer"))
 		return
 	}
 	if ok, err := s.bound(a.ID); err != nil || !ok {

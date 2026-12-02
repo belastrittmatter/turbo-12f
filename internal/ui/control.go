@@ -54,6 +54,7 @@ func (s *Server) Close() {
 	s.stopObserver()
 	s.stopBoardSync()
 	s.stopDBMeter()
+	s.stopChatDrain()
 	s.closeSetup()
 	var wg sync.WaitGroup
 	s.jobs.mu.Lock()
@@ -181,14 +182,14 @@ func (s *Server) haltJob(paused bool) func(http.ResponseWriter, *http.Request, v
 		key := ""
 		switch s.controlOf(a.ID).Job {
 		case "run":
-			if !a.Run {
-				deny(w, http.StatusForbidden, "only the person who accepts this conversation, or an Operator, pauses or stops its build")
+			if !a.Caps.Run {
+				deny(w, http.StatusForbidden, a.cannot("pause or stop the build", "Developer"))
 				return
 			}
 			key = runJob(a.ID)
 		case "ask":
-			if !a.Editor {
-				deny(w, http.StatusForbidden, "only an Editor pauses or stops the conversation")
+			if !a.Caps.Run {
+				deny(w, http.StatusForbidden, a.cannot("pause or stop the conversation", "Developer"))
 				return
 			}
 			key = a.ID
@@ -215,8 +216,8 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request, v viewer) {
 	}
 	if s.Cloud != nil {
 		if run := s.cloudJob(runJob(a.ID)); run.paused != nil {
-			if !a.Run {
-				deny(w, http.StatusForbidden, "only the person who accepts this conversation, or an Operator, resumes its build")
+			if !a.Caps.Run {
+				deny(w, http.StatusForbidden, a.cannot("try the build again", "Developer"))
 				return
 			}
 			done(w, s.startBuild(v.User.Email, a.ID, "", false))
@@ -228,8 +229,8 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request, v viewer) {
 			return
 		}
 		if c.Pending {
-			if !a.Editor {
-				deny(w, http.StatusForbidden, "only an Editor resumes the conversation")
+			if !a.Caps.Run {
+				deny(w, http.StatusForbidden, a.cannot("try the conversation again", "Developer"))
 				return
 			}
 			done(w, s.Cloud.RunAsk(s.Home, CloudAskInput{RequestID: a.ID, First: false, By: v.User.Email}))
@@ -239,8 +240,8 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request, v viewer) {
 		return
 	}
 	if run := s.jobs.get(runJob(a.ID)); run.paused != nil {
-		if !a.Run {
-			deny(w, http.StatusForbidden, "only the person who accepts this conversation, or an Operator, resumes its build")
+		if !a.Caps.Run {
+			deny(w, http.StatusForbidden, a.cannot("try the build again", "Developer"))
 			return
 		}
 		done(w, s.startBuild(v.User.Email, a.ID, "", false))
@@ -257,8 +258,8 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request, v viewer) {
 		interrupted = c.Pending
 	}
 	if jb.paused != nil || interrupted {
-		if !a.Editor {
-			deny(w, http.StatusForbidden, "only an Editor resumes the conversation")
+		if !a.Caps.Run {
+			deny(w, http.StatusForbidden, a.cannot("try the conversation again", "Developer"))
 			return
 		}
 		done(w, s.command(v.User.Email, a.ID, "ask", "--home", s.Home.Dir, "--request", a.ID, "--resume"))

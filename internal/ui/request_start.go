@@ -72,6 +72,9 @@ func (s *Server) startConversation(ctx context.Context, v viewer, sub turnSubmis
 	if err != nil {
 		return "", err
 	}
+	if sub.project == "" && !st.RunsSomewhere(v.User) {
+		return "", forbid(access.CantRunReason(st.BestRole(v.User)))
+	}
 	target, err := s.resolveStartTarget(st, v, sub)
 	if err != nil {
 		return "", err
@@ -249,8 +252,8 @@ func (s *Server) resolveStartRepoTarget(st access.State, v viewer, rawRepo, proj
 			if cp.Archived {
 				return "", conflictErr(errors.New("this project is archived; restore it before starting a new conversation"))
 			}
-			if level, ok := st.Level(v.User, cp.Name); !ok || !access.CanStart(level) {
-				return "", forbid("you are not an Editor or client of " + cp.Name)
+			if caps := st.CapsIn(v.User, cp.Name); !caps.Run {
+				return "", forbid(lacks(st.RoleIn(v.User, cp.Name), "send to the factory", "Developer"))
 			}
 			return cp.RepoDir, nil
 		}
@@ -289,8 +292,8 @@ func (s *Server) resolveStartRepoTarget(st access.State, v viewer, rawRepo, proj
 }
 
 func (s *Server) resolveStartProjectTarget(st access.State, v viewer, projectName string) (startTarget, error) {
-	if level, ok := st.Level(v.User, projectName); !ok || !access.CanStart(level) {
-		return startTarget{}, forbid("you are not an Editor or client of " + projectName)
+	if caps := st.CapsIn(v.User, projectName); !caps.Run {
+		return startTarget{}, forbid(lacks(st.RoleIn(v.User, projectName), "send to the factory", "Developer"))
 	}
 	projects, archived, err := s.allProjects()
 	if err != nil {

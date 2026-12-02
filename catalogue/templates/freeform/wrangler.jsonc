@@ -1,0 +1,6 @@
+{
+  "name": "freeform",
+  "compatibility_date": "2026-11-01",
+  "main": "src/worker/index.ts",
+  "assets": { "directory": "./dist/client", "binding": "ASSETS", "not_found_handling": "none" }
+}

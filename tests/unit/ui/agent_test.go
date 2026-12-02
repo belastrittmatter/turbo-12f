@@ -25,7 +25,7 @@ func TestAnOperatorChoosesTheAgentNewWorkRunsOn(t *testing.T) {
 	t.Setenv("SSH_CONNECTION", "10.0.0.1 22 10.0.0.2 22")
 	a := newApp(t)
 	op := a.operator()
-	editor := a.member(op, "editor@example.com", "bakery-blog", "editor")
+	editor := a.member(op, "editor@example.com", "bakery-blog", "developer")
 	for name, c := range map[string]struct {
 		session string
 		form    url.Values

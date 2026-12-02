@@ -20,9 +20,11 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/imginput"
 	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
+	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
+	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
@@ -81,23 +83,30 @@ func (s *Server) answerRequest(v viewer, id, text string, decide, isObserver boo
 	if err != nil {
 		return err
 	}
-	if !a.Editor {
-		return forbid("only an Editor writes in the conversation")
+	if msg := s.mayWrite(a); msg != "" {
+		return forbid(msg)
 	}
 	return s.submitAnswer(a, v, turnSubmission{text: text, decide: decide}, isObserver)
 }
 
 func (s *Server) submitAnswer(a reqAccess, v viewer, sub turnSubmission, isObserver bool) error {
-	if err := s.requireAI(v.User.Email); err != nil {
-		return err
-	}
 	sub.text = strings.TrimSpace(sub.text)
 	if sub.decide {
 		sub.text = "Decide for me."
 	}
+	if s.Chat != nil && !isObserver && sub.text != "" && len(sub.images) == 0 {
+		return s.submitChatAnswer(a, v, sub.text)
+	}
+	if err := s.requireAI(v.User.Email); err != nil {
+		return err
+	}
 	if sub.text == "" && len(sub.images) == 0 {
 		return conflictErr(errors.New("write an answer first"))
 	}
+	return s.deliverAnswer(a, v, sub, isObserver)
+}
+
+func (s *Server) deliverAnswer(a reqAccess, v viewer, sub turnSubmission, isObserver bool) error {
 	paths, cleanup, err := stageUploadImages(sub.images)
 	if err != nil {
 		return err
@@ -137,8 +146,8 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request, v viewer) {
 	if !ok {
 		return
 	}
-	if !a.Editor {
-		deny(w, http.StatusForbidden, "only an Editor writes in the conversation")
+	if msg := s.mayWrite(a); msg != "" {
+		deny(w, http.StatusForbidden, msg)
 		return
 	}
 	sub, err := parseTurnSubmission(w, r)
@@ -156,8 +165,8 @@ func (s *Server) confirmRequest(v viewer, id, name string, autostart bool) error
 	if err != nil {
 		return err
 	}
-	if !a.Acceptor {
-		return forbid("only the person who accepts this conversation confirms it")
+	if !a.Caps.Answer {
+		return forbid(a.cannot("confirm this conversation", "Developer"))
 	}
 	c, err := rolecontext.View(s.Home, a.ID)
 	if err != nil {
@@ -214,7 +223,7 @@ func (s *Server) confirmRequest(v viewer, id, name string, autostart bool) error
 			repoSlug = syncedRepo
 		}
 		autostartFlag := ""
-		if autostart && a.Run {
+		if autostart && a.Caps.Run {
 			autostartFlag = "1"
 		}
 		return conflictErr(s.Cloud.Dispatch(s.Home, a.ID, a.ID, "confirm", projectName, repoSlug, v.User.Email, map[string]string{
@@ -226,7 +235,7 @@ func (s *Server) confirmRequest(v viewer, id, name string, autostart bool) error
 		confirmArgs = append(confirmArgs, "--github", c.Repository)
 	}
 	var onSuccess func()
-	if autostart && a.Run {
+	if autostart && a.Caps.Run {
 		onSuccess = func() {
 			if err := s.startBuild(v.User.Email, a.ID, "", false); err != nil {
 				fmt.Fprintf(s.Log, "t12 ui: auto-start build for %s: %v\n", a.ID, err)
@@ -255,8 +264,8 @@ func (s *Server) setRepoName(w http.ResponseWriter, r *http.Request, v viewer) {
 	if !ok {
 		return
 	}
-	if !a.Editor {
-		deny(w, http.StatusForbidden, "only an Editor sets the repository name")
+	if !a.Caps.Answer {
+		deny(w, http.StatusForbidden, a.cannot("set the repository name", "Developer"))
 		return
 	}
 	c, err := rolecontext.View(s.Home, a.ID)
@@ -298,8 +307,8 @@ func (s *Server) approveMockUI(w http.ResponseWriter, r *http.Request, v viewer)
 	if !ok {
 		return
 	}
-	if !a.Acceptor {
-		deny(w, http.StatusForbidden, "only the person who accepts this conversation approves the Mock UI")
+	if !a.Caps.Answer {
+		deny(w, http.StatusForbidden, a.cannot("approve the Mock UI", "Developer"))
 		return
 	}
 	detail := map[string]any{"by": v.User.Email}
@@ -360,8 +369,8 @@ func (s *Server) syncGitHubBoard(w http.ResponseWriter, r *http.Request, v viewe
 	if !ok {
 		return
 	}
-	if !a.Editor && !a.Acceptor {
-		deny(w, http.StatusForbidden, "only an Editor or Acceptor syncs this board to GitHub")
+	if !a.Caps.Run {
+		deny(w, http.StatusForbidden, a.cannot("sync this board to GitHub", "Developer"))
 		return
 	}
 	if s.Cloud == nil {
@@ -400,8 +409,8 @@ func (s *Server) changeRequest(v viewer, id, decision, to string) error {
 	if err != nil {
 		return err
 	}
-	if !a.Acceptor {
-		return forbid("only the person who accepts this conversation changes what was chosen")
+	if !a.Caps.Answer {
+		return forbid(a.cannot("change what was chosen", "Developer"))
 	}
 	to = strings.TrimSpace(to)
 	if to == "" {
@@ -425,8 +434,8 @@ func (s *Server) approveRequestLane(v viewer, id, lane, sendBack string, isObser
 	if err != nil {
 		return err
 	}
-	if !a.Acceptor {
-		return forbid("only the person who accepts this conversation gives this OK")
+	if !a.Caps.Answer {
+		return forbid(a.cannot("give this OK", "Developer"))
 	}
 	if !laneRe.MatchString(lane) {
 		return badRequest("no such lane")
@@ -469,17 +478,30 @@ func (s *Server) refuseOperatorOnlyOK(a reqAccess, lane, email string) error {
 }
 
 func (s *Server) buildRequest(v viewer, id, hint string, isObserver bool) error {
+	return s.buildRequestLane(v, id, "", hint, isObserver)
+}
+
+func (s *Server) buildRequestLane(v viewer, id, lane, hint string, isObserver bool) error {
 	a, err := s.accessTo(id, v)
 	if err != nil {
 		return err
 	}
-	if !a.Run {
-		return forbid("only the person who accepts this conversation, or an Operator, starts its build")
+	if !a.Caps.Run {
+		return forbid(a.cannot("start the build", "Developer"))
 	}
 	if ok, err := s.bound(a.ID); err != nil || !ok {
 		return conflictErr(errors.New("confirm the conversation first"))
 	}
-	return conflictErr(s.startBuild(v.User.Email, a.ID, strings.TrimSpace(hint), isObserver))
+	if lane = strings.TrimSpace(lane); lane != "" {
+		tasks, err := orchestrator.Tasks(s.Home, a.ID)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(tasks, func(t strategist.Task) bool { return t.ID == lane }) {
+			return badRequest("that part is not in this conversation")
+		}
+	}
+	return conflictErr(s.startBuildLane(v.User.Email, a.ID, lane, strings.TrimSpace(hint), isObserver))
 }
 
 func (s *Server) releaseRequest(v viewer, id, verb, why string) error {
@@ -487,8 +509,8 @@ func (s *Server) releaseRequest(v viewer, id, verb, why string) error {
 	if err != nil {
 		return err
 	}
-	if !a.Acceptor {
-		return forbid("only the person who accepts this conversation takes this step")
+	if !a.Caps.SignOff {
+		return forbid(a.cannot("sign off or release", "PM"))
 	}
 	if s.Cloud != nil {
 		g, _, b, err := s.releaseGateFor(context.Background(), a.ID)
@@ -612,8 +634,8 @@ func (s *Server) updateRequestIssues(w http.ResponseWriter, r *http.Request, v v
 	if !ok {
 		return
 	}
-	if !a.Editor {
-		deny(w, http.StatusForbidden, "only an Editor can update issues")
+	if !a.Caps.Run {
+		deny(w, http.StatusForbidden, a.cannot("update the issues", "Developer"))
 		return
 	}
 	if err := s.requireAI(v.User.Email); err != nil {

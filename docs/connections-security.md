@@ -34,8 +34,9 @@ run's private agy settings.
   as they could read any secret the server uses. That is why we recommend a key made for the factory with a spending
   limit, rather than your primary credential.
 - Factory-wide fallback credentials are **off**. Only if the Operator sets `T12_SHARED_CREDENTIALS=1` can an **Operator** with no
-  connection of their own run on the factory's; a regular user never does. A conversation needs a connected AI and a new project
-  needs your own GitHub.
+  GitHub connection of their own use the factory's GitHub account; a regular user never does. agy and omp are never shared:
+  a conversation needs the starting person's own agy or omp, a retry or resume keeps using the starter's, and no run ever uses
+  another member's or the factory's. A new project needs your own GitHub.
 
 ## Least privilege
 

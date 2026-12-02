@@ -426,6 +426,9 @@ func cmdRun(e env, set *flag.FlagSet, args []string) error {
 	if err == nil || errors.Is(err, errFailed) {
 		recordOutcomesBestEffort(e, h, *req)
 	}
+	if errors.Is(err, errFailed) {
+		return exitCodeError{code: orchestrator.ExitOutcome}
+	}
 	return err
 }
 

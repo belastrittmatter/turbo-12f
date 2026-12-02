@@ -20,7 +20,7 @@ func TestARequestAMemberMayNotSeeIsA404TheSameAsOneThatDoesNotExist(t *testing.T
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	member := a.member(op, "baker@example.com", "bakery-blog", "viewer")
+	member := a.member(op, "baker@example.com", "bakery-blog", "pm")
 	hidden, missing := a.get("/api/r/"+floristReq, member), a.get("/api/r/r-20261122-100000-cccc", member)
 	if hidden.Code != http.StatusNotFound || missing.Code != http.StatusNotFound || hidden.Body.String() != missing.Body.String() {
 		t.Fatalf("another team's request: %d %q; a request that does not exist: %d %q", hidden.Code, hidden.Body.String(), missing.Code, missing.Body.String())
@@ -56,7 +56,7 @@ func TestAnInboxItemIsNotMailedToSomeoneTakenOffTheTeam(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	a.member(op, "ed@example.com", "bakery-blog", "editor")
+	a.member(op, "ed@example.com", "bakery-blog", "developer")
 	for req, by := range map[string]string{"r-20261122-100000-abab": "ed@example.com", "r-20261122-100000-acac": "lan@example.com"} {
 		a.openedOnBakery(t, req, by)
 		for _, ev := range []record.Event{

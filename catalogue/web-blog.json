@@ -3,6 +3,7 @@
   "version": 3,
   "title": "Web blog",
   "template": "templates/web-react",
+  "choose_when": "A site people mostly read: a blog, news, a menu, a portfolio, a landing page. No sign-in, no 3D scene.",
   "project": {
     "stack": "React with Optics components (Base UI) and Tailwind CSS, built by Vite; a Hono API on Cloudflare Workers, posts in D1, TypeScript strict, Vitest",
     "cage_image": "t12-web-blog:2",

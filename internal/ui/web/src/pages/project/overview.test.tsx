@@ -197,7 +197,7 @@ test("shows repository unavailable alert while preserving historical conversatio
   resetAppStore(viewerUser)
   const brokenPage: ProjectPage = {
     ...healthyProjectPage,
-    level: "viewer",
+    role: "pm",
     canStart: false,
     canManageAccess: false,
     memberCount: 2,
@@ -235,10 +235,9 @@ test("opens Share dialog from the project header", async () => {
     project: "bakery-blog",
     canManage: true,
     mail: false,
-    operators: ["lan@example.com"],
     members: [
-      { email: "alice@example.com", level: "editor" },
-      { email: "bob@example.com", level: "viewer" },
+      { email: "alice@example.com", level: "developer" },
+      { email: "bob@example.com", level: "pm" },
     ],
   }
   vi.spyOn(api, "get").mockImplementation(((path: string) => {
@@ -275,7 +274,7 @@ test("Detailed says whether the observer is watching this project", async () => 
 
 test("a client sees no Access button and no link to the factory-only checks page", async () => {
   resetAppStore(viewerUser)
-  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, role: "client", level: "client", canStart: false, canManageAccess: false }))
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, role: "client", canStart: false, canManageAccess: false }))
   renderProjectPage("detailed")
 
   await screen.findByRole("region", { name: /Needs you/ })

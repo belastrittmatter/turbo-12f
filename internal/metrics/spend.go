@@ -2,9 +2,15 @@ package metrics
 
 import (
 	"context"
+	"strings"
+	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
+
+// spendTTL is how long a page's spend per conversation is reused: pages ask for it on every render and spans only end
+// every few seconds at best. The maps returned are shared: callers read them, never change them.
+const spendTTL = 5 * time.Second
 
 type Spend struct {
 	Spans   int
@@ -12,10 +18,18 @@ type Spend struct {
 }
 
 func (s *Store) SpendOf(ctx context.Context, conversations []string) (map[string]Spend, error) {
-	out := map[string]Spend{}
 	if len(conversations) == 0 {
-		return out, nil
+		return map[string]Spend{}, nil
 	}
+	out, _, err := db.CacheOf[map[string]Spend](s.db, "metrics.spend").Load(strings.Join(conversations, ","), spendTTL, func() (map[string]Spend, bool, error) {
+		out, err := s.readSpend(ctx, conversations)
+		return out, true, err
+	})
+	return out, err
+}
+
+func (s *Store) readSpend(ctx context.Context, conversations []string) (map[string]Spend, error) {
+	out := map[string]Spend{}
 	res, err := s.db.Query(ctx, `SELECT conversation_id, count(*)::bigint, COALESCE(sum(cost_usd), 0)::float8
 FROM agent_spans WHERE conversation_id = ANY($1::text[]) GROUP BY conversation_id`, db.TextArray(conversations))
 	if err != nil {
@@ -43,10 +57,18 @@ type SpendRow struct {
 }
 
 func (s *Store) SpendRows(ctx context.Context, conversations []string) (map[string][]SpendRow, error) {
-	out := map[string][]SpendRow{}
 	if len(conversations) == 0 {
-		return out, nil
+		return map[string][]SpendRow{}, nil
 	}
+	out, _, err := db.CacheOf[map[string][]SpendRow](s.db, "metrics.spendrows").Load(strings.Join(conversations, ","), spendTTL, func() (map[string][]SpendRow, bool, error) {
+		out, err := s.readSpendRows(ctx, conversations)
+		return out, true, err
+	})
+	return out, err
+}
+
+func (s *Store) readSpendRows(ctx context.Context, conversations []string) (map[string][]SpendRow, error) {
+	out := map[string][]SpendRow{}
 	res, err := s.db.Query(ctx, `SELECT conversation_id, lane, role, mode, harness, model, count(*)::bigint,
     COALESCE(sum(extract(epoch FROM (ended_at - started_at))) FILTER (WHERE ended_at IS NOT NULL), 0)::float8,
     COALESCE(sum(cost_usd), 0)::float8

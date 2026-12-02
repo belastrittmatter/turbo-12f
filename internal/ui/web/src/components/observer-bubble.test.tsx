@@ -107,7 +107,8 @@ test("the bubble is a floating circle whose status dot is gray when the observer
   serve(watching, { pending: [], recent: [] })
   await mount()
   const on = screen.getByRole("button", { name: /^Observer: Watching/ })
-  expect(on.className).toContain("bg-white")
+  expect(on.className).toContain("bg-card")
+  expect(on.className).not.toContain("bg-white")
   expect(on.querySelector('[data-slot="observer-dot"]')?.className).toContain("bg-success")
 })
 

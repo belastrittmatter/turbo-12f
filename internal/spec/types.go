@@ -3,6 +3,8 @@ package spec
 import (
 	"encoding/json"
 	"strings"
+
+	"github.com/huyle-gradion/turbo-12f/internal/integrations"
 )
 
 type Priority string
@@ -213,20 +215,21 @@ func (c *Change) UnmarshalJSON(data []byte) error {
 }
 
 type Change struct {
-	ID              string       `json:"id"`
-	Title           string       `json:"title"`
-	Project         string       `json:"project,omitempty"`
-	Repository      string       `json:"repository,omitempty"`
-	ExistingProject bool         `json:"existing_project,omitempty"`
-	BuildsOn        []string     `json:"builds_on,omitempty"`
-	Request         string       `json:"request,omitempty"`
-	Why             string       `json:"why"`
-	MustHaves       MustHaves    `json:"must_haves"`
-	Capabilities    []Capability `json:"capabilities"`
-	Glossary        []Term       `json:"glossary"`
-	Decisions       []Decision   `json:"decisions,omitempty"`
-	Design          string       `json:"design,omitempty"`
-	Attachments     []Attachment `json:"attachments,omitempty"`
+	ID              string                     `json:"id"`
+	Title           string                     `json:"title"`
+	Project         string                     `json:"project,omitempty"`
+	Repository      string                     `json:"repository,omitempty"`
+	ExistingProject bool                       `json:"existing_project,omitempty"`
+	BuildsOn        []string                   `json:"builds_on,omitempty"`
+	Request         string                     `json:"request,omitempty"`
+	Why             string                     `json:"why"`
+	MustHaves       MustHaves                  `json:"must_haves"`
+	Capabilities    []Capability               `json:"capabilities"`
+	Glossary        []Term                     `json:"glossary"`
+	Decisions       []Decision                 `json:"decisions,omitempty"`
+	Design          string                     `json:"design,omitempty"`
+	Attachments     []Attachment               `json:"attachments,omitempty"`
+	Integrations    []integrations.Integration `json:"integrations,omitempty"`
 }
 
 type Problem struct {

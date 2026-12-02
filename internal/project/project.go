@@ -42,7 +42,7 @@ const (
 )
 
 var (
-	ProjectTypes          = []string{"web-blog", "web-app"}
+	ProjectTypes          = []string{"web-blog", "web-app", "web-3d", "freeform"}
 	DeliveryTargets       = []string{"cloudflare-workers"}
 	Harnesses             = []string{"agy", "omp", "claude"}
 	ThinkingLevels        = []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}

@@ -11,7 +11,7 @@ import { SettingsTab } from "@/pages/settings"
 const baseSettings: SettingsPage = {
   id: "r-20261126-100000-aaaa",
   project: "shop",
-  access: { editor: true, acceptor: true, run: true },
+  access: { editor: true, acceptor: true, run: true, signOff: true, manage: true },
   detailed: false,
   title: "Add customer reviews",
   fullTitle: "Add customer reviews to storefront",
@@ -219,7 +219,7 @@ test("fetches detailed preferences and renders fixed rules when detailed view is
 test("renders read-only preferences for non-operators without mutation controls", async () => {
   vi.spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === "/api/c/r-20261126-100000-aaaa/settings") {
-      return { ...baseSettings, access: { editor: false, acceptor: false, run: false }, canBuild: false, canInviteTesters: false } as never
+      return { ...baseSettings, access: { editor: false, acceptor: false, run: false, signOff: false, manage: false }, canBuild: false, canInviteTesters: false } as never
     }
     if (path === "/api/p/shop/preferences") return basePrefs as never
     return Promise.reject(new Error(`unexpected GET ${path}`))

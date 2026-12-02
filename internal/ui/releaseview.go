@@ -193,9 +193,9 @@ func (s *Server) releasePage(w http.ResponseWriter, r *http.Request, v viewer) {
 		}
 	}
 	page.InRelease, page.Standing = inRelease, standing
-	page.CanSignOff = a.Acceptor && inRelease && !signedOff
-	page.CanHold = a.Acceptor && inRelease && standing != "held back"
-	page.CanRelease = a.Acceptor && g.Green && signedOff && lastSigner
+	page.CanSignOff = a.Caps.SignOff && inRelease && !signedOff
+	page.CanHold = a.Caps.SignOff && inRelease && standing != "held back"
+	page.CanRelease = a.Caps.SignOff && g.Green && signedOff && lastSigner
 	page.NeedsOK = nonNil(needsOK)
 	if pairs != nil {
 		page.Pairs = pairs
@@ -249,16 +249,19 @@ func (s *Server) evidence(w http.ResponseWriter, r *http.Request, v viewer) {
 }
 
 type InboxItem struct {
-	Request string `json:"request"`
-	Title   string `json:"title"`
-	What    string `json:"what"`
-	Kind    string `json:"kind"`
-	Lane    string `json:"lane"`
+	Request string   `json:"request"`
+	Title   string   `json:"title"`
+	What    string   `json:"what"`
+	Kind    string   `json:"kind"`
+	Lane    string   `json:"lane"`
+	Vars    []string `json:"vars,omitempty"`
+	Link    string   `json:"link,omitempty"`
 }
 
 const (
 	inboxPart    = "part"
 	inboxSignOff = "signoff"
+	inboxKey     = "key"
 )
 
 type gateEntry struct {
@@ -361,10 +364,9 @@ func (s *Server) inboxSplit(st access.State, v viewer, items []inboxInput, gi ga
 
 func canAcceptConversation(st access.State, u access.User, project, opener string) bool {
 	if project != "" {
-		level, granted := st.Level(u, project)
-		return u.Operator || (granted && level == access.Editor) || (granted && level == access.Client && opener == "person:"+u.Email)
+		return st.CapsIn(u, project).Answer
 	}
-	return opener == "person:"+u.Email || (u.Operator && !strings.HasPrefix(opener, "person:"))
+	return access.IsAcceptor(u, opener)
 }
 
 func (s *Server) inboxOf(st access.State, v viewer, row requestRow, gates map[string]gateEntry) ([]InboxItem, error) {
@@ -412,6 +414,9 @@ func (s *Server) inboxFor(st access.State, v viewer, row requestRow, opener stri
 		if t.State == rollup.StateYourOK {
 			out = append(out, InboxItem{Request: row.ID, Title: row.Title, What: "\u201c" + t.Title + "\u201d waits for your OK", Kind: inboxPart, Lane: t.Lane})
 		}
+	}
+	if !delivered && row.Project != "" && st.CapsIn(v.User, row.Project).Run {
+		out = append(out, s.keyNeeds(row)...)
 	}
 	if delivered || !slices.ContainsFunc(tasks, func(t rollup.Task) bool { return t.State == rollup.StateOnTest }) {
 		return out, nil

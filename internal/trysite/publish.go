@@ -18,6 +18,10 @@ type Request struct {
 	RequestID string
 	By        string
 	Info      hosting.Project
+	// Secrets are the project's integration keys for the Preview environment, set on the site's Worker.
+	Secrets map[string]string
+	// Needs, when set, says what the person must add first (a missing integration key): nothing is built and the publish is refused with it.
+	Needs string
 }
 
 type Build func(ctx context.Context) (dist string, err error)
@@ -101,6 +105,9 @@ func (s Store) Publish(ctx context.Context, cfg Config, providers []Provider, re
 		out.State, out.Reason = Refused, reason
 		return out, s.recordRefusal(ctx, req.Project, provider, req.RequestID, req.By, reason)
 	}
+	if req.Needs != "" {
+		return refuse("", req.Needs)
+	}
 
 	var prov Provider
 	for _, p := range providers {
@@ -147,7 +154,7 @@ func (s Store) Publish(ctx context.Context, cfg Config, providers []Provider, re
 		_ = s.markFailed(ctx, id, "The build failed: "+err.Error(), false)
 		return out, fmt.Errorf("building the test site: %w", err)
 	}
-	pub, err := prov.Publish(ctx, Site{Name: name, Dist: dist, Project: req.Info, Domain: cfg.Host(req.Project), Databases: dbs})
+	pub, err := prov.Publish(ctx, Site{Name: name, Dist: dist, Project: req.Info, Domain: cfg.Host(req.Project), Databases: dbs, Secrets: req.Secrets})
 	if err != nil {
 		_ = s.markFailed(ctx, id, "The upload to "+prov.Name()+" failed: "+err.Error(), true)
 		return out, fmt.Errorf("publishing the test site on %s: %w", prov.Name(), err)

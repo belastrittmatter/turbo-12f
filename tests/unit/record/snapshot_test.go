@@ -273,3 +273,46 @@ func TestColdReportsAndDecisionsComeFromTheirSnapshotAndEqualTheFiles(t *testing
 		t.Fatal("reports were served from a damaged snapshot")
 	}
 }
+
+func TestAVerificationOlderThanAPeriodIsRedoneOnceAndTheNewTimeIsStored(t *testing.T) {
+	home := newHome(t)
+	appendInputs(t, home, 0, 39)
+	web := home.WithEventCache().WithSnapshotEvery(snapshotEvery)
+	if _, err := web.Events(req); err != nil {
+		t.Fatal(err)
+	}
+	if p := web.Verify(req); len(p) > 0 {
+		t.Fatalf("verify: %v", p)
+	}
+	wholeLog := int64(40 * len(padding))
+
+	age := func(by string) {
+		t.Helper()
+		if _, err := home.DB.Exec(t.Context(), `UPDATE documents SET doc = jsonb_set(doc, '{verified,at}', to_jsonb(extract(epoch FROM now() - $3::interval)::bigint)) WHERE kind = $1 AND key = $2`,
+			record.KindLogSnapshot, req, by); err != nil {
+			t.Fatal(err)
+		}
+	}
+	coldVerifyBytes := func() int64 {
+		t.Helper()
+		cold := coldHome(t, home)
+		b := cold.DB.Bytes()
+		if p := cold.Verify(req); len(p) > 0 {
+			t.Fatalf("cold verify: %v", p)
+		}
+		return cold.DB.Bytes() - b
+	}
+
+	age("1 hour")
+	if read := coldVerifyBytes(); read > wholeLog/3 {
+		t.Fatalf("a verification an hour old was redone: %d bytes read of a log of %d", read, wholeLog)
+	}
+
+	age("25 hours")
+	if read := coldVerifyBytes(); read < wholeLog/2 {
+		t.Fatalf("a verification a day old was trusted: only %d bytes read of a log of %d", read, wholeLog)
+	}
+	if read := coldVerifyBytes(); read > wholeLog/3 {
+		t.Fatalf("the redone verification was not stored: the next cold reader read %d bytes of a log of %d", read, wholeLog)
+	}
+}

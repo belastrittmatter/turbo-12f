@@ -124,7 +124,7 @@ func TestMetricsEndpointsReturnWhatTheRecordingPathWrote(t *testing.T) { // not 
 	if rr := a.get("/api/metrics/sloppiness?range=1y", op); rr.Code != http.StatusBadRequest {
 		t.Fatalf("bad range = %d", rr.Code)
 	}
-	member := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
+	member := a.member(op, "viewer@example.com", "bakery-blog", "pm")
 	if rr := a.get("/api/metrics/sloppiness", member); rr.Code != http.StatusForbidden {
 		t.Fatalf("a member reading the factory-wide trends got %d, want 403", rr.Code)
 	}

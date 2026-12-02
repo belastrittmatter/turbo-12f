@@ -4,7 +4,9 @@ import { Link } from "react-router"
 import type { MetricGroup, OverviewPage, TimelinePage, TimelineSpan } from "@/api/types"
 import { ActivityLog } from "@/components/activity-log"
 import { FactoryDiagram } from "@/components/factory-diagram"
-import { FindingsList, isMerged, LaneGrid, ModelUseTable } from "@/components/lane-grid"
+import { groupFindings } from "@/components/conversation/blocker"
+import { FindingGroupList } from "@/components/conversation/technical-details"
+import { isMerged, LaneGrid, ModelUseTable } from "@/components/lane-grid"
 import { barTone, RankRow } from "@/components/rank-row"
 import { toneClasses, type Tone } from "@/components/status"
 import { plainReasons } from "@/components/signoff/verdict"
@@ -98,14 +100,20 @@ export function ReleaseTile({ id, d, detailed }: { id: string; d: OverviewPage; 
 }
 
 export function BlockersTile({ id, d, detailed }: { id: string; d: OverviewPage; detailed: boolean }) {
-  const blocking = d.openFindings.filter((f) => f.severity === "blocking")
+  const groups = groupFindings(d.openFindings.filter((f) => f.severity === "blocking"))
   const advisory = d.outcomes.advisorySlopCount
   return (
-    <Tile id="findings" title="Blockers" meta={formatNumber(blocking.length)} to={conversationPath(id, "evidence/factory", detailed)}>
-      <FindingsList findings={blocking.slice(0, 4)} empty="Nothing is blocking." />
-      {(blocking.length > 4 || advisory > 0) && (
+    <Tile id="findings" title="Blockers" meta={formatNumber(groups.length)} to={conversationPath(id, "evidence/factory", detailed)}>
+      {groups.length === 0 ? (
+        <p className="text-muted-foreground flex items-center gap-2 text-sm">
+          <CheckCircle className="text-success size-4" weight="fill" aria-hidden /> Nothing is blocking.
+        </p>
+      ) : (
+        <FindingGroupList groups={groups.slice(0, 4)} />
+      )}
+      {(groups.length > 4 || advisory > 0) && (
         <p className="text-muted-foreground text-xs">
-          {[blocking.length > 4 ? `${formatNumber(blocking.length - 4)} more` : "", advisory > 0 ? `${plural(advisory, "advisory finding")}, not blocking` : ""].filter(Boolean).join(" · ")}
+          {[groups.length > 4 ? `${formatNumber(groups.length - 4)} more` : "", advisory > 0 ? `${plural(advisory, "advisory finding")}, not blocking` : ""].filter(Boolean).join(" · ")}
         </p>
       )}
     </Tile>

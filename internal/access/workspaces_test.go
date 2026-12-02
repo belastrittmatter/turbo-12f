@@ -30,13 +30,13 @@ func TestWorkspaceTeamInheritanceAndManagement(t *testing.T) {
 		t.Fatalf("slug = %q, want platform-core", wt.Slug)
 	}
 
-	if _, _, err := s.InviteTeamMember(op, "platform-core", "dev@example.com", TeamMember, InviteOptions{Password: "dev-pass-1234"}); err != nil {
+	if _, _, err := s.InviteTeamMember(op, "platform-core", "dev@example.com", TeamDeveloper, InviteOptions{Password: "dev-pass-1234"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.InviteTeamMember(op, "platform-core", "viewer@example.com", TeamViewer, InviteOptions{Password: "view-pass-1234"}); err != nil {
+	if _, _, err := s.InviteTeamMember(op, "platform-core", "viewer@example.com", TeamPM, InviteOptions{Password: "view-pass-1234"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.InviteTeamMember(op, "platform-core", "lead@example.com", TeamOwner, InviteOptions{Password: "lead-pass-1234"}); err != nil {
+	if _, _, err := s.InviteTeamMember(op, "platform-core", "lead@example.com", TeamAdmin, InviteOptions{Password: "lead-pass-1234"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -52,24 +52,27 @@ func TestWorkspaceTeamInheritanceAndManagement(t *testing.T) {
 	viewOnly := User{Email: "viewer@example.com"}
 	lead := User{Email: "lead@example.com"}
 
-	if lvl, ok := st.Level(dev, "billing-api"); !ok || lvl != Editor {
-		t.Fatalf("dev inherited level = (%q, %v), want (editor, true)", lvl, ok)
+	if role := st.RoleIn(dev, "billing-api"); role != TeamDeveloper {
+		t.Fatalf("dev inherited role = %q, want developer", role)
 	}
-	if !st.CanManageProject(dev, "billing-api") {
-		t.Fatalf("dev should manage team project billing-api")
+	if st.CanManageProject(dev, "billing-api") {
+		t.Fatalf("a developer must not manage team project billing-api")
 	}
-	if lvl, ok := st.Level(viewOnly, "billing-api"); !ok || lvl != Viewer {
-		t.Fatalf("viewer inherited level = (%q, %v), want (viewer, true)", lvl, ok)
+	if role := st.RoleIn(viewOnly, "billing-api"); role != TeamPM {
+		t.Fatalf("pm inherited role = %q, want pm", role)
 	}
 	if st.CanManageProject(viewOnly, "billing-api") {
-		t.Fatalf("team viewer should not manage project")
+		t.Fatalf("team pm should not manage project")
+	}
+	if !st.CanManageProject(lead, "billing-api") {
+		t.Fatalf("a team admin manages the team's project")
 	}
 	if !st.CanManageTeam(lead, "platform-core") {
 		t.Fatalf("lead (team owner) should manage team")
 	}
 
-	if err := s.SetProjectMemberLevel(op, "billing-api", "viewer@example.com", Editor); err != nil {
-		if _, _, serr := s.ShareProject(op, "billing-api", "viewer@example.com", Editor); serr != nil {
+	if err := s.SetProjectMemberLevel(op, "billing-api", "viewer@example.com", TeamDeveloper); err != nil {
+		if _, _, serr := s.ShareProject(op, "billing-api", "viewer@example.com", TeamDeveloper); serr != nil {
 			t.Fatal(serr)
 		}
 	}
@@ -77,8 +80,8 @@ func TestWorkspaceTeamInheritanceAndManagement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if lvl, ok := st.Level(viewOnly, "billing-api"); !ok || lvl != Editor {
-		t.Fatalf("viewer after project override = (%q, %v), want (editor, true)", lvl, ok)
+	if role := st.RoleIn(viewOnly, "billing-api"); role != TeamDeveloper {
+		t.Fatalf("pm after project override = %q, want developer", role)
 	}
 
 	if err := s.RemoveTeamMember(lead, "platform-core", "op@example.com"); err != nil {

@@ -144,80 +144,96 @@ function OverviewBody({
     </>
   )
 
+  const progress = (
+    <PipelineTrack
+      reading={reading}
+      lanes={d.lanes}
+      detailed={detailed}
+      title="Progress"
+      actions={track}
+      status={
+        <>
+          <PreviewFailed id={id} d={d} pending={pending} run={run} />
+          {conv?.bound && conv.trySite && <TrySiteLine site={conv.trySite} />}
+          {conv && <WorkStatus d={conv} id={id} interrupted={interrupted} pendingPath={pendingPath} run={run} />}
+        </>
+      }
+    />
+  )
+  const needs = (
+    <NextBand
+      id={id}
+      d={d}
+      detailed={detailed}
+      pending={pending}
+      pendingPath={pendingPath}
+      run={run}
+      operator={operator}
+      reading={reading}
+      eta={eta}
+      conv={conv}
+      name={name}
+      setName={setName}
+    />
+  )
+  const timelineTile = <TimelineView page={timeline} working={reading.running} cost={{ usd: d.spend.usd, forecast, unpriced: !priced }} />
+  const warnings = d.warnings && d.warnings.length > 0 && (
+    <Alert variant="destructive">
+      <ShieldWarning aria-hidden />
+      <AlertTitle>Checks or guardrail records incomplete</AlertTitle>
+      <AlertDescription>
+        <ul className="list-disc space-y-0.5 pl-4 text-xs">
+          {d.warnings.map((w) => (
+            <li key={w}>{w}</li>
+          ))}
+        </ul>
+      </AlertDescription>
+    </Alert>
+  )
+  const blockers = factory && layout !== "lead" && blocking && <BlockersTile id={id} d={d} detailed={detailed} />
+  const parts = d.lanes.length > 0 && (factory || detailed) && <PartsTile d={d} />
+  const map = factory && layout !== "checks" && <MapTile id={id} detailed={detailed} refreshKey={`${d.building}:${d.state}`} onSeqAdvance={refetch} />
+
+  if (!detailed)
+    return (
+      <div className="space-y-4">
+        {progress}
+        {needs}
+        {timelineTile}
+        {warnings}
+        {blockers}
+        {parts}
+        <ReleaseTile id={id} d={d} detailed={detailed} />
+        {map}
+      </div>
+    )
+
   return (
     <div className="space-y-4">
-      <PipelineTrack
-        reading={reading}
-        lanes={d.lanes}
-        detailed={detailed}
-        title="Progress"
-        actions={track}
-        status={
-          <>
-            <PreviewFailed id={id} d={d} pending={pending} run={run} />
-            {conv?.bound && conv.trySite && <TrySiteLine site={conv.trySite} />}
-            {conv && <WorkStatus d={conv} id={id} interrupted={interrupted} pendingPath={pendingPath} run={run} />}
-          </>
-        }
-      />
-
-      <NextBand
-        id={id}
-        d={d}
-        detailed={detailed}
-        pending={pending}
-        pendingPath={pendingPath}
-        run={run}
-        operator={operator}
-        reading={reading}
-        eta={eta}
-        conv={conv}
-        name={name}
-        setName={setName}
-      />
-
-      <TimelineView page={timeline} working={reading.running} cost={{ usd: d.spend.usd, forecast, unpriced: !priced }} />
-
-      {d.warnings && d.warnings.length > 0 && (
-        <Alert variant="destructive">
-          <ShieldWarning aria-hidden />
-          <AlertTitle>Checks or guardrail records incomplete</AlertTitle>
-          <AlertDescription>
-            <ul className="list-disc space-y-0.5 pl-4 text-xs">
-              {d.warnings.map((w) => (
-                <li key={w}>{w}</li>
-              ))}
-            </ul>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {factory && layout !== "lead" && blocking && <BlockersTile id={id} d={d} detailed={detailed} />}
-
-      {d.lanes.length > 0 && (factory || detailed) && <PartsTile d={d} />}
-
-      {detailed ? (
-        <div className="grid gap-4 @5xl/main:grid-cols-2">
-          <ReleaseTile id={id} d={d} detailed={detailed} />
-          <ActivityTile id={id} d={d} detailed={detailed} />
+      {progress}
+      {map}
+      {blockers ? (
+        <div className="grid items-start gap-4 @3xl/main:grid-cols-2">
+          {blockers}
+          {needs}
         </div>
       ) : (
+        needs
+      )}
+      {warnings}
+      {parts}
+      <div className="grid gap-4 @5xl/main:grid-cols-2">
         <ReleaseTile id={id} d={d} detailed={detailed} />
+        <ActivityTile id={id} d={d} detailed={detailed} />
+      </div>
+      {!factory && (
+        <Tile id="progress" title="Steps done">
+          <StepsChart points={series} />
+        </Tile>
       )}
-
-      {factory && layout !== "checks" && <MapTile id={id} detailed={detailed} refreshKey={`${d.building}:${d.state}`} onSeqAdvance={refetch} />}
-
-      {detailed && (
-        <>
-          {!factory && (
-            <Tile id="progress" title="Steps done">
-              <StepsChart points={series} />
-            </Tile>
-          )}
-          {ops && <ToolErrorsTile id={id} detailed={detailed} timeline={timeline} />}
-          {ops && <ModelsTile id={id} d={d} detailed={detailed} />}
-        </>
-      )}
+      {ops && <ToolErrorsTile id={id} detailed={detailed} timeline={timeline} />}
+      {timelineTile}
+      {ops && <ModelsTile id={id} d={d} detailed={detailed} />}
     </div>
   )
 }

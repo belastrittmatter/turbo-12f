@@ -69,6 +69,8 @@ type Outcome struct {
 	Options     []string
 	Recommended string
 	Asker       string
+	// FixByEngineer sends the findings to the Engineer as a fix attempt whatever the routing rules say.
+	FixByEngineer bool
 }
 
 type StepFunc func(Ctx) (Outcome, error)
@@ -111,6 +113,10 @@ type StrategistChoice struct {
 }
 
 var ErrBlocked = errors.New("request blocked")
+
+// ExitOutcome is the exit status of `t12 run` when the run ended as a factory outcome: a lane blocked, paused for a
+// person, or waiting for an OK. The outcome is in the request's record; the status tells a caller it is no crash.
+const ExitOutcome = 4
 
 var ErrWaiting = errors.New("waiting for approval")
 
@@ -683,7 +689,11 @@ func (r *run) runLane(ctx Ctx, state lane, chain int) ([]strategist.Task, error)
 				}
 			}
 		case out.Verdict == record.Blocked:
-			return nil, blocked(cfg, id, step, summary(out.Findings, "the step could not run"))
+			nextIdx, err := r.blockedStep(&ctx, &state, step, out, &queued, &holding)
+			if err != nil {
+				return nil, err
+			}
+			i = nextIdx
 		default:
 			nextIdx, err := r.handleSendBack(&ctx, &state, step, out, &queued, &holding)
 			if err != nil {
@@ -701,7 +711,7 @@ func isSizeCap(step string, out Outcome) bool {
 }
 
 func route(rules strategist.Rules, step string, out Outcome) (to, kind string) {
-	if out.Conflict {
+	if out.Conflict || out.FixByEngineer {
 		return Engineer, "fix-attempt"
 	}
 	if isSizeCap(step, out) {
@@ -765,7 +775,13 @@ func answerForYou(cfg Config, lane, step string, out Outcome) error {
 }
 
 func blocked(cfg Config, lane, step, reason string) error {
-	if _, aerr := cfg.Home.Append(cfg.Request, record.Event{Lane: lane, Step: step, Type: record.EvRequestBlocked, Detail: map[string]any{"reason": reason}}); aerr != nil {
+	return blockedWith(cfg, lane, step, reason, nil)
+}
+
+func blockedWith(cfg Config, lane, step, reason string, extra map[string]any) error {
+	detail := map[string]any{"reason": reason}
+	maps.Copy(detail, extra)
+	if _, aerr := cfg.Home.Append(cfg.Request, record.Event{Lane: lane, Step: step, Type: record.EvRequestBlocked, Detail: detail}); aerr != nil {
 		return fmt.Errorf("%w at %s %s: %s (record blocked event: %w)", ErrBlocked, lane, step, reason, aerr)
 	}
 	return fmt.Errorf("%w at %s %s: %s", ErrBlocked, lane, step, reason)
@@ -916,7 +932,7 @@ func laneState(h record.Home, req, id string) (lane, error) {
 	}
 	flow := FlowOf(events)
 	st := lane{done: map[string]bool{}, hashes: map[string]int{}}
-	for _, e := range events {
+	for i, e := range events {
 		if e.Lane != id {
 			continue
 		}
@@ -956,7 +972,7 @@ func laneState(h record.Home, req, id string) (lane, error) {
 			if e.Detail["by"] == answeredByFactory {
 				st.answers++
 			} else {
-				text = "A person answered your question: " + text
+				text = st.hearPerson(flow, events[:i], id, text)
 				if st.paused {
 					st.paused, st.fixes, st.hashes = false, 0, map[string]int{}
 				}

@@ -337,7 +337,7 @@ func (b *Backend) JobStatus(home record.Home, slotKey string) (ui.CloudJobStatus
 }
 
 func (b *Backend) CancelJob(home record.Home, slotKey string, paused bool, by string) error {
-	rec, ok, err := cloudstate.Open(home).LoadJob(slotKey)
+	rec, ok, err := cloudstate.Open(home).LoadJobFresh(slotKey)
 	if err != nil || !ok || !rec.IsRunning() {
 		return errors.New("the factory is not working on this conversation")
 	}

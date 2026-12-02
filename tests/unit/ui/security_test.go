@@ -23,7 +23,7 @@ func (a *app) signInAs(t *testing.T, email string) string {
 func TestAPostFromAnotherSiteOrWithoutTheTokenIsRefused(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
-	form := url.Values{"email": {"x@example.com"}, "project": {"bakery-blog"}, "level": {"editor"}}
+	form := url.Values{"email": {"x@example.com"}, "project": {"bakery-blog"}, "level": {"developer"}}
 	const path = "/api/access/invite"
 	token := a.csrf(op)
 	wrongToken := "0" + token[1:]
@@ -39,7 +39,7 @@ func TestAPostFromAnotherSiteOrWithoutTheTokenIsRefused(t *testing.T) {
 	} {
 		f := form
 		if strings.Contains(name, "in the form") {
-			f = url.Values{"csrf": {token}, "email": {"x@example.com"}, "project": {"bakery-blog"}, "level": {"editor"}}
+			f = url.Values{"csrf": {token}, "email": {"x@example.com"}, "project": {"bakery-blog"}, "level": {"developer"}}
 		}
 		rec := a.raw(http.MethodPost, path, f, op, header)
 		if rec.Code != http.StatusForbidden || decode[errorBody](t, rec).Error == "" {
@@ -172,7 +172,7 @@ func TestTheLastOperatorCanOnlyHandOverTheRole(t *testing.T) {
 	if err := a.acc.SetOperator(lan, "lan@example.com", false); err == nil {
 		t.Fatal("the last Operator stepped down")
 	}
-	if _, err := a.acc.Invite(lan, "bakery-blog", "minh@example.com", access.Editor, access.InviteOptions{}); err != nil {
+	if _, err := a.acc.Invite(lan, "bakery-blog", "minh@example.com", access.TeamDeveloper, access.InviteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.acc.Transfer(lan, "minh@example.com"); err != nil {
@@ -186,7 +186,7 @@ func TestTheLastOperatorCanOnlyHandOverTheRole(t *testing.T) {
 	if ops["lan@example.com"] || !ops["minh@example.com"] {
 		t.Fatalf("after the hand-over: %v", ops)
 	}
-	if _, err := a.acc.Invite(lan, "florist", "x@example.com", access.Viewer, access.InviteOptions{}); err == nil {
+	if _, err := a.acc.Invite(lan, "florist", "x@example.com", access.TeamPM, access.InviteOptions{}); err == nil {
 		t.Fatal("a former Operator still invites")
 	}
 	entries, err := a.acc.ReadLog()

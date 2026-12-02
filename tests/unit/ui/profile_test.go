@@ -14,7 +14,7 @@ func TestAccountProfileOnboardingSessionAndObserverEndpoints(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	editor := a.member(op, "editor@example.com", "bakery-blog", "editor")
+	editor := a.member(op, "editor@example.com", "bakery-blog", "developer")
 
 	if unauth := a.get("/api/account/profile", ""); unauth.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated GET /api/account/profile = %d, want 401", unauth.Code)

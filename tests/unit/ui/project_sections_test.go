@@ -29,9 +29,9 @@ func TestProjectEnvEndpointsStoreSealedValuesAndNeverReturnThem(t *testing.T) {
 	projectenvtest.UseKey(t) // the master key is an environment variable, so this test cannot be parallel
 	a := newApp(t)
 	op := a.operator()
-	viewer := a.member(op, "view@example.com", "bakery-blog", "viewer")
-	editor := a.member(op, "ed@example.com", "bakery-blog", "editor")
-	outsider := a.member(op, "out@example.com", "florist", "editor")
+	viewer := a.member(op, "view@example.com", "bakery-blog", "pm")
+	editor := a.member(op, "ed@example.com", "bakery-blog", "developer")
+	outsider := a.member(op, "out@example.com", "florist", "developer")
 	const secret = "pk_live_very-secret-value-42"
 
 	if rec := a.post("/api/p/bakery-blog/env", url.Values{"name": {"PAYMENTS_KEY"}, "value": {secret}, "environments": {"preview", "production"}}, viewer); rec.Code != http.StatusForbidden {
@@ -47,7 +47,7 @@ func TestProjectEnvEndpointsStoreSealedValuesAndNeverReturnThem(t *testing.T) {
 		t.Fatalf("editor POST env = %d %s", rec.Code, rec.Body.String())
 	}
 
-	for who, session := range map[string]string{"operator": op, "editor": editor, "viewer": viewer} {
+	for who, session := range map[string]string{"operator": op, "developer": editor, "pm": viewer} {
 		rec := a.get("/api/p/bakery-blog/env", session)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s GET env = %d %s", who, rec.Code, rec.Body.String())
@@ -60,7 +60,7 @@ func TestProjectEnvEndpointsStoreSealedValuesAndNeverReturnThem(t *testing.T) {
 			strings.Join(page.Vars[0].Environments, ",") != "preview,production" {
 			t.Fatalf("%s page = %+v", who, page)
 		}
-		if want := who != "viewer"; page.CanEdit != want {
+		if want := who != "pm"; page.CanEdit != want {
 			t.Fatalf("%s canEdit = %v, want %v", who, page.CanEdit, want)
 		}
 	}
@@ -144,7 +144,7 @@ func TestProjectStorageReportsUsageAndClearsOnlyTheBuildCache(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	viewer := a.member(op, "view@example.com", "bakery-blog", "viewer")
+	viewer := a.member(op, "view@example.com", "bakery-blog", "pm")
 	cache := filepath.Join(a.home.Dir, "go-cache", "bakery-blog")
 	if err := os.MkdirAll(filepath.Join(cache, "ab"), 0o700); err != nil {
 		t.Fatal(err)
@@ -199,7 +199,7 @@ func TestProjectUsageIsTheScorecardOfOneProject(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	viewer := a.member(op, "view@example.com", "bakery-blog", "viewer")
+	viewer := a.member(op, "view@example.com", "bakery-blog", "pm")
 	type usageResp struct {
 		Days      int   `json:"days"`
 		Requests  int   `json:"requests"`
@@ -208,7 +208,7 @@ func TestProjectUsageIsTheScorecardOfOneProject(t *testing.T) {
 			Project string `json:"project"`
 		} `json:"projects"`
 	}
-	for who, session := range map[string]string{"operator": op, "viewer": viewer} {
+	for who, session := range map[string]string{"operator": op, "pm": viewer} {
 		rec := a.get("/api/p/bakery-blog/usage?days=7", session)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s usage = %d %s", who, rec.Code, rec.Body.String())

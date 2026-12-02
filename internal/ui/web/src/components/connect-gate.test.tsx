@@ -13,8 +13,8 @@ import { operatorUser, viewerUser, type SignedIn } from "@/lib/test-utils"
 const noAI = "Connect agy or omp under Your connections to start a conversation."
 const noGitHub = "Connect GitHub under Your connections to create the project."
 
-const user = (can: SignedIn["can"]): SignedIn => ({ ...viewerUser, can })
 const allowed = { allowed: true }
+const user = (can: Omit<NonNullable<SignedIn["can"]>, "send">): SignedIn => ({ ...viewerUser, can: { send: allowed, ...can } })
 const denied = (reason: string) => ({ allowed: false, reason })
 
 afterEach(() => {

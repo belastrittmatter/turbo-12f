@@ -23,6 +23,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/chatdb"
 	"github.com/huyle-gradion/turbo-12f/internal/docschat"
 	"github.com/huyle-gradion/turbo-12f/internal/envfile"
 	"github.com/huyle-gradion/turbo-12f/internal/metrics"
@@ -194,8 +195,13 @@ func runWithContext(baseCtx context.Context, args []string, stdout, stderr io.Wr
 	}
 	ctx, stop := signal.NotifyContext(baseCtx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	chat, err := chatdb.Open(os.Getenv)
+	if err != nil {
+		fmt.Fprintf(stderr, "t12 ui: %v\n", err)
+		return 1
+	}
 	srv := &ui.Server{
-		Home: h, Access: acc, BaseURL: *base, TrustTailscale: trustTailscale, Mail: mailer(os.Getenv), GitHub: ui.GitHubOAuthFromEnv(os.Getenv), Log: stderr, T12: t12,
+		Chat: chat, Home: h, Access: acc, BaseURL: *base, TrustTailscale: trustTailscale, Mail: mailer(os.Getenv), GitHub: ui.GitHubOAuthFromEnv(os.Getenv), Log: stderr, T12: t12,
 		BuildCommit: resolvedCommit(), BuildTime: buildTime, NoSummaryStore: os.Getenv("T12_UI_SUMMARY_STORE") == "off", StartedAt: time.Now().UTC(), OnShutdown: stop,
 	}
 	closeAdmin, err := srv.StartAdmin(sockPath)

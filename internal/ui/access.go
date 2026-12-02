@@ -189,7 +189,6 @@ func (s *Server) accessPage(w http.ResponseWriter, r *http.Request, v viewer) {
 type projectInheritedMemberView struct {
 	Email string `json:"email"`
 	Role  string `json:"role"`
-	Level string `json:"level"`
 }
 
 type projectAccessPage struct {
@@ -197,7 +196,6 @@ type projectAccessPage struct {
 	Team          *projectTeamRef              `json:"team,omitempty"`
 	CanManage     bool                         `json:"canManage"`
 	Mail          bool                         `json:"mail"`
-	Operators     []string                     `json:"operators"`
 	Members       []teamMember                 `json:"members"`
 	TeamMembers   []projectInheritedMemberView `json:"teamMembers,omitempty"`
 	KnownUsers    []string                     `json:"knownUsers,omitempty"`
@@ -209,7 +207,6 @@ func (s *Server) projectAccessPage(w http.ResponseWriter, r *http.Request, v vie
 	if !ok {
 		return
 	}
-	operators := st.Operators()
 	rawMembers := st.ProjectMembers(name)
 	members := make([]teamMember, 0, len(rawMembers))
 	for _, m := range rawMembers {
@@ -220,7 +217,7 @@ func (s *Server) projectAccessPage(w http.ResponseWriter, r *http.Request, v vie
 	if wt, inherited := st.ProjectInheritedMembers(name); wt != nil {
 		teamRef = &projectTeamRef{Slug: wt.Slug, Name: wt.Name}
 		for _, m := range inherited {
-			teamMembers = append(teamMembers, projectInheritedMemberView{Email: m.Email, Role: m.Role, Level: m.Level})
+			teamMembers = append(teamMembers, projectInheritedMemberView{Email: m.Email, Role: m.Role})
 		}
 	}
 	isOp := st.IsOperator(v.User.Email)
@@ -230,28 +227,19 @@ func (s *Server) projectAccessPage(w http.ResponseWriter, r *http.Request, v vie
 	if isOp {
 		teamMap := st.Teams[name]
 		for _, u := range st.Users {
-			if u.Operator {
-				continue
-			}
-			if _, onTeam := teamMap[u.Email]; onTeam {
+			if _, onTeam := teamMap[u.Email]; onTeam || st.RoleIn(u, name) != "" {
 				continue
 			}
 			knownUsers = append(knownUsers, u.Email)
 		}
 		slices.Sort(knownUsers)
-		for _, c := range s.collectKnownContacts(st) {
-			if c.Operator {
-				continue
-			}
-			knownContacts = append(knownContacts, c)
-		}
+		knownContacts = s.collectKnownContacts(st)
 	}
 	writeJSON(w, http.StatusOK, projectAccessPage{
 		Project:       name,
 		Team:          teamRef,
 		CanManage:     canManage,
 		Mail:          s.Mail != nil,
-		Operators:     operators,
 		Members:       members,
 		TeamMembers:   teamMembers,
 		KnownUsers:    knownUsers,
@@ -267,7 +255,7 @@ func (s *Server) authorizeProjectShare(w http.ResponseWriter, r *http.Request, v
 		return "", false
 	}
 	if !st.CanManageProject(v.User, name) {
-		deny(w, http.StatusForbidden, "only an Operator or project Editor can manage project access")
+		deny(w, http.StatusForbidden, lacks(st.RoleIn(v.User, name), "manage project access", "Admin"))
 		return "", false
 	}
 	projects, archived, err := s.allProjects()
@@ -303,7 +291,7 @@ func (s *Server) projectShareInvite(w http.ResponseWriter, r *http.Request, v vi
 	}
 	link, prevLevel, err := s.Access.ShareProjectWithOptions(v.User, name, email, level, opts)
 	if err != nil {
-		s.denyAccessErr(w, err, "only an Operator or project Editor can manage project access")
+		s.denyAccessErr(w, err, "only a team admin can manage project access")
 		return
 	}
 	res := fields{
@@ -353,7 +341,7 @@ func (s *Server) projectSetLevel(w http.ResponseWriter, r *http.Request, v viewe
 	email := access.Normalize(r.PostFormValue("email"))
 	level := strings.TrimSpace(r.PostFormValue("level"))
 	if err := s.Access.SetProjectMemberLevel(v.User, name, email, level); err != nil {
-		s.denyAccessErr(w, err, "only an Operator or project Editor can manage project access")
+		s.denyAccessErr(w, err, "only a team admin can manage project access")
 		return
 	}
 	notice := fmt.Sprintf("%s is now %s on %s.", email, level, name)

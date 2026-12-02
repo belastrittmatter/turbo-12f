@@ -105,7 +105,15 @@ type OpenFinding struct {
 	Role      string `json:"role"`
 	Step      string `json:"step"`
 	Severity  string `json:"severity"`
+	Rule      string `json:"rule,omitempty"`
+	Screen    string `json:"screen,omitempty"`
+	Path      string `json:"path,omitempty"`
+	Line      int    `json:"line,omitempty"`
 	Message   string `json:"message"`
+}
+
+func openFinding(lane, title string, r record.RoleReport, f record.Finding) OpenFinding {
+	return OpenFinding{Lane: lane, LaneTitle: title, Role: r.Role, Step: r.Step, Severity: f.Severity, Rule: f.Rule, Screen: f.Screen, Path: f.Path, Line: f.Line, Message: firstLine(f.Message)}
 }
 
 type EventRow struct {
@@ -290,7 +298,7 @@ func (d data) openFindings() []OpenFinding {
 		}
 		for _, f := range r.Findings {
 			if f.Severity == record.Blocking {
-				out = append(out, OpenFinding{Lane: r.Lane, LaneTitle: titles[r.Lane], Role: r.Role, Step: r.Step, Severity: f.Severity, Message: firstLine(f.Message)})
+				out = append(out, openFinding(r.Lane, titles[r.Lane], r, f))
 			}
 		}
 	}
@@ -622,7 +630,7 @@ func (d data) laneDigest(t Task) LaneDigest {
 		if r.Verdict != record.Pass {
 			for _, f := range r.Findings {
 				if f.Severity == record.Blocking {
-					out.OpenFindings = append(out.OpenFindings, OpenFinding{Lane: t.Lane, LaneTitle: t.Title, Role: r.Role, Step: r.Step, Severity: f.Severity, Message: firstLine(f.Message)})
+					out.OpenFindings = append(out.OpenFindings, openFinding(t.Lane, t.Title, r, f))
 				}
 			}
 		}

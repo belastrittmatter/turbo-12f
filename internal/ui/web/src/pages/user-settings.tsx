@@ -32,7 +32,7 @@ export function UserSettingsPageView() {
     )
   }, [githubCode, setParams])
 
-  if (params.get("tab") === "observer") return <Navigate to="/observer?tab=profile" replace />
+  if (params.get("tab") === "observer") return <Navigate to="/observer" replace />
   if (!session?.signedIn) return null
 
   return (

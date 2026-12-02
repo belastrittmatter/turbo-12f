@@ -116,8 +116,8 @@ func (s *Server) mockEditor(w http.ResponseWriter, r *http.Request, v viewer) (r
 	if !ok {
 		return a, false
 	}
-	if !a.Editor {
-		deny(w, http.StatusForbidden, "only an Editor comments on the mock UI")
+	if !a.Caps.Notes {
+		deny(w, http.StatusForbidden, a.cannot("comment on the mock UI", "Developer"))
 		return a, false
 	}
 	return a, true

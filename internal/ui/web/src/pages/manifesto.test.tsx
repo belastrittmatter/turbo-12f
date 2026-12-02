@@ -29,7 +29,7 @@ test("SignoffTab renders AI authorship disclosure, incomplete slop warnings, and
   const releaseData: ReleasePage = {
     id: "r1",
     project: "bakery",
-    access: { editor: true, acceptor: true, run: true },
+    access: { editor: true, acceptor: true, run: true, signOff: true, manage: true },
     detailed: false,
     title: "Comments",
     fullTitle: "Comments",
@@ -89,7 +89,7 @@ test("SignoffTab renders AI authorship disclosure, incomplete slop warnings, and
     },
   }
   vi.spyOn(api, "get").mockImplementation((path: string) => {
-    if (path.includes("bugbash")) return Promise.resolve({ id: "r1", project: "bakery", access: { editor: true, acceptor: true, run: true }, detailed: false, title: "Comments", fullTitle: "Comments", now: "", state: "", busy: false, failed: "", tester: false, canTest: false, notYet: "not started", summary: "", steps: [], backlog: [], testers: [] } as never)
+    if (path.includes("bugbash")) return Promise.resolve({ id: "r1", project: "bakery", access: { editor: true, acceptor: true, run: true, signOff: true, manage: true }, detailed: false, title: "Comments", fullTitle: "Comments", now: "", state: "", busy: false, failed: "", tester: false, canTest: false, notYet: "not started", summary: "", steps: [], backlog: [], testers: [] } as never)
     if (path.includes("acceptance")) return Promise.resolve({ rows: [] } as never)
     if (path.includes("settings")) return Promise.resolve({ canPreview: false, preview: { running: false, url: "", other: "", failed: "" } } as never)
     return Promise.resolve(releaseData as never)
@@ -119,7 +119,7 @@ test("SignoffTab renders AI authorship disclosure, incomplete slop warnings, and
   }
   const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
   vi.spyOn(api, "get").mockImplementation((path: string) => {
-    if (path.includes("bugbash")) return Promise.resolve({ id: "r1", project: "bakery", access: { editor: true, acceptor: true, run: true }, detailed: false, title: "Comments", fullTitle: "Comments", now: "", state: "", busy: false, failed: "", tester: false, canTest: false, notYet: "not started", summary: "", steps: [], backlog: [], testers: [] } as never)
+    if (path.includes("bugbash")) return Promise.resolve({ id: "r1", project: "bakery", access: { editor: true, acceptor: true, run: true, signOff: true, manage: true }, detailed: false, title: "Comments", fullTitle: "Comments", now: "", state: "", busy: false, failed: "", tester: false, canTest: false, notYet: "not started", summary: "", steps: [], backlog: [], testers: [] } as never)
     if (path.includes("acceptance")) return Promise.resolve({ rows: [] } as never)
     if (path.includes("settings")) return Promise.resolve({ canPreview: false, preview: { running: false, url: "", other: "", failed: "" } } as never)
     return Promise.resolve(duplicateKeyRelease as never)
@@ -148,7 +148,7 @@ test("ProjectAnalyticsPage handles a project with no conversations cleanly", asy
   )
   const projectData: ProjectPage = {
     project: "fresh-blog",
-    level: "operator",
+    role: "admin",
     canStart: true,
     canManageAccess: true,
     memberCount: 1,

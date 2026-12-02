@@ -58,7 +58,7 @@ type bugbashPayload struct {
 func TestTheAcceptorsTesterMarksStepsAndReportsBugsUntilTheRequestIsDelivered(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
-	viewer := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
+	viewer := a.member(op, "viewer@example.com", "bakery-blog", "client")
 
 	events, _ := a.home.Events(bakeryReq)
 	repo, _ := events[1].Detail["repo"].(string)

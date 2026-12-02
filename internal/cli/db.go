@@ -9,22 +9,20 @@ import (
 	"strings"
 	"time"
 
+	_ "github.com/huyle-gradion/turbo-12f/internal/cloud/cloudstate"
+	_ "github.com/huyle-gradion/turbo-12f/internal/contextcreator/ccstate"
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/db/importer"
 	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
-	"github.com/huyle-gradion/turbo-12f/internal/record"
-	// Every store registers its import step from its own package; these are the ones the CLI does not link otherwise.
-	_ "github.com/huyle-gradion/turbo-12f/internal/cloud/cloudstate"
-	_ "github.com/huyle-gradion/turbo-12f/internal/contextcreator/ccstate"
 	_ "github.com/huyle-gradion/turbo-12f/internal/observer"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	_ "github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
 
 func init() {
-	commands["db"] = command{"migrate | status | compact [--batch N] [--vacuum-every N] [--full] | move-blobs | import --home DIR [--dry-run] [--only STEP,STEP]", cmdDB}
+	commands["db"] = command{"migrate | status | compact [--batch N] [--vacuum-every N] [--full] | move-blobs | import --home DIR [--dry-run] [--only STEP,STEP] | copy-chat [--home DIR]", cmdDB}
 }
 
-// cmdDB manages the Neon database every other command depends on. DATABASE_URL is required.
 func cmdDB(e env, set *flag.FlagSet, args []string) error {
 	if len(args) == 0 {
 		set.Usage()
@@ -38,7 +36,6 @@ func cmdDB(e env, set *flag.FlagSet, args []string) error {
 	vacuumEvery := set.Int("vacuum-every", 10, "compact: VACUUM blob_chunks after this many batches, so freed space is reused (0 = only at the end)")
 	full := set.Bool("full", false, "compact: finish with VACUUM (FULL), which returns space to Neon but locks blob_chunks while it runs")
 	if verb == "import" {
-		// the import reads a state home, so a home in an older layout is upgraded first; the other verbs never touch one
 		if err := parse(set, args[1:]); err != nil {
 			return err
 		}
@@ -59,10 +56,10 @@ func cmdDB(e env, set *flag.FlagSet, args []string) error {
 		}
 		if len(did) == 0 {
 			fmt.Fprintf(e.stdout, "db: schema is current (version %d)\n", schema.Latest())
-			return nil
+			return dbMigrateChat(ctx, e)
 		}
 		fmt.Fprintf(e.stdout, "db: applied migrations %v; schema is at version %d\n", did, schema.Latest())
-		return nil
+		return dbMigrateChat(ctx, e)
 	case "status":
 		c, err := db.FromEnv()
 		if err != nil {
@@ -81,7 +78,7 @@ func cmdDB(e env, set *flag.FlagSet, args []string) error {
 			have = *at
 		}
 		fmt.Fprintf(e.stdout, "db: schema version %d of %d\n", have, schema.Latest())
-		return nil
+		return dbStatusChat(ctx, e)
 	case "compact":
 		c, err := schema.Open(ctx)
 		if err != nil {
@@ -145,6 +142,8 @@ func cmdDB(e env, set *flag.FlagSet, args []string) error {
 			fmt.Fprintln(e.stdout, "db: dry run, nothing was written")
 		}
 		return nil
+	case "copy-chat":
+		return dbCopyChat(ctx, e, *home)
 	}
 	return usageError(set, "unknown db command %q", verb)
 }

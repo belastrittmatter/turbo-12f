@@ -20,7 +20,7 @@ func TestGraphAndStreamHideUnauthorizedAndMissingRequestsEqually(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	member := a.member(op, "baker@example.com", "bakery-blog", "viewer")
+	member := a.member(op, "baker@example.com", "bakery-blog", "pm")
 	missingID := "r-20261122-100000-cccc"
 	for _, suffix := range []string{"/graph", "/stream"} {
 		hidden := a.get("/api/r/"+floristReq+suffix, member)
@@ -81,7 +81,7 @@ func TestGraphStreamClosesOnSessionRevocationAndServerClose(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
 	a.worked(t, "lan@example.com")
-	member := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
+	member := a.member(op, "viewer@example.com", "bakery-blog", "pm")
 
 	srv := &ui.Server{
 		Home:           a.home,

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"os/user"
 	"slices"
 	"strings"
@@ -162,7 +161,7 @@ func releaseMerge(e env, h record.Home, g release.GateResult, cs []release.Carri
 			return fmt.Errorf("push %s: %v %s", p.Branches.Main, err, strings.TrimSpace(out+"\n"+errOut))
 		}
 	}
-	deployer := devops.AccountFromEnv(os.Getenv).Deployer(p.Name, b.Repo)
+	deployer := devops.DeployerFor(h, p.Name, b.Repo)
 	if err := ensureBuilt(h, b, req, deployer); err != nil {
 		return err
 	}

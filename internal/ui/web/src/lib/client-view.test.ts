@@ -51,7 +51,7 @@ function overview(over: Partial<OverviewPage>): OverviewPage {
     failed: "",
     now: "",
     release: { state: "none", standing: "", reasons: [] },
-    access: { editor: true, acceptor: true, run: true },
+    access: { editor: true, acceptor: true, run: true, signOff: true, manage: true },
     outcomes: { tasksReady: 0, tasksTotal: 0 },
     ...over,
   } as OverviewPage
@@ -73,7 +73,7 @@ test("a conversation asks the client for an OK, or for sign-off once it is ready
   expect(conversationStatus(overview({ lanes: [lane("Waiting for your OK")] })).tone).toBe("needs")
   const ready = overview({ lanes: [lane("Ready to try on the test site")] })
   expect(conversationStatus(ready).tone).toBe("needs")
-  expect(conversationStatus({ ...ready, access: { editor: false, acceptor: false, run: false } }).tone).toBe("ontrack")
+  expect(conversationStatus({ ...ready, access: { editor: false, acceptor: false, run: false, signOff: false, manage: false } }).tone).toBe("ontrack")
   expect(conversationStatus(overview({ lanes: [lane("Stuck: needs you")] })).tone).toBe("blocked")
   expect(conversationStatus(overview({ failed: "boom" })).why).not.toContain("boom")
 })

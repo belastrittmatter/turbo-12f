@@ -30,16 +30,7 @@ func (st State) IsOperator(email string) bool {
 	return ok && st.Users[i].Operator
 }
 
-func (st State) CanManageProject(u User, project string) bool {
-	if st.IsOperator(u.Email) {
-		return true
-	}
-	if project == "" {
-		return false
-	}
-	lvl, ok := st.Level(u, project)
-	return ok && lvl == Editor
-}
+func (st State) CanManageProject(u User, project string) bool { return st.CapsIn(u, project).Manage }
 
 func (st State) Operators() []string {
 	ops := make([]string, 0)
@@ -56,9 +47,6 @@ func (st State) ProjectMembers(project string) []ProjectMember {
 	team := st.Teams[project]
 	members := make([]ProjectMember, 0, len(team))
 	for email, lvl := range team {
-		if st.IsOperator(email) {
-			continue
-		}
 		members = append(members, ProjectMember{Email: email, Level: lvl})
 	}
 	slices.SortFunc(members, func(a, b ProjectMember) int { return strings.Compare(a.Email, b.Email) })
@@ -77,8 +65,8 @@ func (s Store) validateInviteInputs(project, email, level, password, tailscale s
 	switch {
 	case !validEmail(email):
 		return "", "", "", "", fmt.Errorf("%q is %w", email, ErrBadEmail)
-	case level != Viewer && level != Editor:
-		return "", "", "", "", inputError(fmt.Sprintf("level %q is not viewer or editor", level))
+	case !validProjectRole(level):
+		return "", "", "", "", inputError(fmt.Sprintf("role %q must be pm, ba, developer or client", level))
 	case project == "":
 		return "", "", "", "", inputError("name the project")
 	case tailscale != "" && !validTailscaleLogin(tailscale):
@@ -187,10 +175,7 @@ func (s Store) ShareProjectWithOptions(by User, project, email, level string, op
 		if (pwHash != "" || tailscale != "") && !isOp {
 			return nil, ErrDenied
 		}
-		idx, exists := st.user(email)
-		if exists && st.Users[idx].Operator {
-			return nil, inputError(fmt.Sprintf("%s is already an Operator with access to every project", email))
-		}
+		_, exists := st.user(email)
 		if !exists && !isOp {
 			return nil, fmt.Errorf("only an Operator can create an account for %s: %w", email, ErrDenied)
 		}
@@ -244,9 +229,6 @@ func (s Store) setMemberLevel(by User, project, email, level string, allowProjec
 			if !s.canManageProject(st, by, project) {
 				return nil, ErrDenied
 			}
-			if st.IsOperator(email) && !st.IsOperator(by.Email) {
-				return nil, ErrDenied
-			}
 		} else if !s.stillOperator(st, by) {
 			return nil, ErrDenied
 		}
@@ -260,10 +242,11 @@ func (s Store) setMemberLevel(by User, project, email, level string, allowProjec
 			if len(team) == 0 {
 				delete(st.Teams, project)
 			}
-		case Viewer, Editor:
-			team[email] = level
 		default:
-			return nil, inputError(fmt.Sprintf("level %q is not viewer or editor", level))
+			if !validProjectRole(level) {
+				return nil, inputError(fmt.Sprintf("role %q must be pm, ba, developer or client", level))
+			}
+			team[email] = level
 		}
 		return []map[string]any{{"by": by.Email, "action": "set-level", "email": email, "project": project, "level": level}}, nil
 	})
@@ -311,79 +294,12 @@ func (s Store) Transfer(by User, email string) error {
 	})
 }
 
-func (st State) Level(u User, project string) (string, bool) {
-	if u.Operator {
-		return Editor, true
-	}
-	best, found := "", false
-	take := func(lvl string) {
-		if levelRank(lvl) > levelRank(best) {
-			best, found = lvl, true
-		}
-	}
-	if lvl, ok := st.Teams[project][u.Email]; ok {
-		take(lvl)
-	}
-	if wt, ok := st.TeamOfProject(project); ok {
-		if lvl, ok := teamRoleToProjectLevel(wt.Members[u.Email]); ok {
-			take(lvl)
-		}
-	}
-	return best, found
-}
-
-func levelRank(level string) int {
-	switch level {
-	case Editor:
-		return 3
-	case Client:
-		return 2
-	case Viewer:
-		return 1
-	}
-	return 0
-}
-
-func CanStart(level string) bool { return level == Editor || level == Client }
-
-const (
-	RoleOperator = "operator"
-	ViewClient   = "client"
-	ViewFactory  = "factory"
-)
-
-func (st State) RoleIn(u User, project string) string {
-	if u.Operator {
-		return RoleOperator
-	}
-	if wt, ok := st.TeamOfProject(project); ok {
-		if role := wt.Members[u.Email]; role != "" {
-			return role
-		}
-	}
-	switch st.Teams[project][u.Email] {
-	case Editor:
-		return TeamMember
-	case Viewer:
-		return TeamViewer
-	}
-	return ""
-}
-
-func ViewOf(role string) string {
-	if role == TeamClient {
-		return ViewClient
-	}
-	return ViewFactory
-}
-
 func IsAcceptor(u User, opener string) bool {
 	return (u.Email != "" && opener == "person:"+u.Email) || (u.Operator && !strings.HasPrefix(opener, "person:"))
 }
 
 func (st State) CannotAct(u User, project string) bool {
-	level, granted := st.Level(u, project)
-	return !u.Operator && project != "" && (!granted || (level != Editor && level != Client))
+	return project != "" && !st.CapsIn(u, project).Answer
 }
 
 func (st State) CanAccept(u User, project, opener string) bool {
@@ -407,7 +323,7 @@ func (s Store) InviteTester(h record.Home, by User, req, email string) (string, 
 			return nil, ErrDenied
 		}
 		effective := st.Users[i]
-		allowed := (project != "" && s.canManageProject(st, effective, project)) ||
+		allowed := (project != "" && st.CapsIn(effective, project).Answer) ||
 			(project == "" && (opener == "person:"+effective.Email || (!strings.HasPrefix(opener, "person:") && s.stillOperator(st, effective))))
 		switch {
 		case !allowed:
@@ -456,14 +372,10 @@ func (st State) TesterOf(u User) []string {
 }
 
 func (st State) CanSee(u User, project, opener string) bool {
-	if u.Operator {
-		return true
-	}
 	if project != "" {
-		_, ok := st.Level(u, project)
-		return ok
+		return st.RoleIn(u, project) != ""
 	}
-	return opener == "person:"+u.Email
+	return opener == "person:"+u.Email || (u.Operator && !strings.HasPrefix(opener, "person:"))
 }
 
 func ProjectNameAt(repo string) (string, error) {

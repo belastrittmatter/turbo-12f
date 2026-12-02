@@ -11,6 +11,8 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/hosting"
+	"github.com/huyle-gradion/turbo-12f/internal/projectenv"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 const NoAccountAdvice = "Nothing is connected to deploy to: production stays a dry run. Connect your own Cloudflare or Vercel account under Your connections to deploy for real, or use \"Try it online for 2 hours\" for a free test site."
@@ -18,6 +20,20 @@ const NoAccountAdvice = "Nothing is connected to deploy to: production stays a d
 type Account struct {
 	Cloudflare CloudflareAccount
 	Vercel     VercelAccount
+	Keys       KeyStore
+}
+
+type KeyStore interface {
+	Runtime(project, environment string) (map[string]string, []projectenv.Declared, error)
+}
+
+func (a Account) WithKeys(k KeyStore) Account {
+	a.Keys = k
+	return a
+}
+
+func DeployerFor(home record.Home, project, repoDir string) Deployer {
+	return AccountFromEnv(os.Getenv).WithKeys(projectenv.Open(home)).Deployer(project, repoDir)
 }
 
 type CloudflareAccount struct{ Token, ID string }
@@ -106,8 +122,25 @@ func (d *AccountDeployer) pick(tree string) (string, hosting.Project, error) {
 }
 
 func (d *AccountDeployer) Preflight(a Artifact) error {
-	_, _, err := d.pick(a.Tree)
-	return err
+	provider, _, err := d.pick(a.Tree)
+	if err != nil || provider != "cloudflare" {
+		return err
+	}
+	_, missing, err := d.runtimeKeys()
+	if err != nil {
+		return err
+	}
+	if len(missing) > 0 {
+		return errors.New(projectenv.AddKeyAdvice(missing, "Production"))
+	}
+	return nil
+}
+
+func (d *AccountDeployer) runtimeKeys() (map[string]string, []projectenv.Declared, error) {
+	if d.Account.Keys == nil {
+		return nil, nil, nil
+	}
+	return d.Account.Keys.Runtime(d.Project, projectenv.Production)
 }
 
 func (d *AccountDeployer) Deploy(_ string, a Artifact) (string, error) {
@@ -127,8 +160,12 @@ func (d *AccountDeployer) Deploy(_ string, a Artifact) (string, error) {
 		if info.Config != nil && info.Config.Name() != "" {
 			name = info.Config.Name()
 		}
+		secrets, _, err := d.runtimeKeys()
+		if err != nil {
+			return "", err
+		}
 		r, err := d.ops().DeployCloudflare(ctx, hosting.CloudflareAccount{Token: d.Account.Cloudflare.Token, Account: d.Account.Cloudflare.ID},
-			hosting.CloudflareDeploy{Name: name, Dist: a.Dir, Project: info})
+			hosting.CloudflareDeploy{Name: name, Dist: a.Dir, Project: info, Secrets: secrets})
 		if err != nil {
 			return "", err
 		}

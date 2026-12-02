@@ -241,13 +241,13 @@ func (s *Server) githubIssues(w http.ResponseWriter, r *http.Request, v viewer) 
 			return
 		}
 	}
-	if !v.User.Operator && known {
+	if known {
 		st, aerr := s.Access.Read()
 		if aerr != nil {
 			s.fail(w, aerr)
 			return
 		}
-		if _, ok := st.Level(v.User, cp.Name); !ok {
+		if st.RoleIn(v.User, cp.Name) == "" {
 			deny(w, http.StatusForbidden, "you do not have access to "+cp.Name)
 			return
 		}

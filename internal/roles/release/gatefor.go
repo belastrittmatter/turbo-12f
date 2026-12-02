@@ -111,9 +111,7 @@ func carriedBy(h record.Home, repo string) ([]Carried, []ScreenChange, map[strin
 			return nil, nil, nil, err
 		}
 		changes = append(changes, unpredicted...)
-		merged := slices.ContainsFunc(events, func(e record.Event) bool {
-			return e.Type == record.EvStepDone && e.Step == orchestrator.Merge && e.Detail["by"] == "orchestrator"
-		})
+		merged := allPartsMerged(events)
 		delivered := slices.ContainsFunc(events, func(e record.Event) bool { return e.Type == record.EvDelivered })
 		if !merged || delivered {
 			continue
@@ -136,6 +134,26 @@ func carriedBy(h record.Home, repo string) ([]Carried, []ScreenChange, map[strin
 		out = append(out, c)
 	}
 	return out, changes, byID, nil
+}
+
+// allPartsMerged is true once every part of the request is merged: a request with one part merged and another blocked,
+// stuck or still building is not on staging as a whole, so there is nothing to sign off yet. A lane that fixes a bug
+// reported on the release is gated on its own as an open bug and is not a part of the request.
+func allPartsMerged(events []record.Event) bool {
+	required := 0
+	for _, e := range events {
+		parent, _ := e.Detail["parent"].(string)
+		if e.Type != orchestrator.EvTaskAdded || parent != "" || e.Detail["type"] == "bug" {
+			continue
+		}
+		required++
+		if !laneMerged(events, e.Lane) {
+			return false
+		}
+	}
+	return required > 0 || slices.ContainsFunc(events, func(e record.Event) bool {
+		return e.Type == record.EvStepDone && e.Step == orchestrator.Merge && e.Detail["by"] == "orchestrator"
+	})
 }
 
 func unpredictedScreens(h record.Home, req string, events []record.Event) ([]ScreenChange, error) {

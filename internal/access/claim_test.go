@@ -2,6 +2,7 @@ package access
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
@@ -11,12 +12,12 @@ func TestAPersonWithNoTeamStartsAProjectInAPersonalTeam(t *testing.T) {
 	s, op := newAccountStore(t)
 	kim := addPasswordless(t, s, op, "kim@example.com")
 	wt, err := s.ClaimProject(kim, "kims-shop", "")
-	if err != nil || wt.Name != "kim's workspace" || wt.Members[kim.Email] != TeamOwner {
+	if err != nil || wt.Name != "kim's workspace" || wt.Members[kim.Email] != TeamAdmin {
 		t.Fatalf("claim = %+v err = %v", wt, err)
 	}
 	st := mustRead(t, s)
-	if lvl, ok := st.Level(kim, "kims-shop"); !ok || lvl != Editor || st.RoleIn(kim, "kims-shop") != TeamOwner {
-		t.Fatalf("kim on their project: level %q %v role %q", lvl, ok, st.RoleIn(kim, "kims-shop"))
+	if got := st.RoleIn(kim, "kims-shop"); got != TeamAdmin {
+		t.Fatalf("kim on their project: role %q", got)
 	}
 	if again, err := s.ClaimProject(kim, "kims-blog", ""); err != nil || again.Slug != wt.Slug {
 		t.Fatalf("second claim = %+v err = %v", again, err)
@@ -34,13 +35,13 @@ func TestAProjectGoesOnlyIntoATeamTheirBuilderIsOnAndNeverStealsAnotherTeamsProj
 	if _, err := s.ClaimProject(kim, "x", "bakery"); !errors.Is(err, ErrDenied) {
 		t.Fatalf("a stranger put a project into someone's team: %v", err)
 	}
-	if _, _, err := s.InviteTeamMember(ada, "bakery", kim.Email, TeamViewer, InviteOptions{}); err != nil {
+	if _, _, err := s.InviteTeamMember(ada, "bakery", kim.Email, TeamPM, InviteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.ClaimProject(kim, "x", "bakery"); !errors.Is(err, ErrDenied) {
 		t.Fatalf("a viewer put a project into the team: %v", err)
 	}
-	if _, _, err := s.InviteTeamMember(ada, "bakery", kim.Email, TeamMember, InviteOptions{}); err != nil {
+	if _, _, err := s.InviteTeamMember(ada, "bakery", kim.Email, TeamDeveloper, InviteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if wt, err := s.ClaimProject(kim, "bread", "bakery"); err != nil || wt.Slug != "bakery" {
@@ -49,15 +50,15 @@ func TestAProjectGoesOnlyIntoATeamTheirBuilderIsOnAndNeverStealsAnotherTeamsProj
 	if _, err := s.ClaimProject(lee, "loaf", ""); !errors.Is(err, ErrDenied) {
 		t.Fatalf("lee took bakery's project: %v", err)
 	}
-	if lvl, ok := mustRead(t, s).Level(lee, "loaf"); ok {
-		t.Fatalf("lee got level %q on bakery's project", lvl)
+	if role := mustRead(t, s).RoleIn(lee, "loaf"); role != "" {
+		t.Fatalf("lee got role %q on bakery's project", role)
 	}
 }
 
 func TestAnOperatorsNewProjectBelongsToATeamToo(t *testing.T) {
 	s, op := newAccountStore(t)
 	wt, err := s.ClaimProject(op, "time-planner", "")
-	if err != nil || wt.Slug == "" || wt.Members[op.Email] != TeamOwner {
+	if err != nil || wt.Slug == "" || wt.Members[op.Email] != TeamAdmin {
 		t.Fatalf("claim = %+v err = %v", wt, err)
 	}
 	st := mustRead(t, s)
@@ -113,7 +114,7 @@ func TestTheMigrationMovesProjectsInNoTeamIntoTheirCreatorsTeamAndRunsOnce(t *te
 			t.Fatal(err)
 		}
 	}
-	if err := s.AssignProjectToTeam(op, "loaf", "cafe"); err != nil {
+	if err := s.AssignProjectToTeam(lee, "loaf", "cafe"); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []struct{ name, by string }{
@@ -143,6 +144,8 @@ func TestTheMigrationMovesProjectsInNoTeamIntoTheirCreatorsTeamAndRunsOnce(t *te
 	if sql == "" {
 		t.Fatal("no projects_in_teams migration")
 	}
+	// Migration 0020 renamed the team roles after this one ran; replay it in the words the schema holds today.
+	sql = strings.NewReplacer("'owner'", "'admin'", "'member'", "'developer'").Replace(sql)
 	run := func() {
 		t.Helper()
 		if _, err := s.DB.Exec(bg(), "DO $x$\nBEGIN\n"+sql+"\nEND\n$x$"); err != nil {
@@ -163,7 +166,7 @@ func TestTheMigrationMovesProjectsInNoTeamIntoTheirCreatorsTeamAndRunsOnce(t *te
 	if personal == "" || personal != teamOf("personal-time-planner-team") {
 		t.Fatalf("the Operator's projects are in %q and %q, want one personal team", personal, teamOf("personal-time-planner-team"))
 	}
-	if wt := st.Workspaces[personal]; wt.Name != "op's workspace" || wt.Members[op.Email] != TeamOwner || wt.CreatedBy != op.Email {
+	if wt := st.Workspaces[personal]; wt.Name != "op's workspace" || wt.Members[op.Email] != TeamAdmin || wt.CreatedBy != op.Email {
 		t.Fatalf("personal team = %+v", wt)
 	}
 	for project, want := range map[string]string{"loaf": "cafe", "scones": "bakery", "orphan": "", "stranger": ""} {
@@ -174,8 +177,8 @@ func TestTheMigrationMovesProjectsInNoTeamIntoTheirCreatorsTeamAndRunsOnce(t *te
 	if kim := teamOf("kims-shop"); kim == "" || kim == personal || st.Workspaces[kim].Name != "kim's workspace" {
 		t.Fatalf("kim's project is in %q", kim)
 	}
-	if lvl, ok := st.Level(userOf(t, s, "kim@example.com"), "kims-shop"); !ok || lvl != Editor {
-		t.Fatalf("kim on their project: %q %v", lvl, ok)
+	if role := st.RoleIn(userOf(t, s, "kim@example.com"), "kims-shop"); role != TeamAdmin {
+		t.Fatalf("kim on their project: %q", role)
 	}
 
 	after := projectsInTeams(t, s)

@@ -88,7 +88,7 @@ var fontsourceSlug = map[string]string{"geist-sans": "geist"}
 // The Context creator offers only the fonts the catalogue lists, and the Engineer has no network: every one of them
 // must be a @fontsource package the template installs or a Geist file the template ships.
 func TestEveryCatalogueFontShipsWithTheTemplate(t *testing.T) {
-	for _, typ := range []string{"web-blog", "web-app"} {
+	for _, typ := range project.ProjectTypes {
 		c, err := project.Embedded(typ)
 		if err != nil {
 			t.Fatal(err)
@@ -190,7 +190,7 @@ func TestCatalogueValidation(t *testing.T) {
 }
 
 func TestEveryShippedCatalogueLoadsAndOnlyDesktopCannotBeBuilt(t *testing.T) {
-	for typ, buildable := range map[string]bool{"web-blog": true, "web-app": true, "desktop": false} {
+	for typ, buildable := range map[string]bool{"web-blog": true, "web-app": true, "web-3d": true, "freeform": true, "desktop": false} {
 		c, err := project.Embedded(typ)
 		if err != nil {
 			t.Fatalf("%s: %v", typ, err)
@@ -284,7 +284,7 @@ const y = import ("./lazy")
 func TestBuildableTemplatesHaveNoUnreferencedClientModules(t *testing.T) {
 	t.Parallel()
 	checkedTemplates := map[string]bool{}
-	for _, typ := range []string{"web-blog", "web-app", "desktop"} {
+	for _, typ := range append(slices.Clone(project.ProjectTypes), "desktop") {
 		c, err := project.Embedded(typ)
 		if err != nil {
 			t.Fatal(err)
@@ -336,6 +336,9 @@ func TestBuildableTemplatesHaveNoUnreferencedClientModules(t *testing.T) {
 			}
 		}
 		sourcesData, err := fs.ReadFile(tpl, "src/client/components/effects/SOURCES.md")
+		if err != nil && len(effectFiles) == 0 {
+			continue
+		}
 		if err != nil {
 			t.Fatalf("%s: read effects/SOURCES.md: %v", c.Template, err)
 		}
@@ -348,5 +351,144 @@ func TestBuildableTemplatesHaveNoUnreferencedClientModules(t *testing.T) {
 		if !slices.Equal(effectFiles, docFiles) {
 			t.Errorf("%s: effects files %v != SOURCES.md rows %v", c.Template, effectFiles, docFiles)
 		}
+	}
+}
+
+// Both kinds below build in the same cage as the web templates, so their templates must carry what the factory's gates
+// run: install from a lock file, the scripts the catalogue's commands call, the BDD e2e setup with a /healthz to wait
+// for, a unit test, and the Playwright version the cage image holds.
+func TestNewKindTemplatesCarryTheFactoryScaffolding(t *testing.T) {
+	web, err := project.Embedded("web-app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	webTpl, err := web.TemplateFS()
+	if err != nil {
+		t.Fatal(err)
+	}
+	playwrightPin := func(tpl fs.FS) string {
+		data, err := fs.ReadFile(tpl, "package.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var pkg struct {
+			DevDependencies map[string]string `json:"devDependencies"`
+		}
+		if err := json.Unmarshal(data, &pkg); err != nil {
+			t.Fatal(err)
+		}
+		return pkg.DevDependencies["@playwright/test"]
+	}
+	want := playwrightPin(webTpl)
+	if want == "" {
+		t.Fatal("the web template pins no Playwright version")
+	}
+	for _, typ := range []string{"web-3d", "freeform"} {
+		t.Run(typ, func(t *testing.T) {
+			c, err := project.Embedded(typ)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := c.Buildable(); err != nil {
+				t.Fatal(err)
+			}
+			if c.Template != "templates/"+typ {
+				t.Errorf("template %q", c.Template)
+			}
+			if c.Project.CageImage != web.Project.CageImage || c.Project.ServeURL != web.Project.ServeURL {
+				t.Errorf("cage %q at %q, the web kinds use %q at %q", c.Project.CageImage, c.Project.ServeURL, web.Project.CageImage, web.Project.ServeURL)
+			}
+			if c.Project.Delivery.Target != "cloudflare-workers" {
+				t.Errorf("delivery %q", c.Project.Delivery.Target)
+			}
+			prod := c.NewProject("sketch")
+			data, err := project.Marshal(prod)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, problems := project.Parse(data, nil); len(problems) > 0 {
+				t.Fatalf("the project profile is invalid: %v", problems)
+			}
+			cmds := prod.Commands
+			for name, argv := range map[string][]string{"install": cmds.Install, "build": cmds.Build, "lint": cmds.Lint, "typecheck": cmds.Typecheck, "unit": cmds.Unit, "unit_files": cmds.UnitFiles, "mutate": cmds.Mutate, "e2e": cmds.E2E, "serve": cmds.Serve, "deploy_dry_run": cmds.DeployDryRun} {
+				if len(argv) == 0 {
+					t.Errorf("no %s command", name)
+				}
+			}
+			tpl, err := c.TemplateFS()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range []string{"package.json", "package-lock.json", "wrangler.jsonc", "index.html", ".gitignore", "playwright.config.ts", "e2e/features/home.feature", "e2e/steps/home.ts", "src/worker/index.ts", "src/client/main.tsx", "src/client/fonts.ts", "src/client/index.css", "test/worker/app.test.ts", "vitest.config.ts", "eslint.config.js"} {
+				if _, err := fs.Stat(tpl, f); err != nil {
+					t.Errorf("template lacks %s: %v", f, err)
+				}
+			}
+			if _, err := fs.Stat(tpl, "node_modules"); err == nil {
+				t.Error("the template must not carry node_modules")
+			}
+			if got := playwrightPin(tpl); got != want {
+				t.Errorf("Playwright %q, but the cage image holds %q", got, want)
+			}
+			worker, err := fs.ReadFile(tpl, "src/worker/index.ts")
+			if err != nil || !strings.Contains(string(worker), `"/healthz"`) {
+				t.Errorf("the Worker must answer /healthz, which the serve step waits for: %v", err)
+			}
+			for _, d := range []string{"stack", "hosting", "toolchain", "fonts", "accessibility", "performance-html", "performance-weight", "browsers", "edge-cases"} {
+				if _, ok := c.DefaultFor(d); !ok {
+					t.Errorf("no %q default", d)
+				}
+			}
+		})
+	}
+}
+
+func TestTheThreeDTemplateShipsTheEngineItsCatalogueNames(t *testing.T) {
+	c, err := project.Embedded("web-3d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tpl, err := c.TemplateFS()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := fs.ReadFile(tpl, "package.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pkg struct {
+		Dependencies map[string]string `json:"dependencies"`
+	}
+	if err := json.Unmarshal(data, &pkg); err != nil {
+		t.Fatal(err)
+	}
+	for _, dep := range []string{"three", "@react-three/fiber", "@react-three/drei"} {
+		if pkg.Dependencies[dep] == "" {
+			t.Errorf("the Engineer has no network, so %s must be installed by the template", dep)
+		}
+	}
+	stack, _ := c.DefaultFor("stack")
+	if !strings.Contains(stack.Default, "three.js") || !strings.Contains(stack.Default, "react-three-fiber") {
+		t.Errorf("stack default: %q", stack.Default)
+	}
+	for _, d := range []string{"frame-loop", "reduced-motion", "webgl-fallback", "capture", "frame-rate"} {
+		if _, ok := c.DefaultFor(d); !ok {
+			t.Errorf("no %q default", d)
+		}
+	}
+}
+
+func TestEveryChoosableKindSaysWhenItIsChosen(t *testing.T) {
+	for _, typ := range project.ProjectTypes {
+		c, err := project.Embedded(typ)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.TrimSpace(c.ChooseWhen) == "" {
+			t.Errorf("%s has no choose_when: the Context creator could not tell when to pick it", typ)
+		}
+	}
+	if !slices.Equal(project.ProjectTypes[len(project.ProjectTypes)-1:], []string{"freeform"}) {
+		t.Errorf("freeform must be the last kind, the one tried when no other fits: %v", project.ProjectTypes)
 	}
 }

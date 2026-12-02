@@ -68,7 +68,7 @@ func TestAChangeOnAnotherInstanceIsSeenWithinTheTTL(t *testing.T) {
 		t.Fatal(err)
 	}
 	op := userOf(t, a, "op@example.com")
-	if _, _, err := a.ShareProjectWithOptions(op, "billing", "dev@example.com", Editor, InviteOptions{Password: "dev-pass-12345"}); err != nil {
+	if _, _, err := a.ShareProjectWithOptions(op, "billing", "dev@example.com", TeamDeveloper, InviteOptions{Password: "dev-pass-12345"}); err != nil {
 		t.Fatal(err)
 	}
 	devID, _, err := a.SignInPassword("dev@example.com", "dev-pass-12345")
@@ -78,15 +78,15 @@ func TestAChangeOnAnotherInstanceIsSeenWithinTheTTL(t *testing.T) {
 	if _, ok, _ := a.User(devID); !ok {
 		t.Fatal("dev cannot sign in")
 	}
-	if st, _ := a.Read(); st.Teams["billing"]["dev@example.com"] != Editor {
+	if st, _ := a.Read(); st.Teams["billing"]["dev@example.com"] != TeamDeveloper {
 		t.Fatalf("level = %q, want editor", st.Teams["billing"]["dev@example.com"])
 	}
 
-	if err := b.SetLevel(op, "billing", "dev@example.com", Viewer); err != nil {
+	if err := b.SetLevel(op, "billing", "dev@example.com", TeamPM); err != nil {
 		t.Fatal(err)
 	}
 	*clock = clock.Add(headFresh + time.Second)
-	if st, err := a.Read(); err != nil || st.Teams["billing"]["dev@example.com"] != Viewer {
+	if st, err := a.Read(); err != nil || st.Teams["billing"]["dev@example.com"] != TeamPM {
 		t.Fatalf("after %v the level is %q (err %v), want viewer", headFresh+time.Second, st.Teams["billing"]["dev@example.com"], err)
 	}
 	if err := b.DeleteAccount(userOf(t, b, "dev@example.com")); err != nil {
@@ -172,7 +172,7 @@ func TestAReadStateIsTheCallersToChange(t *testing.T) {
 	}
 	st, _ := s.Read()
 	st.Users[0].Operator = false
-	st.Teams["x"] = map[string]string{"y": Editor}
+	st.Teams["x"] = map[string]string{"y": TeamDeveloper}
 	again, _ := s.Read()
 	if !again.HasOperator() || again.Teams["x"] != nil {
 		t.Fatal("a caller changing the State it read changed what the next Read returns")

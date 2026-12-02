@@ -59,7 +59,7 @@ export function ReleaseGate({ project, d, onRefetch }: { project: string; d: Pro
   const showStanding = !rel.requests.some((r) => r.standing.toLowerCase() === standing.word.toLowerCase())
   const checks = checksStanding(rel.checks)
   const titleOf = (id: string) => plainTitle(d.requests.find((r) => r.id === id)?.title ?? id)
-  const factoryLinks = d.role !== "client" && d.level !== "client"
+  const factoryLinks = d.role !== "client"
   const checkWord = (
     <DotWord tone={checks.tone} tip={checks.failing.length > 0 ? checks.failing.join(", ") : rel.checks.map((c) => c.name).join(", ")}>
       {checks.word}

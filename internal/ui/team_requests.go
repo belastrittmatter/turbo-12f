@@ -77,7 +77,7 @@ func (s *Server) mailTeamAdmins(slug string, req access.TeamRequest) {
 	}
 	wt := st.Workspaces[slug]
 	for email, role := range wt.Members {
-		if role != access.TeamOwner {
+		if role != access.TeamAdmin {
 			continue
 		}
 		s.signIns.Go(func() {
@@ -106,7 +106,7 @@ func (s *Server) approveTeamRequest(w http.ResponseWriter, r *http.Request, v vi
 	email := access.Normalize(r.PostFormValue("email"))
 	role := strings.TrimSpace(r.PostFormValue("role"))
 	if err := s.Access.ApproveTeamRequest(v.User, slug, email, r.PostFormValue("code"), role); err != nil {
-		s.denyAccessErr(w, err, "only an Operator or team Owner can answer requests for access")
+		s.denyAccessErr(w, err, "only a team admin can answer requests for access")
 		return
 	}
 	if s.Mail != nil {
@@ -126,7 +126,7 @@ func (s *Server) denyTeamRequest(w http.ResponseWriter, r *http.Request, v viewe
 	slug := strings.TrimSpace(r.PathValue("team"))
 	email := access.Normalize(r.PostFormValue("email"))
 	if err := s.Access.DenyTeamRequest(v.User, slug, email); err != nil {
-		s.denyAccessErr(w, err, "only an Operator or team Owner can answer requests for access")
+		s.denyAccessErr(w, err, "only a team admin can answer requests for access")
 		return
 	}
 	okJSON(w, fields{"notice": fmt.Sprintf("%s is not let into team %s.", email, slug)})

@@ -42,7 +42,7 @@ type releasePayload struct {
 func TestTheAcceptorSignsOffApprovesAndReleasesFromTheReleaseTab(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
-	viewer := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
+	viewer := a.member(op, "viewer@example.com", "bakery-blog", "client")
 
 	events, _ := a.home.Events(bakeryReq)
 	var repo string
@@ -91,20 +91,19 @@ func TestTheAcceptorSignsOffApprovesAndReleasesFromTheReleaseTab(t *testing.T) {
 	}
 
 	page := decode[releasePayload](t, a.get("/api/r/"+req+"/release", op))
-	if page.NotYet != "" || page.GateInfo == nil || page.GateInfo.Green || !strings.Contains(strings.Join(page.GateInfo.Reasons, "\n"), "is not signed off") ||
-		len(page.GateInfo.Requests) != 1 || page.GateInfo.Requests[0].Request != req || len(page.GateInfo.Checks) != 1 || page.GateInfo.Checks[0].Name != "full E2E and the build" ||
+	if page.NotYet != "" || page.GateInfo == nil || len(page.GateInfo.Requests) != 0 || len(page.GateInfo.Checks) != 1 || page.GateInfo.Checks[0].Name != "full E2E and the build" ||
 		page.Pairs[0].Screen != "home" || page.Pairs[0].Width != 375 || page.Pairs[0].Height != 812 ||
 		len(page.NeedsOk) != 1 || page.NeedsOk[0].Title != "Comment storage" || page.NeedsOk[0].Lane != "t2" ||
 		len(page.Pairs) != 1 || page.Pairs[0].Before != path.Base(before.Path) || page.Pairs[0].After != path.Base(after.Path) || !page.Pairs[0].Predicted ||
-		!page.InRelease || !page.CanSignOff || !page.CanHold || page.CanRelease {
-		t.Fatalf("the acceptor's Release tab: %+v", page)
+		page.InRelease || page.CanSignOff || page.CanHold || page.CanRelease {
+		t.Fatalf("the acceptor's Release tab (a part still waits for its OK, so nothing is signed off yet): %+v", page)
 	}
 	home := decode[homePayload](t, a.get("/api/home", op))
 	var whats []string
 	for _, it := range home.Inbox {
 		whats = append(whats, it.What)
 	}
-	if !strings.Contains(strings.Join(whats, "\n"), "Comment storage") || !strings.Contains(strings.Join(whats, "\n"), "try it, then sign off") {
+	if !strings.Contains(strings.Join(whats, "\n"), "Comment storage") || strings.Contains(strings.Join(whats, "\n"), "try it, then sign off") {
 		t.Fatalf("the acceptor's inbox: %+v", home.Inbox)
 	}
 	if home := decode[homePayload](t, a.get("/api/home", viewer)); home.Inbox == nil || len(home.Inbox) != 0 {
@@ -136,6 +135,16 @@ func TestTheAcceptorSignsOffApprovesAndReleasesFromTheReleaseTab(t *testing.T) {
 
 	a.post("/api/r/"+req+"/approve", url.Values{"lane": {"t2"}}, op)
 	a.callsAfter(1, op, "/api/r/"+req+"/release")
+	if _, err := a.home.Append(req, record.Event{Lane: "t2", Type: record.EvStepDone, Step: orchestrator.Merge, Detail: map[string]any{"by": "orchestrator"}}); err != nil {
+		t.Fatal(err)
+	}
+	if page := decode[releasePayload](t, a.get("/api/r/"+req+"/release", op)); !page.InRelease || !page.CanSignOff || !page.CanHold || page.CanRelease || page.GateInfo == nil || page.GateInfo.Green ||
+		!strings.Contains(strings.Join(page.GateInfo.Reasons, "\n"), "is not signed off") || len(page.GateInfo.Requests) != 1 || page.GateInfo.Requests[0].Request != req {
+		t.Fatalf("once every part is merged the acceptor may sign off: %+v", page)
+	}
+	if !strings.Contains(inboxWhats(t, a, op), "try it, then sign off") {
+		t.Fatal("the acceptor's inbox does not ask for the sign-off once every part is merged")
+	}
 	a.post("/api/r/"+req+"/signoff", nil, op)
 	a.callsAfter(2, op, "/api/r/"+req+"/release")
 	if err := ledger.SignOff(release.SignOff{Request: req, Tree: strings.TrimSpace(string(tree)), By: "lan@example.com"}); err != nil {
@@ -156,4 +165,13 @@ func TestTheAcceptorSignsOffApprovesAndReleasesFromTheReleaseTab(t *testing.T) {
 	if strings.Join(calls, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("actions handed to t12:\n%s\nwant:\n%s", strings.Join(calls, "\n"), strings.Join(want, "\n"))
 	}
+}
+
+func inboxWhats(t *testing.T, a *app, session string) string {
+	t.Helper()
+	var whats []string
+	for _, it := range decode[homePayload](t, a.get("/api/home", session)).Inbox {
+		whats = append(whats, it.What)
+	}
+	return strings.Join(whats, "\n")
 }

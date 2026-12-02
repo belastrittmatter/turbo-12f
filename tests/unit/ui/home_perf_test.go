@@ -268,8 +268,8 @@ func TestHomePageIsolatesUsersUnderConcurrencyAndAccessChanges(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	baker := a.member(op, "baker@example.com", "bakery-blog", "editor")
-	flora := a.member(op, "flora@example.com", "florist", "viewer")
+	baker := a.member(op, "baker@example.com", "bakery-blog", "developer")
+	flora := a.member(op, "flora@example.com", "florist", "pm")
 
 	const bakerOwn = "r-20261122-100010-bb01"
 	a.openedOnBakery(t, bakerOwn, "baker@example.com")

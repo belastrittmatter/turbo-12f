@@ -1,4 +1,4 @@
-import { ChatsCircle, CircleNotch, HandPalm, PauseCircle, Rocket, WarningOctagon, type Icon } from "@phosphor-icons/react"
+import { ChatsCircle, CircleNotch, HandPalm, Key, PauseCircle, Rocket, WarningOctagon, type Icon } from "@phosphor-icons/react"
 import { useState, type ReactNode } from "react"
 import { Link } from "react-router"
 
@@ -15,6 +15,7 @@ const needIcon: Record<NeedKind, { icon: Icon; tone: string }> = {
   stuck: { icon: WarningOctagon, tone: "text-danger" },
   signoff: { icon: Rocket, tone: "text-foreground" },
   part: { icon: HandPalm, tone: "text-foreground" },
+  key: { icon: Key, tone: "text-warning" },
   questions: { icon: ChatsCircle, tone: "text-foreground" },
 }
 

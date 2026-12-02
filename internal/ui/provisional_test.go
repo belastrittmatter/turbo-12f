@@ -70,7 +70,7 @@ func TestProvisionalProjectBecomesConfirmedProject(t *testing.T) {
 	}
 	pageDraft := func() string {
 		t.Helper()
-		return srv.baseOf(reqAccess{ID: id, Editor: true}, httptest.NewRequest(http.MethodGet, "/api/c/"+id, nil)).DraftProject
+		return srv.baseOf(reqAccess{ID: id, Caps: access.Caps{Notes: true}}, httptest.NewRequest(http.MethodGet, "/api/c/"+id, nil)).DraftProject
 	}
 
 	if r := row(); r.Project != "" || r.DraftProject != "personal-time-priority-budget" {
@@ -111,7 +111,7 @@ func TestProvisionalProjectBecomesConfirmedProject(t *testing.T) {
 	if r := row(); r.Project != "my-planner" || r.DraftProject != "" {
 		t.Fatalf("confirmed: project %q, draft %q; the real project must replace the draft", r.Project, r.DraftProject)
 	}
-	if got := srv.baseOf(reqAccess{ID: id, Project: "my-planner", Editor: true}, httptest.NewRequest(http.MethodGet, "/api/c/"+id, nil)).DraftProject; got != "" {
+	if got := srv.baseOf(reqAccess{ID: id, Project: "my-planner", Caps: access.Caps{Notes: true}}, httptest.NewRequest(http.MethodGet, "/api/c/"+id, nil)).DraftProject; got != "" {
 		t.Fatalf("the page still carries the draft %q once the project exists", got)
 	}
 }

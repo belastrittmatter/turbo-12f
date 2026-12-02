@@ -11,7 +11,7 @@ import (
 func TestConversationStartAcceptsAgentOverrideWithValidation(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
-	editor := a.member(op, "editor@example.com", "bakery-blog", "editor")
+	editor := a.member(op, "editor@example.com", "bakery-blog", "developer")
 
 	if rec := a.post("/api/agent", url.Values{"harness": {"agy"}, "model": {"gemini-4-neon"}, "thinking": {"medium"}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("set agent: %d %s", rec.Code, rec.Body.String())

@@ -20,6 +20,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/board"
+	"github.com/huyle-gradion/turbo-12f/internal/chatdb"
 	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/metrics"
@@ -70,30 +71,35 @@ type Server struct {
 	Metrics                *metrics.Store
 	Setup                  *setup.Manager
 	Cloud                  CloudBackend
-	Environment            string
-	StateBranch            string
-	StreamInterval         time.Duration
-	NoSummaryStore         bool
-	BuildCommit            string
-	BuildTime              string
-	StartedAt              time.Time
-	OnShutdown             func()
-	AfterFunc              func(time.Duration, func()) func() bool
-	jobs                   jobs
-	drain                  drainGate
-	signIns                sync.WaitGroup
-	pwMu                   sync.Mutex
-	pwFails                map[string][]time.Time
-	pwIPFails              map[string][]time.Time
-	pwInFlight             map[string]int
-	homeCache              homeCache
-	cond                   conditionalState
-	waits                  waitLimits
-	gates                  gateCache
-	setupMu                sync.Mutex
-	closeMu                sync.Mutex
-	closed                 chan struct{}
-	isClosed               bool
+	// Chat, when set, is the separate chat database: the transcript is mirrored there, and a message typed while the
+	// factory database is down is kept there until the factory takes it. Nil keeps everything in the factory database.
+	Chat           *chatdb.Store
+	chat           chatRuntime
+	Environment    string
+	StateBranch    string
+	StreamInterval time.Duration
+	NoSummaryStore bool
+	BuildCommit    string
+	BuildTime      string
+	StartedAt      time.Time
+	OnShutdown     func()
+	AfterFunc      func(time.Duration, func()) func() bool
+	jobs           jobs
+	drain          drainGate
+	signIns        sync.WaitGroup
+	pwMu           sync.Mutex
+	pwFails        map[string][]time.Time
+	pwIPFails      map[string][]time.Time
+	pwInFlight     map[string]int
+	homeCache      homeCache
+	cond           conditionalState
+	waits          waitLimits
+	gates          gateCache
+	explain        explainState
+	setupMu        sync.Mutex
+	closeMu        sync.Mutex
+	closed         chan struct{}
+	isClosed       bool
 }
 
 func (s *Server) Idle() { s.signIns.Wait() }
@@ -103,6 +109,7 @@ func (s *Server) Handler() http.Handler {
 	s.startObserver()
 	s.startBoardSync()
 	s.startDBMeter()
+	s.startChatDrain()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/session", s.session)
 	mux.HandleFunc("POST /api/signin", s.signIn)
@@ -180,8 +187,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/p/{project}/metrics", s.signedIn(s.teamOnly(s.projectMetricsPage)))
 	mux.HandleFunc("GET /api/p/{project}", s.signedIn(s.projectRollupPage))
 	mux.HandleFunc("POST /api/p/{project}/release", s.signedIn(s.projectReleaseAction))
-	mux.HandleFunc("POST /api/p/{project}/archive", s.signedIn(s.operator(s.archiveProject)))
-	mux.HandleFunc("POST /api/p/{project}/delete", s.signedIn(s.operator(s.deleteProject)))
+	mux.HandleFunc("POST /api/p/{project}/archive", s.signedIn(s.projectAdmin(s.archiveProject)))
+	mux.HandleFunc("POST /api/p/{project}/delete", s.signedIn(s.projectAdmin(s.deleteProject)))
 	mux.HandleFunc("GET /api/p/{project}/access", s.signedIn(s.teamOnly(s.projectAccessPage)))
 	mux.HandleFunc("POST /api/p/{project}/access/invite", s.signedIn(s.teamOnly(s.projectShareInvite)))
 	mux.HandleFunc("POST /api/p/{project}/access/level", s.signedIn(s.teamOnly(s.projectSetLevel)))
@@ -220,7 +227,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/t/{team}/requests/deny", s.signedIn(s.denyTeamRequest))
 	mux.HandleFunc("POST /api/t/{team}/projects", s.signedIn(s.assignTeamProject))
 	mux.HandleFunc("GET /", s.spa())
-	return s.metered(s.headers(mux))
+	return s.metered(s.headers(s.chatFailover(mux)))
 }
 
 func (s *Server) registerConversationRoutes(mux *http.ServeMux, prefix string) {
@@ -253,6 +260,7 @@ func (s *Server) registerConversationRoutes(mux *http.ServeMux, prefix string) {
 	mux.HandleFunc("GET "+prefix+"/evidence/{name}", s.signedIn(s.evidence))
 	mux.HandleFunc("GET "+prefix+"/images/{name}", s.signedIn(s.requestImage))
 	mux.HandleFunc("POST "+prefix+"/build", s.signedIn(s.build))
+	mux.HandleFunc("POST "+prefix+"/explain", s.signedIn(s.explainBlocker))
 	mux.HandleFunc("POST "+prefix+"/pause", s.signedIn(s.haltJob(true)))
 	mux.HandleFunc("POST "+prefix+"/stop", s.signedIn(s.haltJob(false)))
 	mux.HandleFunc("POST "+prefix+"/resume", s.signedIn(s.resume))
@@ -354,8 +362,10 @@ func Local(baseURL string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// firstSignUp is true only on a factory run by hand on this machine: loopback address, no cloud backend. A hosted
+// factory never makes a sign-up its Operator; its Operator comes from T12_OPERATOR_EMAIL or the shell.
 func (s *Server) firstSignUp(r *http.Request) bool {
-	return Local(s.BaseURL) && Local("http://"+r.Host)
+	return s.Cloud == nil && Local(s.BaseURL) && Local("http://"+r.Host)
 }
 
 func (s *Server) setCookie(w http.ResponseWriter, session string) {
@@ -695,7 +705,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 				Handle:          u.Handle,
 				Avatar:          u.Avatar,
 				CSRF:            csrf(c.Value),
-				Can:             s.capabilitiesPtr(u.Email),
+				Can:             s.withTeamRoles(s.capabilitiesPtr(u.Email), u),
 			}
 			if prof, ready, perr := s.readProfile("profile", u.Email); perr == nil {
 				res.ProfileReady = ready
@@ -874,6 +884,7 @@ func (s *Server) signOut(w http.ResponseWriter, r *http.Request, v viewer) {
 		s.fail(w, err)
 		return
 	}
+	s.forgetChatSession(v.Session)
 	if s.TrustTailscale {
 		s.setTailscaleOptOut(w, true)
 	}
@@ -957,7 +968,7 @@ type projectStat struct {
 	Repository string `json:"repository,omitempty"`
 	Requests   int    `json:"requests"`
 	Active     int    `json:"active"`
-	Level      string `json:"level"`
+	Role       string `json:"role"`
 	Healthy    bool   `json:"healthy"`
 	Diagnostic string `json:"diagnostic,omitempty"`
 }
@@ -1142,10 +1153,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 			}
 			healthy, diagnostic = s.cloudRequestHealth(cpPtr)
 		}
-		stat := projectStat{Name: name, Repository: repoSlug, Level: "operator", Healthy: healthy, Diagnostic: diagnostic}
-		if !v.User.Operator {
-			stat.Level, _ = st.Level(v.User, name)
-		}
+		stat := projectStat{Name: name, Repository: repoSlug, Role: st.RoleIn(v.User, name), Healthy: healthy, Diagnostic: diagnostic}
 		for _, row := range page.Requests {
 			if row.Project == name {
 				stat.Requests++
@@ -1156,10 +1164,12 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 		}
 		page.ProjectStats = append(page.ProjectStats, stat)
 	}
-	if v.User.Operator && len(archivedMap) > 0 {
+	if len(archivedMap) > 0 {
 		archNames := make([]string, 0, len(archivedMap))
 		for name := range archivedMap {
-			archNames = append(archNames, name)
+			if st.CanManageProject(v.User, name) {
+				archNames = append(archNames, name)
+			}
 		}
 		slices.Sort(archNames)
 		reqCounts := map[string]int{}
@@ -1178,7 +1188,9 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 				Requests:   reqCounts[cp.Name],
 			})
 		}
-		page.ArchivedProjects = archivedList
+		if len(archivedList) > 0 {
+			page.ArchivedProjects = archivedList
+		}
 	}
 	if len(visibleRepos) > 0 {
 		page.ProjectRepos = visibleRepos

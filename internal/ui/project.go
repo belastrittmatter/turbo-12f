@@ -104,7 +104,6 @@ type projectPage struct {
 	Team            *projectTeamRef          `json:"team,omitempty"`
 	Archived        bool                     `json:"archived,omitempty"`
 	ArchivedAt      string                   `json:"archivedAt,omitempty"`
-	Level           string                   `json:"level"`
 	Role            string                   `json:"role,omitempty"`
 	CanStart        bool                     `json:"canStart"`
 	CanManageAccess bool                     `json:"canManageAccess"`
@@ -174,16 +173,14 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request, v viewer)
 		s.fail(w, aerr)
 		return
 	}
-	if !v.User.Operator {
-		if teamSlug != "" && !slices.ContainsFunc(st.TeamsToBuildIn(v.User), func(t access.WorkspaceTeam) bool { return t.Slug == teamSlug }) {
-			deny(w, http.StatusForbidden, "you can start projects only in a team where you are an owner or member")
+	if teamSlug != "" && !slices.ContainsFunc(st.TeamsToBuildIn(v.User), func(t access.WorkspaceTeam) bool { return t.Slug == teamSlug }) {
+		deny(w, http.StatusForbidden, "you can start projects only in a team where you are an admin or developer")
+		return
+	}
+	if name != "" {
+		if terr := s.refuseTakenName(st, v.User, name); terr != nil {
+			deny(w, http.StatusForbidden, terr.Error())
 			return
-		}
-		if name != "" {
-			if terr := s.refuseTakenName(st, v.User, name); terr != nil {
-				deny(w, http.StatusForbidden, terr.Error())
-				return
-			}
 		}
 	}
 
@@ -213,12 +210,10 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request, v viewer)
 			deny(w, githubErrorStatus(gerr), gerr.Error())
 			return
 		}
-		if !v.User.Operator {
-			if cp, known, _ := s.Home.FindProjectByRepo(meta.FullName); known {
-				if _, granted := st.Level(v.User, cp.Name); !granted {
-					deny(w, http.StatusForbidden, "that repository is already a project; ask its team for access")
-					return
-				}
+		if cp, known, _ := s.Home.FindProjectByRepo(meta.FullName); known {
+			if st.RoleIn(v.User, cp.Name) == "" {
+				deny(w, http.StatusForbidden, "that repository is already a project; ask its team for access")
+				return
 			}
 		}
 		if s.Cloud != nil {
@@ -445,7 +440,7 @@ func (s *Server) projectReleaseState(v viewer, ids []string, entries map[string]
 		standing := g.States[id]
 		signedOff := strings.HasPrefix(standing, "signed off")
 		a, aerr := s.accessTo(id, v)
-		acceptor := aerr == nil && a.Acceptor
+		acceptor := aerr == nil && a.Caps.SignOff
 		return projectReleaseView{
 			State:          state,
 			Green:          g.Green,
@@ -585,13 +580,9 @@ func (s *Server) projectRollupPage(w http.ResponseWriter, r *http.Request, v vie
 		}
 	}
 
-	level := "operator"
-	if !st.IsOperator(v.User.Email) {
-		level, _ = st.Level(v.User, name)
-	}
 	canManageAccess := st.CanManageProject(v.User, name)
 	memberCount := len(st.ProjectMembers(name))
-	canStart := (canManageAccess || level == access.Client) && repoView.Healthy && !(cpPtr != nil && cpPtr.Archived)
+	canStart := st.CapsIn(v.User, name).Run && repoView.Healthy && !(cpPtr != nil && cpPtr.Archived)
 
 	active := projectActiveView{
 		NeedsYou:  len(inboxItems),
@@ -654,7 +645,6 @@ func (s *Server) projectRollupPage(w http.ResponseWriter, r *http.Request, v vie
 			}
 			return ""
 		}(),
-		Level:           level,
 		Role:            st.RoleIn(v.User, name),
 		CanStart:        canStart,
 		CanManageAccess: canManageAccess,
@@ -755,11 +745,11 @@ func visibleProjects(st access.State, u access.User, projects map[string]string)
 		if name == "" {
 			continue
 		}
-		level, ok := st.Level(u, name)
-		if ok {
+		caps := st.CapsIn(u, name)
+		if st.RoleIn(u, name) != "" {
 			seen = append(seen, name)
 		}
-		if ok && level == access.Editor {
+		if caps.Run {
 			editable = append(editable, name)
 		}
 	}

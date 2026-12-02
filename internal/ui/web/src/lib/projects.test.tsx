@@ -38,7 +38,7 @@ function makeConversation(overrides: Partial<ConversationPage> = {}): Conversati
   return {
     id: "r1",
     project: "",
-    access: { editor: true, acceptor: true, run: true },
+    access: { editor: true, acceptor: true, run: true, signOff: true, manage: true },
     detailed: false,
     title: "Bakery blog",
     fullTitle: "Bakery blog",

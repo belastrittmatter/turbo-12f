@@ -27,7 +27,7 @@ func TestUserProfileSaveReadIsolationValidationAndBounds(t *testing.T) {
 	if _, alice, err := s.Redeem(boot, "alice@example.com", ""); err == nil || alice.Email != "" {
 		t.Fatal("reused bootstrap token unexpectedly succeeded")
 	}
-	invLink, err := s.Invite(access.User{Email: "op@example.com", Operator: true}, "bakery", "alice@example.com", access.Editor, access.InviteOptions{})
+	invLink, err := s.Invite(access.User{Email: "op@example.com", Operator: true}, "bakery", "alice@example.com", access.TeamDeveloper, access.InviteOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

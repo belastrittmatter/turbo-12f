@@ -124,6 +124,9 @@ func TestUICaptureKeepsEveryShotAndRefusesAPageThatIsNotDeterministic(t *testing
 			`","sha256":"` + hash(body) + `","stable":` + map[bool]string{true: "true", false: "false"}[stable] + `}`
 		return "printf '%s' '" + body + "' > reports/ui-shots/" + file + "; echo '" + s + "' >> reports/ui-shots/shots.jsonl; "
 	}
+	maskedShot := func(file, body string) string {
+		return strings.Replace(shot(file, body, true), `"stable":true`, `"stable":true,"masked":true`, 1)
+	}
 	for name, c := range map[string]struct {
 		shots   string
 		stale   bool
@@ -132,7 +135,8 @@ func TestUICaptureKeepsEveryShotAndRefusesAPageThatIsNotDeterministic(t *testing
 	}{
 		"stable":                        {shot("a.png", "png-a", true) + shot("b.png", "png-b", true), false, qc.StatusPassed, ""},
 		"stale index of an earlier run": {shot("a.png", "png-a", true) + shot("b.png", "png-b", true), true, qc.StatusPassed, ""},
-		"unstable":                      {shot("a.png", "png-a", true) + shot("b.png", "png-b", false), false, qc.StatusBlocked, "not byte-identical"},
+		"unstable":                      {shot("a.png", "png-a", true) + shot("b.png", "png-b", false), false, qc.StatusFailed, "not byte-identical"},
+		"canvas masked":                 {shot("a.png", "png-a", true) + maskedShot("b.png", "png-b"), false, qc.StatusPassed, "3D/animated area excluded from the pixel compare"},
 		"no shot":                       {"", false, qc.StatusFailed, "add 'e2e/t12/**/*.ts' to the step globs"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -173,5 +177,38 @@ func TestUICaptureKeepsEveryShotAndRefusesAPageThatIsNotDeterministic(t *testing
 				}
 			}
 		})
+	}
+}
+
+func TestAMaskedCanvasShotIsANoteAndNeverBlocksQC(t *testing.T) {
+	passing := `{"suites":[{"title":"posts","file":"e2e/features/posts/BLOG-SC-001.feature","specs":[{"title":"BLOG-SC-001 Newest first","ok":true,"tests":[]}]}]}`
+	sum := sha256.Sum256([]byte("png-a"))
+	index := `{"scenario":"BLOG-SC-001","step":"a customer opens the home page","screen":"home","viewport":"375x812","file":"a.png","sha256":"` +
+		hex.EncodeToString(sum[:]) + `","stable":true,"masked":true}`
+	f := newFixture(t)
+	features := e2e.Features(bakeryChange(), nil)
+	for rel, text := range features {
+		write(t, f.dir, rel, text)
+	}
+	commit(t, f.dir, "scenarios")
+	in := f.input(t)
+	in.Features = features
+	in.Screens = []spec.Term{{Term: "home page", Meaning: "the newest posts", Screen: "home"}}
+	in.Commands.E2E = []string{"sh", "-c", "mkdir -p reports/e2e reports/ui-shots && printf '%s' '" + passing + "' > reports/e2e/results.json; printf '%s' 'png-a' > reports/ui-shots/a.png; echo '" + index + "' >> reports/ui-shots/shots.jsonl"}
+	res, err := qc.Run(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Blocking()) != 0 || step(t, res, qc.StepUICapture).Status != qc.StatusPassed {
+		t.Fatalf("a masked shot blocked: %+v", res)
+	}
+	var notes []record.Finding
+	for _, finding := range res.Findings {
+		if finding.Rule == "qc-ui-capture" {
+			notes = append(notes, finding)
+		}
+	}
+	if len(notes) != 1 || notes[0].Severity != record.Note || !strings.Contains(notes[0].Message, "home at 375x812") {
+		t.Fatalf("want one note naming the masked shot, got %+v", notes)
 	}
 }

@@ -85,7 +85,7 @@ func TestPostProjectsInitializesLocalAndConnectsGitHubWithZeroHostPathsInJSON(t 
 		}
 	})
 	op := a.operator()
-	editor := a.member(op, "ed@example.com", "shop", "editor")
+	editor := a.member(op, "ed@example.com", "shop", "developer")
 	parentDir := filepath.Dir(a.home.Dir)
 	a.connectGitHub(editor)
 
@@ -95,7 +95,7 @@ func TestPostProjectsInitializesLocalAndConnectsGitHubWithZeroHostPathsInJSON(t 
 	if rec := a.post("/api/teams", url.Values{"name": {"x"}}, ""); rec.Code == http.StatusOK {
 		t.Fatal("a team was created without a session")
 	}
-	if rec := a.post("/api/projects", url.Values{"name": {"ed-app"}, "type": {"web-app"}}, a.member(op, "other@example.com", "shop", "editor")); rec.Code == http.StatusOK {
+	if rec := a.post("/api/projects", url.Values{"name": {"ed-app"}, "type": {"web-app"}}, a.member(op, "other@example.com", "shop", "developer")); rec.Code == http.StatusOK {
 		t.Fatalf("another person started a project under a name that is taken: %d", rec.Code)
 	}
 
@@ -190,7 +190,7 @@ func TestConversationsRequireValidRepoAndSupportMultiplePerProject(t *testing.T)
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	editor := a.member(op, "ed@example.com", "bakery-blog", "editor")
+	editor := a.member(op, "ed@example.com", "bakery-blog", "developer")
 
 	before, err := a.home.Requests()
 	if err != nil {
@@ -239,12 +239,12 @@ func TestProjectMonitoringEndpointPermissionsZeroConversationsAndCorruptRepo(t *
 	if rec := a.post("/api/projects", url.Values{"name": {"alpha"}, "type": {"web-app"}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("init alpha: %d %s", rec.Code, rec.Body.String())
 	}
-	viewer := a.member(op, "view@example.com", "alpha", "viewer")
-	editor := a.member(op, "ed@example.com", "alpha", "editor")
+	viewer := a.member(op, "view@example.com", "alpha", "pm")
+	editor := a.member(op, "ed@example.com", "alpha", "developer")
 
 	type projectMonitorPayload struct {
 		Project    string `json:"project"`
-		Level      string `json:"level"`
+		Role       string `json:"role"`
 		CanStart   bool   `json:"canStart"`
 		Repository struct {
 			DefaultBranch string `json:"defaultBranch"`
@@ -270,15 +270,15 @@ func TestProjectMonitoringEndpointPermissionsZeroConversationsAndCorruptRepo(t *
 	}
 
 	emptyView := decode[projectMonitorPayload](t, a.get("/api/p/alpha", op))
-	if emptyView.Project != "alpha" || emptyView.Level != "operator" || !emptyView.CanStart || !emptyView.Repository.Healthy || emptyView.Repository.ProjectType != "web-app" || len(emptyView.Requests) != 0 || emptyView.Active.Conversations != 0 || emptyView.Release.State != "idle" {
+	if emptyView.Project != "alpha" || emptyView.Role != "admin" || !emptyView.CanStart || !emptyView.Repository.Healthy || emptyView.Repository.ProjectType != "web-app" || len(emptyView.Requests) != 0 || emptyView.Active.Conversations != 0 || emptyView.Release.State != "idle" {
 		t.Fatalf("zero-conversation monitor mismatch: %+v", emptyView)
 	}
 	viewerZero := decode[projectMonitorPayload](t, a.get("/api/p/alpha", viewer))
-	if viewerZero.Level != "viewer" || viewerZero.CanStart {
+	if viewerZero.Role != "pm" || viewerZero.CanStart {
 		t.Fatalf("viewer monitor permissions mismatch: %+v", viewerZero)
 	}
 	editorZero := decode[projectMonitorPayload](t, a.get("/api/p/alpha", editor))
-	if editorZero.Level != "editor" || !editorZero.CanStart {
+	if editorZero.Role != "developer" || !editorZero.CanStart {
 		t.Fatalf("editor monitor permissions mismatch: %+v", editorZero)
 	}
 

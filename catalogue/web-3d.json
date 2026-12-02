@@ -1,0 +1,384 @@
+{
+  "type": "web-3d",
+  "version": 1,
+  "title": "3D web app",
+  "template": "templates/web-3d",
+  "choose_when": "The request needs a 3D scene anywhere: 3D, WebGL, Three.js, a model viewer, configurator, globe, 3D chart or 3D game. Chosen even when the rest is a blog or an app, since only this kind ships the 3D engine. Not for CSS 3D effects or a 2D canvas.",
+  "project": {
+    "stack": "React with Optics components (Base UI) and Tailwind CSS, built by Vite; three.js through react-three-fiber and drei; a Hono Worker on Cloudflare Workers, TypeScript strict, Vitest",
+    "cage_image": "t12-web-blog:2",
+    "serve_url": "http://127.0.0.1:8787",
+    "delivery": {
+      "target": "cloudflare-workers"
+    },
+    "commands": {
+      "install": [
+        "npm",
+        "ci"
+      ],
+      "build": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "lint": [
+        "npm",
+        "run",
+        "lint"
+      ],
+      "typecheck": [
+        "npm",
+        "run",
+        "typecheck"
+      ],
+      "unit": [
+        "npm",
+        "test"
+      ],
+      "unit_files": [
+        "npx",
+        "vitest",
+        "run",
+        "{files}"
+      ],
+      "mutate": [
+        "npx",
+        "stryker",
+        "run",
+        "--testRunner",
+        "vitest",
+        "--reporters",
+        "json",
+        "--disableBail",
+        "--force",
+        "--concurrency",
+        "3",
+        "--mutate",
+        "{mutate}"
+      ],
+      "e2e": [
+        "npm",
+        "run",
+        "e2e"
+      ],
+      "serve": [
+        "npm",
+        "run",
+        "e2e:serve"
+      ],
+      "deploy_dry_run": [
+        "npm",
+        "run",
+        "deploy:dry-run"
+      ]
+    },
+    "globs": {
+      "test": [
+        "test/**/*.test.ts",
+        "test/**/*.test.tsx"
+      ],
+      "source": [
+        "src/**",
+        "public/**",
+        "index.html"
+      ]
+    }
+  },
+  "must_haves": [
+    {
+      "id": "goal",
+      "question": "What do you want the 3D scene to show or let people do?",
+      "why_ask": "Only you know what the scene is for, so we cannot pick a goal on your behalf."
+    },
+    {
+      "id": "users",
+      "question": "Who will look at or use the scene, and on which devices?",
+      "why_ask": "The people and their devices decide how heavy the scene may be, and only you know them."
+    },
+    {
+      "id": "pages",
+      "question": "Which pages or screens do you want, and what should each one show or let a person do with the scene? Name them one by one.",
+      "why_ask": "The screens are what people see around the scene, and only you know what each one must hold.",
+      "recommended": "A home page with the 3D scene filling the main area, a Play and Pause button on it, and a few words about what it shows; and a friendly page for a link that leads nowhere"
+    },
+    {
+      "id": "core-journey",
+      "question": "Tell us, in your own words, one thing a person does with the scene from start to finish.",
+      "why_ask": "A journey in your words is how we check the finished project does what you meant."
+    },
+    {
+      "id": "look",
+      "question": "How should the project look and feel? Tell us a style, colors, fonts and text size, or a 3D site whose look you like.",
+      "why_ask": "The look is the first thing a user judges, and only you know the feel you want.",
+      "recommended": "Calm and focused: a white page with near-black text and soft gray lines, no bright accent color; headings and body text in Geist Sans at 16 px; the scene in one soft accent color on a quiet background, with gentle motion and a dark theme that follows the user's device"
+    },
+    {
+      "id": "out-of-scope",
+      "question": "What should the project explicitly not do?",
+      "why_ask": "Without your list of exclusions we would guess, and a wrong guess costs you money and time."
+    }
+  ],
+  "defaults": [
+    {
+      "id": "stack",
+      "topic": "stack",
+      "question": "Which technology is the 3D project built on?",
+      "default": "A React app built from Optics components and Tailwind CSS, with the scene drawn by three.js through react-three-fiber and drei, and a Hono Worker on Cloudflare Workers",
+      "alternatives": [
+        "Plain three.js without React",
+        "Babylon.js",
+        "A 2D canvas with no 3D engine"
+      ],
+      "reason": "react-three-fiber lets the scene be written as React components, the same way as the rest of the page, and the Worker still runs on one Worker.",
+      "evidence": "templates/web-3d: Vite build, typecheck, Vitest, Stryker, wrangler dry-run and the starter scenarios pass in the cage image"
+    },
+    {
+      "id": "hosting",
+      "topic": "delivery",
+      "question": "Where does the 3D project run?",
+      "default": "Cloudflare Workers Free with static assets, one Worker per environment",
+      "alternatives": [
+        "Vercel Hobby",
+        "Fly.io"
+      ],
+      "reason": "It costs nothing to start and needs no server to look after. The factory never upgrades a plan on its own.",
+      "evidence": "ConvoRelay#98 deploy default; design.md, DevOps: default target"
+    },
+    {
+      "id": "toolchain",
+      "topic": "stack",
+      "question": "Which language and test tools does the 3D project use?",
+      "default": "TypeScript 6.0 strict on Node 26, Vitest 4.1, Stryker 10.1, Playwright 1.65 with playwright-bdd 9.2",
+      "alternatives": [
+        "JavaScript without types",
+        "TypeScript 7 with Jest"
+      ],
+      "reason": "Strict types catch mistakes before a user does, and TypeScript 7 is avoided because it breaks the mutation test tool.",
+      "evidence": "ConvoRelay#91 TypeScript pin; ConvoRelay#104 Q1b"
+    },
+    {
+      "id": "accounts",
+      "topic": "login",
+      "question": "Do people sign in or store anything on the server?",
+      "default": "No: there are no accounts and nothing is stored on a server unless you ask for it",
+      "alternatives": [
+        "A passkey sign-in with saved scenes",
+        "Email and password"
+      ],
+      "reason": "Most 3D pieces need no account, and leaving it out keeps the project fast and private. Say so if people must keep their own data.",
+      "evidence": "templates/web-3d: a Worker with no database binding"
+    },
+    {
+      "id": "engine",
+      "topic": "stack",
+      "question": "How is the scene drawn?",
+      "default": "WebGL through three.js; every model, texture and environment is a file that ships with the project, never fetched from another site",
+      "alternatives": [
+        "WebGPU where the browser has it, WebGL otherwise",
+        "Models and textures loaded from a CDN"
+      ],
+      "reason": "Files that ship with the project load as fast as the page and keep working offline in the checks; a CDN adds a third party and a failure.",
+      "evidence": "templates/web-3d/src/client/components/three: SceneStage and ExampleScene"
+    },
+    {
+      "id": "frame-loop",
+      "topic": "quality",
+      "question": "When does the scene draw frames?",
+      "default": "Only while it animates and the tab is visible; otherwise it draws on demand, and the pixel ratio never goes above 2",
+      "alternatives": [
+        "Always, at the display's refresh rate",
+        "Draw on demand only, with no animation"
+      ],
+      "reason": "A scene that draws nothing nobody sees keeps a phone cool and its battery alive.",
+      "evidence": "templates/web-3d: SceneStage sets frameloop and dpr; lib/motion.ts pauses it in a background tab"
+    },
+    {
+      "id": "reduced-motion",
+      "topic": "quality",
+      "question": "What happens for a person who asked their device for less motion?",
+      "default": "The scene starts paused on one fixed frame, can still be turned by hand, and a Play button starts the animation",
+      "alternatives": [
+        "The scene animates regardless",
+        "The scene is replaced by a still image"
+      ],
+      "reason": "Moving 3D can make some people unwell, and their device setting is the way they tell us.",
+      "evidence": "templates/web-3d: lib/motion.ts shouldAnimate and its tests"
+    },
+    {
+      "id": "webgl-fallback",
+      "topic": "edge-cases",
+      "question": "What does a device without WebGL see?",
+      "default": "A short message in place of the scene saying 3D is unavailable, with the rest of the page working",
+      "alternatives": [
+        "A still image of the scene",
+        "A blank area"
+      ],
+      "reason": "A few browsers and old devices cannot draw WebGL, and a blank box looks broken.",
+      "evidence": "templates/web-3d: SceneStage falls back to an Empty message"
+    },
+    {
+      "id": "capture",
+      "topic": "quality",
+      "question": "How is a 3D screen checked by screen shots?",
+      "default": "The scene shows one fixed frame in checks (paused in an automated browser, with data-ready=\"true\" once it has drawn) so two shots of a screen are identical",
+      "alternatives": [
+        "The checks mask the scene's area"
+      ],
+      "reason": "A scene that keeps moving makes every shot different, and the check can never pass.",
+      "evidence": "templates/web-3d: lib/motion.ts and the scene.feature scenarios"
+    },
+    {
+      "id": "interface",
+      "topic": "look",
+      "question": "How are the screens around the scene built?",
+      "default": "A React app made of Optics components (button, badge, card, empty, spinner) and Tailwind CSS, in a light and a dark theme; no third-party scripts or trackers",
+      "alternatives": [
+        "Plain shadcn/ui components",
+        "A custom look drawn from the turbo-12f design system (https://design.turbo-12f.ggff.net), Vercel's Geist design system (https://vercel.com/geist) or shadcn/ui (https://ui.shadcn.com)"
+      ],
+      "reason": "The scene is the star, so the controls around it stay few and quiet and still look made for it.",
+      "evidence": "templates/web-3d/src/client/components/optics: the components the starter ships"
+    },
+    {
+      "id": "fonts",
+      "topic": "look",
+      "question": "Which fonts does the project use?",
+      "default": "Geist Sans for text and headings, Geist Mono for numbers and code, Noto Sans for other languages",
+      "alternatives": [
+        "Text: Inter, DM Sans, Manrope or Plus Jakarta Sans",
+        "Headings: Fraunces, Playfair Display or Lora",
+        "Numbers and code: JetBrains Mono"
+      ],
+      "reason": "One clean sans for text and headings and a mono for numbers keep the screens easy to read; Noto Sans takes over for Vietnamese, Cyrillic, Greek, Devanagari and other scripts Geist lacks, and loads only when a page shows them. Every listed font ships with the project, so none loads from another site.",
+      "evidence": "templates/web-3d/package.json: the @fontsource packages; src/client/fonts.ts imports the active ones"
+    },
+    {
+      "id": "visual-baseline",
+      "topic": "quality",
+      "question": "What does every screen get, whatever its look?",
+      "default": "Every screen uses one shared set of colors, fonts and spacing; fits a 375 px wide phone with no sideways scrolling; and shows a visible outline on the control that has keyboard focus",
+      "alternatives": [
+        "Desktop-only layout",
+        "No shared styles; each screen styled on its own"
+      ],
+      "reason": "One shared style keeps every screen consistent as the project grows, and many users arrive on a phone.",
+      "evidence": "templates/web-3d/src/client/index.css: shared theme colors, font and radius; ui-check flags a screen with no styles"
+    },
+    {
+      "id": "accessibility",
+      "topic": "quality",
+      "question": "How accessible is the 3D project?",
+      "default": "WCAG 2.2 level AA on every screen",
+      "alternatives": [
+        "WCAG 2.2 level A",
+        "WCAG 2.2 level AAA"
+      ],
+      "reason": "Level AA is the standard most laws and clients ask for.",
+      "evidence": "ConvoRelay#104 Q4"
+    },
+    {
+      "id": "performance-html",
+      "topic": "quality",
+      "question": "How fast does a page appear?",
+      "default": "The HTML of a page arrives in at most 800 ms for 95 of 100 visits",
+      "alternatives": [
+        "500 ms",
+        "1500 ms"
+      ],
+      "reason": "Under a second feels instant to a user and is easy to keep on Workers.",
+      "evidence": "ConvoRelay#104 Q4; ConvoRelay#99"
+    },
+    {
+      "id": "performance-weight",
+      "topic": "quality",
+      "question": "How much does a first visit download?",
+      "default": "At most 750 KB transferred (compressed, fonts and the 3D engine included) for the first load of any page; models and textures add at most 2 MB more, loaded after the first frame",
+      "alternatives": [
+        "500 KB",
+        "1.5 MB"
+      ],
+      "reason": "The 3D engine alone is about 250 KB compressed, so the budget is larger than a text page's but still loads on a mobile connection.",
+      "evidence": "templates/web-3d build: the three chunk is 251 KB gzip, the app 96 KB"
+    },
+    {
+      "id": "frame-rate",
+      "topic": "quality",
+      "question": "How smooth is the scene?",
+      "default": "At least 30 frames per second on a mid-range phone and 60 on a laptop while the scene animates",
+      "alternatives": [
+        "30 frames per second everywhere",
+        "60 frames per second everywhere"
+      ],
+      "reason": "Below 30 frames per second motion looks broken; the scene is kept light enough for a phone.",
+      "evidence": "templates/web-3d: dpr 1-2, on-demand frames"
+    },
+    {
+      "id": "security",
+      "topic": "quality",
+      "question": "How is the 3D project kept safe from forged requests?",
+      "default": "Content security policy default-src 'self' (plus blob: for workers and images where the project needs it); an origin check on every write",
+      "alternatives": [
+        "No content security policy"
+      ],
+      "reason": "These rules stop most script injection and forged requests.",
+      "evidence": "ConvoRelay#104 Q4; ConvoRelay#95"
+    },
+    {
+      "id": "privacy",
+      "topic": "quality",
+      "question": "What does the 3D project collect about people?",
+      "default": "Nothing: no analytics, no third-party scripts, no cookies, so no cookie banner is needed; logs have personal data removed",
+      "alternatives": [
+        "Add privacy-friendly analytics"
+      ],
+      "reason": "Collecting nothing means nothing to leak and no cookie banner to annoy people.",
+      "evidence": "ConvoRelay#104 Q4; ConvoRelay#99"
+    },
+    {
+      "id": "availability",
+      "topic": "quality",
+      "question": "How often must the 3D project be up?",
+      "default": "Available 99.5% of the time each month",
+      "alternatives": [
+        "99%",
+        "99.9%"
+      ],
+      "reason": "It is what Workers Free reliably gives without paying for more.",
+      "evidence": "ConvoRelay#104 Q4; ConvoRelay#99"
+    },
+    {
+      "id": "browsers",
+      "topic": "quality",
+      "question": "Which browsers and screen sizes are checked?",
+      "default": "The last 2 versions of Chrome, Firefox, Safari and Edge, at 375x812, 768x1024 and 1280x800",
+      "alternatives": [
+        "Chrome only",
+        "Desktop size 1280x800 only"
+      ],
+      "reason": "These browsers cover nearly all users, and the three sizes are a phone, a tablet and a computer.",
+      "evidence": "ConvoRelay#104 Q4; ConvoRelay#93"
+    },
+    {
+      "id": "language",
+      "topic": "quality",
+      "question": "Which language is the 3D project in?",
+      "default": "One language, yours, set in the page's lang attribute",
+      "alternatives": [
+        "English and one more language"
+      ],
+      "reason": "One language keeps it simple, and setting it lets screen readers pronounce it correctly.",
+      "evidence": "ConvoRelay#104 Q4"
+    },
+    {
+      "id": "edge-cases",
+      "topic": "edge-cases",
+      "question": "Which unusual situations does each journey handle?",
+      "default": "A browser with no WebGL, a person with reduced motion on, a background tab, a window that is resized or rotated, a phone that is low on power, a model or texture that fails to load, and the back button",
+      "alternatives": [
+        "Only the happy path"
+      ],
+      "reason": "These are the situations where 3D pages most often break, and each becomes a checked scenario.",
+      "evidence": "templates/web-3d: SceneStage fallback, lib/motion.ts"
+    }
+  ]
+}

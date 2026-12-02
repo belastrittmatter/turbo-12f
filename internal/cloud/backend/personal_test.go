@@ -113,9 +113,9 @@ func TestDispatchPassesAReferenceNotSecrets(t *testing.T) {
 			}
 		}
 	}
-	email, ok, err := connections.Open(home).Redeem(ref)
-	if err != nil || !ok || email != "ada@x.test" {
-		t.Fatalf("the worker resolves %q to %q, %v, %v; want ada@x.test", ref, email, ok, err)
+	who, ok, err := connections.Open(home).Redeem(ref)
+	if err != nil || !ok || who.Email != "ada@x.test" {
+		t.Fatalf("the worker resolves %q to %+v, %v, %v; want ada@x.test", ref, who, ok, err)
 	}
 	rec, _, _ := cloudstate.Open(home).LoadJob("r-1")
 	raw, _ := json.Marshal(rec)
@@ -216,8 +216,9 @@ func TestATurnRunsOnThePersonsOwnClaudeKeyOrTheWorker(t *testing.T) {
 		t.Fatal("agy runs on the worker")
 	}
 	t.Setenv(connections.SharedEnv, "1")
-	if cfg, _ := b.askRoute(home, "bob@x.test", claude); cfg.APIKey != "FACTORY-ANTHROPIC" {
-		t.Fatalf("shared fallback key = %q", cfg.APIKey)
+	makeOperator(t, home, "bob@x.test")
+	if cfg, worker := b.askRoute(home, "bob@x.test", claude); !worker {
+		t.Fatalf("shared credentials answered an Operator's turn on the factory's own key (direct=%q)", cfg.APIKey)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -168,6 +169,12 @@ func (c Cloudflare) Deploy(ctx context.Context, d core.CloudflareDeploy) (core.C
 	out, err := c.wrangler(ctx, work, "deploy", "--config", "wrangler.json")
 	if err != nil {
 		return res, fmt.Errorf("wrangler deploy failed: %w\n%s", err, lastLines(out, 12))
+	}
+	for _, name := range slices.Sorted(maps.Keys(d.Secrets)) {
+		body := map[string]string{"name": name, "text": d.Secrets[name], "type": "secret_text"}
+		if err := c.api().do(ctx, http.MethodPut, c.acct("/workers/scripts/"+url.PathEscape(d.Name)+"/secrets"), nil, body, nil, nil); err != nil {
+			return res, fmt.Errorf("setting the secret %s on %s failed: %w", name, d.Name, err)
+		}
 	}
 	switch {
 	case d.Domain != "":

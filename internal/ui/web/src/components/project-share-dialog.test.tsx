@@ -29,7 +29,6 @@ const emptyAccessPage: ProjectAccessPage = {
   project: "bakery-blog",
   canManage: true,
   mail: false,
-  operators: ["lan@example.com"],
   members: [],
   knownUsers: ["dana@example.com"],
 }
@@ -59,13 +58,13 @@ test("renders empty member state, invites without SMTP with copyable link, updat
       }
       state = {
         ...state,
-        members: [{ email: form?.email ?? "", level: (form?.level as "viewer" | "editor") ?? "viewer" }],
+        members: [{ email: form?.email ?? "", level: (form?.level as "pm" | "developer") ?? "developer" }],
       }
       const res: ProjectShareInviteResponse = {
         ok: true,
         notice: `Invited ${form?.email} to bakery-blog as ${form?.level}.`,
         email: form?.email ?? "",
-        level: (form?.level as "viewer" | "editor") ?? "viewer",
+        level: (form?.level as "pm" | "developer") ?? "developer",
         inviteLink: "http://t12.test/link?t=abc123",
       }
       return res
@@ -76,7 +75,7 @@ test("renders empty member state, invites without SMTP with copyable link, updat
       } else {
         state = {
           ...state,
-          members: [{ email: form?.email ?? "", level: (form?.level as "viewer" | "editor") ?? "editor" }],
+          members: [{ email: form?.email ?? "", level: (form?.level as "pm" | "developer") ?? "developer" }],
         }
       }
       return { notice: "Updated." }
@@ -91,8 +90,7 @@ test("renders empty member state, invites without SMTP with copyable link, updat
   )
 
   expect(await screen.findByText("No project members yet")).toBeTruthy()
-  expect(screen.getByText("lan@example.com")).toBeTruthy()
-  expect(screen.getByRole("link", { name: "Manage global roles" })).toBeTruthy()
+  expect(screen.queryByText("Operators")).toBeNull()
 
   const emailInput = screen.getByLabelText("Email")
   fireEvent.change(emailInput, { target: { value: "bad" } })
@@ -110,7 +108,7 @@ test("renders empty member state, invites without SMTP with copyable link, updat
 
   expect(postSpy).toHaveBeenCalledWith("/api/p/bakery-blog/access/invite", {
     email: "alice@example.com",
-    level: "viewer",
+    level: "pm",
   })
   expect(await screen.findByDisplayValue("http://t12.test/link?t=abc123")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Copy link" }))
@@ -121,12 +119,19 @@ test("renders empty member state, invites without SMTP with copyable link, updat
   fireEvent.click(screen.getByRole("button", { name: "Dismiss invite link" }))
   expect(screen.queryByDisplayValue("http://t12.test/link?t=abc123")).toBeNull()
 
+  const roleTrigger = screen.getByRole("combobox", { name: "Role for alice@example.com" })
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Make Editor" }))
+    fireEvent.mouseDown(roleTrigger)
+    fireEvent.click(roleTrigger)
+  })
+  const developer = await screen.findByRole("option", { name: /Developer/ })
+  await act(async () => {
+    fireEvent.pointerDown(developer, { pointerType: "mouse" })
+    fireEvent.click(developer)
   })
   expect(postSpy).toHaveBeenCalledWith("/api/p/bakery-blog/access/level", {
     email: "alice@example.com",
-    level: "editor",
+    level: "developer",
   })
 
   fireEvent.click(screen.getByRole("button", { name: "Remove" }))
@@ -159,12 +164,12 @@ test("omits invite link UI when SMTP is configured and reports clipboard unavail
 
   const postSpy = vi.spyOn(api, "post").mockImplementation((async (path: string, form?: Record<string, string>) => {
     if (path === "/api/p/bakery-blog/access/invite") {
-      state = { ...state, members: [{ email: form?.email ?? "", level: "viewer" }] }
+      state = { ...state, members: [{ email: form?.email ?? "", level: "pm" }] }
       return {
         ok: true,
         notice: `Invited ${form?.email}.`,
         email: form?.email ?? "",
-        level: "viewer",
+        level: "pm",
       }
     }
     throw new Error(`unexpected POST ${path}`)
@@ -189,7 +194,7 @@ test("omits invite link UI when SMTP is configured and reports clipboard unavail
     ok: true,
     notice: "Invited tina@example.com.",
     email: "tina@example.com",
-    level: "viewer",
+    level: "pm",
     inviteLink: "http://t12.test/link?t=nocopy",
   })) as typeof api.post)
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: "tina@example.com" } })
@@ -209,8 +214,7 @@ test("closes and navigates home when non-operator editor removes themselves", as
     project: "bakery-blog",
     canManage: true,
     mail: true,
-    operators: ["lan@example.com"],
-    members: [{ email: "ed@example.com", level: "editor" }],
+      members: [{ email: "ed@example.com", level: "developer" }],
   }
   vi.spyOn(api, "get").mockImplementation(((path: string) => {
     if (path === "/api/p/bakery-blog/access") return Promise.resolve(selfAccess)
@@ -246,10 +250,9 @@ test("renders read-only view for viewers without mutation controls", async () =>
     project: "bakery-blog",
     canManage: false,
     mail: true,
-    operators: ["lan@example.com"],
-    members: [
-      { email: "viewer@example.com", level: "viewer" },
-      { email: "ed@example.com", level: "editor" },
+      members: [
+      { email: "viewer@example.com", level: "pm" },
+      { email: "ed@example.com", level: "developer" },
     ],
   }
   vi.spyOn(api, "get").mockImplementation((() => Promise.resolve(viewerAccess)) as typeof api.get)
@@ -265,7 +268,7 @@ test("renders read-only view for viewers without mutation controls", async () =>
   expect(screen.queryByLabelText("Email")).toBeNull()
   expect(screen.queryByRole("button", { name: "Invite" })).toBeNull()
   expect(screen.queryByRole("button", { name: "Remove" })).toBeNull()
-  expect(screen.queryByRole("button", { name: /Make / })).toBeNull()
+  expect(screen.queryByRole("combobox", { name: /Role for/ })).toBeNull()
   expect(screen.queryByRole("link", { name: "Manage global roles" })).toBeNull()
 })
 

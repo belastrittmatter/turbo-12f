@@ -29,7 +29,7 @@ const sampleHome: Home = {
   seen: [],
   inbox: [],
   testing: [],
-  projectStats: [{ name: "bakery-blog", requests: 1, active: 1, level: "operator", healthy: true }],
+  projectStats: [{ name: "bakery-blog", requests: 1, active: 1, role: "admin", healthy: true }],
 }
 
 const sampleAgent: Agent = {
@@ -217,6 +217,34 @@ test("preselects the project named in the ?project= param and ignores unknown na
   expect(screen.getByRole("combobox", { name: "Project" }).textContent).toContain("New project")
 })
 
+test("the composer is off with a one-line reason when the team role cannot run the factory", async () => {
+  vi.useRealTimers()
+  const pm = { slug: "studio", name: "Studio", role: "pm" as const, caps: { run: false, answer: true, notes: true, signOff: true, manage: false }, canManage: false, memberCount: 2, projectCount: 1, projects: ["bakery-blog"] }
+  const can = { startConversation: { allowed: true }, createProject: { allowed: true }, send: { allowed: true }, teams: { studio: { role: "pm" as const, run: false, answer: true, notes: true, signOff: true, manage: false, reason: "Your role (PM) can't send to the factory. Ask an admin for Developer." } } }
+  resetAppStore({ ...viewerUser, can })
+  stubApi(() => Promise.resolve({ ...sampleHome, teams: [pm], projectTeams: { "bakery-blog": "studio" } }))
+  render(
+    <MemoryRouter initialEntries={["/"]}>
+      <HomePage />
+    </MemoryRouter>,
+  )
+  await act(async () => {})
+  expect(screen.getByText("Your role (PM) can't send to the factory. Ask an admin for Developer.")).toBeTruthy()
+  expect((screen.getByRole("textbox", { name: "What do you want?" }) as HTMLInputElement).disabled).toBe(true)
+  expect((screen.getByRole("button", { name: /Send|Start/ }) as HTMLButtonElement).disabled).toBe(true)
+
+  cleanup()
+  resetAppStore({ ...viewerUser, can: { ...can, teams: { studio: { ...can.teams.studio, role: "developer" as const, run: true, reason: undefined } } } })
+  render(
+    <MemoryRouter initialEntries={["/"]}>
+      <HomePage />
+    </MemoryRouter>,
+  )
+  await act(async () => {})
+  expect(screen.queryByText(/can't send to the factory/)).toBeNull()
+  expect((screen.getByRole("textbox", { name: "What do you want?" }) as HTMLInputElement).disabled).toBe(false)
+})
+
 test("aborts underlying fetchHome only after all waiters abort and resets across user switch", async () => {
   const flight = deferred<Home>()
   let capturedSignal: AbortSignal | undefined
@@ -326,7 +354,7 @@ const homeData: Home = {
   seen: ["shop"],
   inbox: [],
   testing: [],
-  projectStats: [{ name: "shop", requests: 1, active: 1, level: "editor", healthy: true }],
+  projectStats: [{ name: "shop", requests: 1, active: 1, role: "developer", healthy: true }],
 }
 
 function mountHome(operator = true) {
@@ -576,7 +604,7 @@ test("RepoPicker selects GitHub repo from dropdown, supports paste, shows auth n
       projectRepos: { "external-app": "acme/external-app" },
       projectStats: [
         ...homeData.projectStats,
-        { name: "external-app", repository: "acme/external-app", requests: 1, active: 1, level: "operator" },
+        { name: "external-app", repository: "acme/external-app", requests: 1, active: 1, role: "admin", healthy: true },
       ],
     } as never
   })
@@ -924,7 +952,7 @@ test("a signed-in operator with no team sees the composer while /api/home is sti
 
 test("without GitHub the New project dialog says so once, with the way to connect, and cannot submit", async () => {
   vi.useRealTimers()
-  resetAppStore({ ...operatorUser, can: { startConversation: { allowed: true }, createProject: { allowed: false, reason: "Connect GitHub under Your connections to create the project." } } })
+  resetAppStore({ ...operatorUser, can: { send: { allowed: true }, startConversation: { allowed: true }, createProject: { allowed: false, reason: "Connect GitHub under Your connections to create the project." } } })
   vi.spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === "/api/home") return emptyHome as never
     if (path === "/api/agent") return sampleAgent as never

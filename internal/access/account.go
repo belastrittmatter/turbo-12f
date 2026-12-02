@@ -84,10 +84,10 @@ func (s Store) SignOutOthers(by User, keepSessionID string) (int, error) {
 	return ended, err
 }
 
-func (wt WorkspaceTeam) ownerCount() int {
+func (wt WorkspaceTeam) adminCount() int {
 	n := 0
 	for _, r := range wt.Members {
-		if r == TeamOwner {
+		if r == TeamAdmin {
 			n++
 		}
 	}
@@ -104,11 +104,11 @@ func (st State) DeleteBlockers(email string) []string {
 	slices.Sort(slugs)
 	for _, slug := range slugs {
 		wt := st.Workspaces[slug]
-		if wt.Members[email] != TeamOwner || wt.ownerCount() != 1 || len(wt.Members) < 2 {
+		if wt.Members[email] != TeamAdmin || wt.adminCount() != 1 || len(wt.Members) < 2 {
 			continue
 		}
 		others := len(wt.Members) - 1
-		out = append(out, fmt.Sprintf("You are the only owner of team %s, which still has %d other %s. Make someone else an owner, or remove them, first.",
+		out = append(out, fmt.Sprintf("You are the only admin of team %s, which still has %d other %s. Make someone else an admin, or remove them, first.",
 			wt.Name, others, plural(others, "member", "members")))
 	}
 	if i, ok := st.user(email); ok && st.Users[i].Operator && st.operators() == 1 {
@@ -220,8 +220,8 @@ func (s Store) RemoveTeamMember(by User, teamSlug, email string) error {
 		if !on {
 			return nil, inputError(fmt.Sprintf("%s is not on team %s", email, teamSlug))
 		}
-		if role == TeamOwner && wt.ownerCount() <= 1 && !st.IsOperator(by.Email) {
-			return nil, inputError("the last team owner cannot be removed; assign another owner first")
+		if role == TeamAdmin && wt.adminCount() <= 1 {
+			return nil, inputError("the last team admin cannot be removed; make another admin first")
 		}
 		delete(wt.Members, email)
 		delete(wt.Invites, email)

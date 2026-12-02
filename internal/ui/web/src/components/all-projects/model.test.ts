@@ -82,3 +82,24 @@ test("a paused conversation waits on nobody: it is listed apart and counted as p
   expect(shop).toMatchObject({ needs: 1, paused: 2, running: 0 })
   expect(needOf(req("a", "blocked", { waitPaused: true }), { request: "a", title: "a", what: "Waiting for your OK", kind: "signoff", lane: "" })).toBeNull()
 })
+
+test("a missing integration key is a need that links to the project's environment settings", () => {
+  const lists = readHome({
+    requests: [req("a", "building", { tasksDone: 1, tasksTotal: 3 })],
+    inbox: [{ request: "a", title: "a", what: "Add your Google key", kind: "key", lane: "", vars: ["GOOGLE_CLIENT_ID"], link: "/p/shop/env" }],
+  })
+  expect(lists.needs).toHaveLength(1)
+  expect(lists.needs[0]).toMatchObject({ kind: "key", why: "Add your Google key", action: { label: "Add key", to: "/p/shop/env" } })
+  expect(lists.running).toHaveLength(0)
+})
+
+test("a part that waits for an OK is shown before the missing key of the same conversation", () => {
+  const lists = readHome({
+    requests: [req("a", "building")],
+    inbox: [
+      { request: "a", title: "a", what: "A part waits for your OK", kind: "part", lane: "x" },
+      { request: "a", title: "a", what: "Add your Google key", kind: "key", lane: "", vars: ["GOOGLE_CLIENT_ID"], link: "/p/shop/env" },
+    ],
+  })
+  expect(lists.needs.map((n) => n.kind)).toEqual(["part"])
+})

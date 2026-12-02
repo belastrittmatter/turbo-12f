@@ -48,7 +48,7 @@ const profile = (over: Partial<PersonProfile> = {}): PersonProfile => ({
   bio: "Ships shops.",
   joined: "2026-01-05",
   self: false,
-  teams: [{ slug: "shop-crew", name: "Shop crew", role: "member" }],
+  teams: [{ slug: "shop-crew", name: "Shop crew", role: "developer" }],
   pinned: [{ name: "shop", repository: "acme/shop", team: "Shop crew" }],
   limits: { bio: 160, pinned: 6 },
   ...over,

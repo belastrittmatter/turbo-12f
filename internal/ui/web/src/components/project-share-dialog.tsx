@@ -1,9 +1,9 @@
-import { Check, Copy, LinkSimple, ShieldCheck, SpinnerGap, UserMinus, UserPlus, UsersThree, WarningCircle, X } from "@phosphor-icons/react"
+import { Check, Copy, LinkSimple, SpinnerGap, UserMinus, UserPlus, UsersThree, WarningCircle, X } from "@phosphor-icons/react"
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react"
 import { Link, useNavigate } from "react-router"
 
 import { api } from "@/api/client"
-import type { KnownContact, Level, ProjectAccessPage, ProjectShareInviteResponse } from "@/api/types"
+import type { KnownContact, ProjectAccessPage, ProjectShareInviteResponse, ShareRole } from "@/api/types"
 import { Confirm } from "@/components/confirm"
 import { EmailCombobox, TailscaleCombobox } from "@/components/contact-combobox"
 import { Alert, AlertDescription } from "@/components/optics/alert"
@@ -18,11 +18,14 @@ import { Sheet, SheetDescription, SheetHeader, SheetPopup, SheetTitle } from "@/
 import { toast } from "@/components/optics/sonner"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { refreshProjects } from "@/lib/projects"
+import { roleLabel } from "@/lib/roles"
 import { useApp } from "@/lib/store"
 
-const levels: { value: Level; label: string }[] = [
-  { value: "viewer", label: "Viewer: reads project and conversations" },
-  { value: "editor", label: "Editor: builds, answers, and shares" },
+const levels: { value: ShareRole; label: string }[] = [
+  { value: "developer", label: "Developer: runs the factory on this project" },
+  { value: "pm", label: "PM: sees everything, answers and signs off" },
+  { value: "ba", label: "BA: sees everything, answers and signs off" },
+  { value: "client", label: "Client: walk-through only" },
 ]
 
 export function ProjectAccessPanel({
@@ -45,7 +48,7 @@ export function ProjectAccessPanel({
   const [loadError, setLoadError] = useState<string | null>(null)
   const [email, setEmail] = useState("")
   const [tailscale, setTailscale] = useState("")
-  const [level, setLevel] = useState<Level>("viewer")
+  const [level, setLevel] = useState<ShareRole>("pm")
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [inviteLink, setInviteLink] = useState<string | null>(null)
@@ -224,7 +227,7 @@ export function ProjectAccessPanel({
             </div>
             <div className="grid gap-1.5">
               <Label id={levelLabelId}>Access level</Label>
-              <Select<Level> value={level} onValueChange={(v) => v && setLevel(v)} items={levels} disabled={busy}>
+              <Select<ShareRole> value={level} onValueChange={(v) => v && setLevel(v)} items={levels} disabled={busy}>
                 <SelectTrigger aria-labelledby={levelLabelId} className="h-9 w-full text-xs sm:w-56">
                   <SelectValue />
                 </SelectTrigger>
@@ -318,7 +321,7 @@ export function ProjectAccessPanel({
           </div>
           {(data.teamMembers ?? []).length === 0 ? (
             <p className="text-muted-foreground border-y py-2.5 text-sm">
-              No non-operator team members yet. Add members at{" "}
+              No team members yet. Add members at{" "}
               <Link to={`/t/${encodeURIComponent(data.team.slug)}`} onClick={onClose} className="underline">
                 team settings
               </Link>
@@ -330,10 +333,7 @@ export function ProjectAccessPanel({
                 <li key={tm.email} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
                   <span className="truncate font-medium">{tm.email}</span>
                   <div className="flex items-center gap-1.5">
-                    <Badge variant="outline" className="capitalize">team {tm.role}</Badge>
-                    <Badge variant={tm.level === "editor" ? "default" : "secondary"} className="capitalize">
-                      {tm.level}
-                    </Badge>
+                    <Badge variant={tm.role === "admin" ? "default" : "secondary"}>{roleLabel(tm.role)}</Badge>
                   </div>
                 </li>
               ))}
@@ -357,33 +357,33 @@ export function ProjectAccessPanel({
               </EmptyMedia>
               <EmptyTitle>No project members yet</EmptyTitle>
               <EmptyDescription>
-                Operators below have global access. Invite teammates above to share this project as viewers or editors.
+                Invite someone above to give them a role on this project alone.
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
           <ul className="divide-y border-y">
             {data.members.map((m) => {
-              const other: Level = m.level === "viewer" ? "editor" : "viewer"
               return (
                 <li key={m.email} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="truncate text-sm">{m.email}</span>
-                    <Badge variant={m.level === "editor" ? "default" : "secondary"} className="capitalize">
-                      {m.level}
-                    </Badge>
+                    <Badge variant="secondary">{roleLabel(m.level)}</Badge>
                   </div>
                   {data.canManage && (
                     <div className="flex items-center gap-1.5">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => void updateLevel(m.email, other)}
-                      >
-                        Make {other === "editor" ? "Editor" : "Viewer"}
-                      </Button>
+                      <Select<ShareRole> value={m.level} onValueChange={(v) => v && v !== m.level && void updateLevel(m.email, v)} items={levels} disabled={busy}>
+                        <SelectTrigger aria-label={`Role for ${m.email}`} className="h-8 w-28 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {levels.map((l) => (
+                            <SelectItem key={l.value} value={l.value}>
+                              {l.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                       <Confirm
                         trigger={
                           <Button type="button" variant="outline" size="sm" className="text-danger" disabled={busy}>
@@ -404,31 +404,6 @@ export function ProjectAccessPanel({
             })}
           </ul>
         )}
-      </div>
-
-      <div className="grid gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-base font-semibold">Operators</h3>
-          {isOperator && (
-            <Link
-              to="/access"
-              onClick={onClose}
-              className="text-muted-foreground hover:text-foreground text-xs font-medium underline underline-offset-2"
-            >
-              Manage global roles
-            </Link>
-          )}
-        </div>
-        <ul className="divide-y border-y">
-          {data.operators.map((opEmail) => (
-            <li key={opEmail} className="flex items-center justify-between gap-2 py-2.5">
-              <span className="truncate text-sm">{opEmail}</span>
-              <Badge variant="outline" className="gap-1">
-                <ShieldCheck className="size-3" aria-hidden /> Operator
-              </Badge>
-            </li>
-          ))}
-        </ul>
       </div>
     </div>
   )

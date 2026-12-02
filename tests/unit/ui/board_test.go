@@ -151,7 +151,7 @@ func TestBoardCreateAppearsInBacklogAndOnGitHubAndMoveStartsTheFactory(t *testin
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	viewer := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
+	viewer := a.member(op, "viewer@example.com", "bakery-blog", "client")
 	gh := &fakeGitHub{}
 	a.withBoard(t, gh, func(ref string) (ghissue.Issue, error) {
 		return ghissue.Issue{Ref: ref, Repo: "acme/bakery", Number: 41, Title: "Add wish list", Body: "Let readers save posts.", State: "open", Author: "lan"}, nil
@@ -317,18 +317,18 @@ func TestBoardSyncsInTheBackgroundOnASelfHostedServer(t *testing.T) {
 
 // A client asks for work: they file tickets and comment, and see the board, but they neither run the factory nor
 // change how the board automates it. The server says no, whatever the page offers.
-func TestBoardClientFilesTicketsButNeverRunsTheFactory(t *testing.T) {
+func TestBoardAClientOnlyLooksAndAPMFilesTicketsButNeverRunsTheFactory(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	ada := a.member(op, "ada@example.com", "florist", "viewer")
-	kim := a.member(op, "kim@example.com", "florist", "viewer")
-	viewer := a.member(op, "vee@example.com", "florist", "viewer")
+	ada := a.member(op, "ada@example.com", "florist", "pm")
+	kim := a.member(op, "kim@example.com", "florist", "pm")
+	viewer := a.member(op, "vee@example.com", "florist", "pm")
 	a.post("/api/teams", url.Values{"name": {"Bakery"}}, ada)
-	if rec := a.post("/api/t/bakery/projects", url.Values{"project": {"bakery-blog"}}, op); rec.Code != http.StatusOK {
+	if rec := a.post("/api/t/bakery/projects", url.Values{"project": {"bakery-blog"}}, ada); rec.Code != http.StatusOK {
 		t.Fatalf("assign: %d %s", rec.Code, rec.Body.String())
 	}
-	for email, role := range map[string]string{"kim@example.com": "client", "vee@example.com": "viewer"} {
+	for email, role := range map[string]string{"kim@example.com": "client", "vee@example.com": "pm"} {
 		if rec := a.post("/api/t/bakery/members/invite", url.Values{"email": {email}, "role": {role}}, ada); rec.Code != http.StatusOK {
 			t.Fatalf("invite %s as %s: %d %s", email, role, rec.Code, rec.Body.String())
 		}
@@ -340,28 +340,28 @@ func TestBoardClientFilesTicketsButNeverRunsTheFactory(t *testing.T) {
 	path := "/api/p/bakery-blog/board"
 
 	// The plan automation would start a conversation for a card an Editor files; for a client it must not.
-	if rec := a.post(path+"/automations", url.Values{"key": {"plan"}, "enabled": {"1"}}, op); rec.Code != http.StatusOK {
+	if rec := a.post(path+"/automations", url.Values{"key": {"plan"}, "enabled": {"1"}}, ada); rec.Code != http.StatusOK {
 		t.Fatalf("plan automation on: %d %s", rec.Code, rec.Body.String())
 	}
 
 	page := decode[boardPayload](t, a.get(path, kim))
-	if page.CanEdit || !page.CanCreate || page.View != "client" {
+	if page.CanEdit || page.CanCreate || page.View != "client" {
 		t.Fatalf("a client's board: canEdit=%v canCreate=%v view=%q role=%q", page.CanEdit, page.CanCreate, page.View, page.Role)
 	}
-	if v := decode[boardPayload](t, a.get(path, viewer)); v.CanCreate || v.CanEdit {
-		t.Fatalf("a viewer's board must be read-only: %+v", v)
+	if rec := a.post(path+"/issues", url.Values{"title": {"Nope"}}, kim); rec.Code != http.StatusForbidden {
+		t.Fatalf("a client filed a ticket: %d", rec.Code)
 	}
-	if rec := a.post(path+"/issues", url.Values{"title": {"Nope"}}, viewer); rec.Code != http.StatusForbidden {
-		t.Fatalf("a viewer filed a ticket: %d", rec.Code)
+	if v := decode[boardPayload](t, a.get(path, viewer)); !v.CanCreate || v.CanEdit {
+		t.Fatalf("a PM's board lets them file tickets but not run the factory: %+v", v)
 	}
 
 	shot := pngBytes(t, color.RGBA{R: 200, A: 255})
-	rec := a.postMultipart(path+"/issues", map[string]string{"title": "Gift card option", "body": "Customers ask for it.", "kind": "feedback", "assignee": "lan@example.com"}, []uploadFile{{name: "idea.png", data: shot}}, kim)
+	rec := a.postMultipart(path+"/issues", map[string]string{"title": "Gift card option", "body": "Customers ask for it.", "kind": "feedback", "assignee": "lan@example.com"}, []uploadFile{{name: "idea.png", data: shot}}, viewer)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("a client's ticket: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("a PM's ticket: %d %s", rec.Code, rec.Body.String())
 	}
 	created := decode[createdPayload](t, rec)
-	if created.Issue.Column != "backlog" || created.Issue.RequestID != "" || created.Issue.CreatedBy != "kim@example.com" || !created.Issue.Mine ||
+	if created.Issue.Column != "backlog" || created.Issue.RequestID != "" || created.Issue.CreatedBy != "vee@example.com" || !created.Issue.Mine ||
 		created.Issue.GitHub == nil || len(created.Warnings) != 0 || created.Issue.Assignee != "" {
 		t.Fatalf("created = %+v", created)
 	}
@@ -369,7 +369,7 @@ func TestBoardClientFilesTicketsButNeverRunsTheFactory(t *testing.T) {
 		t.Fatalf("the ticket must become a GitHub issue labelled feedback: %+v", gh.creates)
 	}
 	if raw, _ := os.ReadFile(a.calls); len(raw) != 0 {
-		t.Fatalf("a client's ticket started the factory: %s", raw)
+		t.Fatalf("a PM's ticket started the factory: %s", raw)
 	}
 	id := created.Issue.ID
 
@@ -378,24 +378,24 @@ func TestBoardClientFilesTicketsButNeverRunsTheFactory(t *testing.T) {
 		"assign": {"action": {"assign"}, "assignee": {"agent:implement"}},
 		"edit":   {"action": {"edit"}, "title": {"Rewritten"}},
 	} {
-		if rec := a.post(path+"/issues/"+id, form, kim); rec.Code != http.StatusForbidden {
-			t.Fatalf("a client's %s: %d %s", name, rec.Code, rec.Body.String())
+		if rec := a.post(path+"/issues/"+id, form, viewer); rec.Code != http.StatusForbidden {
+			t.Fatalf("a PM's %s: %d %s", name, rec.Code, rec.Body.String())
 		}
 	}
-	if rec := a.post(path+"/automations", url.Values{"key": {"implement"}, "enabled": {"0"}}, kim); rec.Code != http.StatusForbidden {
+	if rec := a.post(path+"/automations", url.Values{"key": {"implement"}, "enabled": {"0"}}, viewer); rec.Code != http.StatusForbidden {
 		t.Fatalf("a client changed an automation: %d", rec.Code)
 	}
-	if after := decode[boardPayload](t, a.get(path, op)); after.Columns[0].Cards[0].Title != "Gift card option" || len(after.Columns[1].Cards) != 0 {
+	if after := decode[boardPayload](t, a.get(path, ada)); after.Columns[0].Cards[0].Title != "Gift card option" || len(after.Columns[1].Cards) != 0 {
 		t.Fatalf("a refused change must leave the board as it was: %+v", after.Columns)
 	}
 
-	if rec := a.post(path+"/issues/"+id+"/comments", url.Values{"text": {"Our shop opens in March."}}, kim); rec.Code != http.StatusOK {
-		t.Fatalf("a client's comment: %d %s", rec.Code, rec.Body.String())
+	if rec := a.post(path+"/issues/"+id+"/comments", url.Values{"text": {"Our shop opens in March."}}, viewer); rec.Code != http.StatusOK {
+		t.Fatalf("a PM's comment: %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := a.post(path+"/issues/"+id+"/comments", url.Values{"text": {"Hello"}}, viewer); rec.Code != http.StatusForbidden {
-		t.Fatalf("a viewer commented: %d", rec.Code)
+	if rec := a.post(path+"/issues/"+id+"/comments", url.Values{"text": {"Hello"}}, kim); rec.Code != http.StatusForbidden {
+		t.Fatalf("a client commented: %d", rec.Code)
 	}
-	if rec := a.post(path+"/issues/"+id+"/comments", url.Values{"text": {"  "}}, kim); rec.Code != http.StatusBadRequest {
+	if rec := a.post(path+"/issues/"+id+"/comments", url.Values{"text": {"  "}}, viewer); rec.Code != http.StatusBadRequest {
 		t.Fatalf("an empty comment: %d", rec.Code)
 	}
 	if len(gh.comments) != 1 || !strings.Contains(gh.comments[0], "March") {
@@ -413,20 +413,20 @@ func TestBoardClientFilesTicketsButNeverRunsTheFactory(t *testing.T) {
 			By   string `json:"by"`
 			Text string `json:"text"`
 		} `json:"comments"`
-	}](t, a.get(path+"/issues/"+id, kim))
-	if detail.CanEdit || !detail.CanCreate || len(detail.Images) != 1 || detail.Images[0].Name != "idea.png" || len(detail.Comments) != 1 || detail.Comments[0].By != "kim@example.com" {
+	}](t, a.get(path+"/issues/"+id, viewer))
+	if detail.CanEdit || !detail.CanCreate || len(detail.Images) != 1 || detail.Images[0].Name != "idea.png" || len(detail.Comments) != 1 || detail.Comments[0].By != "vee@example.com" {
 		t.Fatalf("detail = %+v", detail)
 	}
-	img := a.get(detail.Images[0].URL, kim)
+	img := a.get(detail.Images[0].URL, viewer)
 	if img.Code != http.StatusOK || img.Header().Get("Content-Type") != "image/png" || !bytes.Equal(img.Body.Bytes(), shot) || img.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("the screenshot: %d %q", img.Code, img.Header().Get("Content-Type"))
 	}
-	if rec := a.get(path+"/issues/"+id+"/images/7", kim); rec.Code != http.StatusNotFound {
+	if rec := a.get(path+"/issues/"+id+"/images/7", viewer); rec.Code != http.StatusNotFound {
 		t.Fatalf("a screenshot that is not there: %d", rec.Code)
 	}
 
 	// The team starts it: the card moves, the factory gets the screenshot, and the board then shows the run.
-	moved := a.post(path+"/issues/"+id, url.Values{"action": {"move"}, "column": {"implement"}}, op)
+	moved := a.post(path+"/issues/"+id, url.Values{"action": {"move"}, "column": {"implement"}}, ada)
 	if moved.Code != http.StatusOK {
 		t.Fatalf("the team starts the ticket: %d %s", moved.Code, moved.Body.String())
 	}
@@ -439,7 +439,7 @@ func TestBoardClientFilesTicketsButNeverRunsTheFactory(t *testing.T) {
 	}
 	// The fake t12 writes no record, so the conversation the start path named is opened here as the real one would be.
 	a.openedOnBakery(t, started.Issue.RequestID, "lan@example.com")
-	team := decode[boardPayload](t, a.get(path, op))
+	team := decode[boardPayload](t, a.get(path, ada))
 	card := team.Columns[1].Cards[0]
 	if card.Run == nil || card.Run.Words == "" || card.RequestID != started.Issue.RequestID {
 		t.Fatalf("an Editor's card must show its run: %+v", card)
@@ -447,8 +447,8 @@ func TestBoardClientFilesTicketsButNeverRunsTheFactory(t *testing.T) {
 	if card.Run.Stage != 0 || card.Run.Needs != "reply" || card.Run.Running {
 		t.Fatalf("a conversation still being agreed asks the team for a reply: %+v", card.Run)
 	}
-	// The client keeps their ticket on every lane and follows its run, but nothing is asked of them in a conversation the team opened.
-	if mine := decode[boardPayload](t, a.get(path, kim)).Columns[1].Cards[0]; !mine.Mine || mine.Run == nil || mine.Run.Needs != "" || mine.Run.Words != "The team is working out the details" {
+	// The client follows a ticket's run in their own words, but nothing is asked of them in a conversation the team opened.
+	if mine := decode[boardPayload](t, a.get(path, kim)).Columns[1].Cards[0]; mine.Mine || mine.Run == nil || mine.Run.Needs != "" || mine.Run.Words != "The team is working out the details" {
 		t.Fatalf("the client's view of a started ticket: %+v", mine)
 	}
 }

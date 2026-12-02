@@ -243,7 +243,7 @@ func cmdRepoConnect(e env, set *flag.FlagSet, args []string) error {
 func cmdRepoInit(e env, set *flag.FlagSet, args []string) error {
 	home := set.String("home", "", "state home (default $T12_HOME or ~/t12/home)")
 	nameFlag := set.String("name", "", "project slug (for example bakery-blog)")
-	typeFlag := set.String("type", "web-app", "project type (web-app or web-blog)")
+	typeFlag := set.String("type", "web-app", "project type (web-app, web-blog, web-3d or freeform)")
 	repoFlag := set.String("repo", "", "optional GitHub repository (owner/repo or URL)")
 	byFlag := set.String("by", "", "who initialized the project")
 	asJSON := set.Bool("json", false, "print JSON output")

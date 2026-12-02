@@ -32,6 +32,8 @@ var Kinds = []string{GitHub, Agy, Omp, Cloudflare, Vercel}
 
 var DeployKinds = []string{Cloudflare, Vercel}
 
+// SharedEnv lets an Operator's run fall back to the factory's own GitHub and deploy credentials when they have no
+// connection of their own. It never covers agy or omp: those are always the starting person's own.
 const SharedEnv = "T12_SHARED_CREDENTIALS"
 
 const (
@@ -501,15 +503,48 @@ func refHash(ref string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (s Store) Redeem(ref string) (string, bool, error) {
+// RunPerson is whom a run's credential reference names: Email is the person who dispatched it (their GitHub and
+// deploy connections), Starter the person who started its conversation, whose agy and omp connections every
+// retry and resume of that conversation keeps using. Starter equals Email when the dispatcher started it.
+type RunPerson struct{ Email, Starter string }
+
+func (s Store) Redeem(ref string) (RunPerson, bool, error) {
 	if !strings.HasPrefix(ref, "rc_") {
-		return "", false, nil
+		return RunPerson{}, false, nil
 	}
-	res, err := s.Home.DB.Query(s.ctx(), `SELECT email FROM run_credentials WHERE ref_hash = $1 AND expires_at >= $2::timestamptz`,
-		refHash(ref), s.now().UTC())
+	res, err := s.Home.DB.Query(s.ctx(), `SELECT rc.email, coalesce(c.created_by, '') FROM run_credentials rc
+LEFT JOIN conversations c ON c.request_id = rc.request_id AND rc.request_id <> ''
+WHERE rc.ref_hash = $1 AND rc.expires_at >= $2::timestamptz`, refHash(ref), s.now().UTC())
 	if err != nil || res.Len() == 0 {
-		return "", false, err
+		return RunPerson{}, false, err
 	}
-	var email string
-	return email, true, res.Row(0).Scan(&email)
+	var p RunPerson
+	if err := res.Row(0).Scan(&p.Email, &p.Starter); err != nil {
+		return RunPerson{}, false, err
+	}
+	p.Starter = starterOf(p.Starter, p.Email)
+	return p, true, nil
+}
+
+// Starter is the person who started a conversation, or fallback when it has none (a person-less or CLI start).
+func (s Store) Starter(requestID, fallback string) string {
+	if requestID == "" {
+		return normalize(fallback)
+	}
+	res, err := s.Home.DB.Query(s.ctx(), `SELECT created_by FROM conversations WHERE request_id = $1`, requestID)
+	if err != nil || res.Len() == 0 {
+		return normalize(fallback)
+	}
+	var by string
+	if res.Row(0).Scan(&by) != nil {
+		return normalize(fallback)
+	}
+	return starterOf(by, fallback)
+}
+
+func starterOf(createdBy, fallback string) string {
+	if strings.Contains(createdBy, "@") && !strings.Contains(createdBy, ":") {
+		return normalize(createdBy)
+	}
+	return normalize(fallback)
 }

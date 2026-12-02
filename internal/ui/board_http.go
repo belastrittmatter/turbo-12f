@@ -187,14 +187,14 @@ func (s *Server) boardContext(w http.ResponseWriter, r *http.Request, v viewer) 
 		deny(w, http.StatusServiceUnavailable, "the board needs the database, and this server was started without one")
 		return boardAccess{}, false
 	}
-	level, _ := st.Level(v.User, name)
-	canEdit := v.User.Operator || level == access.Editor
+	caps := st.CapsIn(v.User, name)
+	canEdit := caps.Run
 	return boardAccess{
 		svc:       s.boardWithGitHub(base.With(boardFactory{s: s, v: v}), name, v.User.Email),
 		project:   s.boardProject(name),
 		st:        st,
 		canEdit:   canEdit,
-		canCreate: canEdit || level == access.Client,
+		canCreate: caps.Notes,
 		role:      st.RoleIn(v.User, name),
 		actor:     board.Actor{Email: v.User.Email, CanRun: canEdit},
 	}, true
@@ -284,10 +284,21 @@ func boardAssignees(st access.State, project string, cards []board.Issue) []boar
 			out = append(out, a)
 		}
 	}
-	people := slices.Clone(st.Operators())
-	for _, m := range st.ProjectMembers(project) {
-		people = append(people, m.Email)
+	var people []string
+	if _, inherited := st.ProjectInheritedMembers(project); len(inherited) > 0 {
+		for _, m := range inherited {
+			if m.Role != access.TeamClient {
+				people = append(people, m.Email)
+			}
+		}
 	}
+	for _, m := range st.ProjectMembers(project) {
+		if m.Level != access.TeamClient {
+			people = append(people, m.Email)
+		}
+	}
+	slices.Sort(people)
+	people = slices.Compact(people)
 	slices.Sort(people)
 	for _, email := range people {
 		add(boardAssigneeView{ID: email, Name: email, Kind: "person"})

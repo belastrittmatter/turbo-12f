@@ -462,7 +462,7 @@ func TestCloudTeamEndpointsAndStagingSession(t *testing.T) {
 		t.Fatalf("assignTeamProject = %d %s", aRec.Code, aRec.Body.String())
 	}
 
-	invForm := url.Values{"email": {"member@example.com"}, "role": {"member"}}
+	invForm := url.Values{"email": {"member@example.com"}, "role": {"developer"}}
 	iReq := httptest.NewRequest(http.MethodPost, "/api/t/commerce/members/invite", strings.NewReader(invForm.Encode()))
 	iReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	iReq.SetPathValue("team", "commerce")
@@ -498,7 +498,7 @@ func TestCloudTeamEndpointsAndStagingSession(t *testing.T) {
 	if err := json.Unmarshal(paRec.Body.Bytes(), &pap); err != nil {
 		t.Fatal(err)
 	}
-	if pap.Team == nil || pap.Team.Slug != "commerce" || len(pap.TeamMembers) != 1 || pap.TeamMembers[0].Email != "member@example.com" {
+	if pap.Team == nil || pap.Team.Slug != "commerce" || len(pap.TeamMembers) != 2 || !slices.ContainsFunc(pap.TeamMembers, func(m projectInheritedMemberView) bool { return m.Email == "member@example.com" }) {
 		t.Fatalf("expected team inheritance in projectAccessPage, got %+v", pap)
 	}
 }

@@ -41,7 +41,7 @@ func (s *Server) projectWithState(w http.ResponseWriter, r *http.Request, v view
 		s.fail(w, err)
 		return "", "", access.State{}, false
 	}
-	if _, granted := st.Level(v.User, name); !ok || !granted {
+	if st.RoleIn(v.User, name) == "" || !ok {
 		notFound(w)
 		return "", "", access.State{}, false
 	}
@@ -183,12 +183,12 @@ func (s *Server) prefsPage(w http.ResponseWriter, r *http.Request, v viewer) {
 }
 
 func (s *Server) setPref(w http.ResponseWriter, r *http.Request, v viewer) {
-	name, repo, ok := s.projectOf(w, r, v)
+	name, repo, st, ok := s.projectWithState(w, r, v)
 	if !ok {
 		return
 	}
-	if !v.User.Operator {
-		deny(w, http.StatusForbidden, "only an Operator changes a project's settings")
+	if !st.CanManageProject(v.User, name) {
+		deny(w, http.StatusForbidden, lacks(st.RoleIn(v.User, name), "change the project's settings", "Admin"))
 		return
 	}
 	key, value, why := r.PostFormValue("key"), strings.TrimSpace(r.PostFormValue("value")), strings.TrimSpace(r.PostFormValue("why"))

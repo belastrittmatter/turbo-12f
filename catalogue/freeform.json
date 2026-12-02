@@ -1,0 +1,334 @@
+{
+  "type": "freeform",
+  "version": 1,
+  "title": "Free-form web project",
+  "template": "templates/freeform",
+  "choose_when": "Last resort: a browser project that fits none of web-blog, web-app and web-3d, such as a calculator, a 2D canvas game or toy, an animation, a one-page tool, or a blank start the person asks for. Never because a request is short or vague: when unsure, choose the closest other kind.",
+  "project": {
+    "stack": "React and Tailwind CSS built by Vite, with no component kit; a Hono Worker on Cloudflare Workers, TypeScript strict, Vitest",
+    "cage_image": "t12-web-blog:2",
+    "serve_url": "http://127.0.0.1:8787",
+    "delivery": {
+      "target": "cloudflare-workers"
+    },
+    "commands": {
+      "install": [
+        "npm",
+        "ci"
+      ],
+      "build": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "lint": [
+        "npm",
+        "run",
+        "lint"
+      ],
+      "typecheck": [
+        "npm",
+        "run",
+        "typecheck"
+      ],
+      "unit": [
+        "npm",
+        "test"
+      ],
+      "unit_files": [
+        "npx",
+        "vitest",
+        "run",
+        "{files}"
+      ],
+      "mutate": [
+        "npx",
+        "stryker",
+        "run",
+        "--testRunner",
+        "vitest",
+        "--reporters",
+        "json",
+        "--disableBail",
+        "--force",
+        "--concurrency",
+        "3",
+        "--mutate",
+        "{mutate}"
+      ],
+      "e2e": [
+        "npm",
+        "run",
+        "e2e"
+      ],
+      "serve": [
+        "npm",
+        "run",
+        "e2e:serve"
+      ],
+      "deploy_dry_run": [
+        "npm",
+        "run",
+        "deploy:dry-run"
+      ]
+    },
+    "globs": {
+      "test": [
+        "test/**/*.test.ts",
+        "test/**/*.test.tsx"
+      ],
+      "source": [
+        "src/**",
+        "public/**",
+        "index.html"
+      ]
+    }
+  },
+  "must_haves": [
+    {
+      "id": "goal",
+      "question": "What do you want the project to do for you?",
+      "why_ask": "Only you know what the project is for, so we cannot pick a goal on your behalf."
+    },
+    {
+      "id": "users",
+      "question": "Who will use the project, and on which devices?",
+      "why_ask": "The people and their devices decide what the project must do, and only you know them."
+    },
+    {
+      "id": "pages",
+      "question": "Which pages or screens do you want, and what should each one show or let a person do? Name them one by one.",
+      "why_ask": "The screens are what people see and use, and only you know what each one must hold.",
+      "recommended": "One page that shows the idea working, and a friendly page for a link that leads nowhere"
+    },
+    {
+      "id": "core-journey",
+      "question": "Tell us, in your own words, one thing a person does in the project from start to finish.",
+      "why_ask": "A journey in your words is how we check the finished project does what you meant."
+    },
+    {
+      "id": "look",
+      "question": "How should the project look and feel? Tell us a style, colors, fonts and text size, or a site whose look you like.",
+      "why_ask": "The look is the first thing a user judges, and only you know the feel you want.",
+      "recommended": "Calm and focused: a white page with near-black text and soft gray lines, no bright accent color; headings and body text in Geist Sans at 16 px, numbers in Geist Mono; a dark theme that follows the user's device"
+    },
+    {
+      "id": "out-of-scope",
+      "question": "What should the project explicitly not do?",
+      "why_ask": "Without your list of exclusions we would guess, and a wrong guess costs you money and time."
+    }
+  ],
+  "defaults": [
+    {
+      "id": "stack",
+      "topic": "stack",
+      "question": "Which technology is the project built on?",
+      "default": "A React app styled with Tailwind CSS and built by Vite, with a Hono Worker on Cloudflare Workers; no component kit, no database and no accounts; Base UI, Motion, Lucide icons and Zod are installed for the project to use",
+      "alternatives": [
+        "Hono with server-rendered JSX on Cloudflare Workers",
+        "Astro 7 on Cloudflare Workers"
+      ],
+      "reason": "A bare React page is the smallest start that still has the factory's checks, and it imposes no look or structure on an idea that fits no other kind.",
+      "evidence": "templates/freeform: Vite build, typecheck, Vitest, Stryker, wrangler dry-run and the starter scenario pass in the cage image"
+    },
+    {
+      "id": "libraries",
+      "topic": "stack",
+      "question": "Which libraries can the project use?",
+      "default": "Only the ones the starter installs: React, React Router, Tailwind CSS, Base UI, Motion, Lucide icons, Zod and Hono; the factory cannot install others while it builds",
+      "alternatives": [
+        "Add a library you name before the build starts"
+      ],
+      "reason": "The factory builds with no network, so a library that is not installed cannot be added mid-build.",
+      "evidence": "templates/freeform/package.json"
+    },
+    {
+      "id": "hosting",
+      "topic": "delivery",
+      "question": "Where does the project run?",
+      "default": "Cloudflare Workers Free with static assets, one Worker per environment",
+      "alternatives": [
+        "Vercel Hobby",
+        "Fly.io"
+      ],
+      "reason": "It costs nothing to start and needs no server to look after. The factory never upgrades a plan on its own.",
+      "evidence": "ConvoRelay#98 deploy default; design.md, DevOps: default target"
+    },
+    {
+      "id": "toolchain",
+      "topic": "stack",
+      "question": "Which language and test tools does the project use?",
+      "default": "TypeScript 6.0 strict on Node 26, Vitest 4.1, Stryker 10.1, Playwright 1.65 with playwright-bdd 9.2",
+      "alternatives": [
+        "JavaScript without types",
+        "TypeScript 7 with Jest"
+      ],
+      "reason": "Strict types catch mistakes before a user does, and TypeScript 7 is avoided because it breaks the mutation test tool.",
+      "evidence": "ConvoRelay#91 TypeScript pin; ConvoRelay#104 Q1b"
+    },
+    {
+      "id": "accounts",
+      "topic": "login",
+      "question": "Do people sign in or store anything on the server?",
+      "default": "No: there are no accounts and nothing is stored on a server unless you ask for it",
+      "alternatives": [
+        "A passkey sign-in with saved data",
+        "Email and password"
+      ],
+      "reason": "Most small tools and experiments need no account, and leaving it out keeps the project fast and private. A project built around each person's own data fits the web-app kind better.",
+      "evidence": "templates/freeform: a Worker with no database binding"
+    },
+    {
+      "id": "interface",
+      "topic": "look",
+      "question": "How are the screens built?",
+      "default": "Plain React components styled with Tailwind CSS, in a light and a dark theme; no component library is imposed and no third-party scripts or trackers are added",
+      "alternatives": [
+        "Optics components (Base UI)",
+        "Plain shadcn/ui components"
+      ],
+      "reason": "An idea that fits no other kind gets the structure it needs from you, not from a kit built for something else.",
+      "evidence": "templates/freeform/src/client: the starter page and shared theme"
+    },
+    {
+      "id": "fonts",
+      "topic": "look",
+      "question": "Which fonts does the project use?",
+      "default": "Geist Sans for text and headings, Geist Mono for numbers and code, Noto Sans for other languages",
+      "alternatives": [
+        "Text: Inter, DM Sans, Manrope or Plus Jakarta Sans",
+        "Headings: Fraunces, Playfair Display or Lora",
+        "Numbers and code: JetBrains Mono"
+      ],
+      "reason": "One clean sans for text and headings and a mono for numbers keep the screens easy to read; Noto Sans takes over for Vietnamese, Cyrillic, Greek, Devanagari and other scripts Geist lacks, and loads only when a page shows them. Every listed font ships with the project, so none loads from another site.",
+      "evidence": "templates/freeform/package.json: the @fontsource packages; src/client/fonts.ts imports the active ones"
+    },
+    {
+      "id": "visual-baseline",
+      "topic": "quality",
+      "question": "What does every screen get, whatever its look?",
+      "default": "Every screen uses one shared set of colors, fonts and spacing; fits a 375 px wide phone with no sideways scrolling; and shows a visible outline on the control that has keyboard focus",
+      "alternatives": [
+        "Desktop-only layout",
+        "No shared styles; each screen styled on its own"
+      ],
+      "reason": "One shared style keeps every screen consistent as the project grows, and many users arrive on a phone.",
+      "evidence": "templates/freeform/src/client/index.css: shared theme colors, font and radius; ui-check flags a screen with no styles"
+    },
+    {
+      "id": "accessibility",
+      "topic": "quality",
+      "question": "How accessible is the project?",
+      "default": "WCAG 2.2 level AA on every screen",
+      "alternatives": [
+        "WCAG 2.2 level A",
+        "WCAG 2.2 level AAA"
+      ],
+      "reason": "Level AA is the standard most laws and clients ask for.",
+      "evidence": "ConvoRelay#104 Q4"
+    },
+    {
+      "id": "performance-html",
+      "topic": "quality",
+      "question": "How fast does a page appear?",
+      "default": "The HTML of a page arrives in at most 800 ms for 95 of 100 visits",
+      "alternatives": [
+        "500 ms",
+        "1500 ms"
+      ],
+      "reason": "Under a second feels instant to a user and is easy to keep on Workers.",
+      "evidence": "ConvoRelay#104 Q4; ConvoRelay#99"
+    },
+    {
+      "id": "performance-weight",
+      "topic": "quality",
+      "question": "How much does a first visit download?",
+      "default": "At most 500 KB transferred (compressed, fonts included) for the first load of any page",
+      "alternatives": [
+        "250 KB",
+        "1 MB"
+      ],
+      "reason": "A small page loads on a slow mobile connection and keeps the hosting bill at nothing.",
+      "evidence": "ConvoRelay#104 Q4"
+    },
+    {
+      "id": "motion",
+      "topic": "quality",
+      "question": "What about animation and moving pictures?",
+      "default": "A page that animates stops or slows when the tab is hidden, and respects the device's reduced-motion setting; a screen that keeps moving still shows one fixed state when it is captured for checks",
+      "alternatives": [
+        "No animation"
+      ],
+      "reason": "Endless motion drains a phone, makes some people unwell, and makes every screen shot of the page different.",
+      "evidence": "templates/freeform: playwright.config.ts has no motion override; the page is still by default"
+    },
+    {
+      "id": "security",
+      "topic": "quality",
+      "question": "How is the project kept safe from forged requests?",
+      "default": "Content security policy default-src 'self' (plus blob: for workers and images where the project needs it); an origin check on every write",
+      "alternatives": [
+        "No content security policy"
+      ],
+      "reason": "These rules stop most script injection and forged requests.",
+      "evidence": "ConvoRelay#104 Q4; ConvoRelay#95"
+    },
+    {
+      "id": "privacy",
+      "topic": "quality",
+      "question": "What does the project collect about people?",
+      "default": "Nothing: no analytics, no third-party scripts, no cookies, so no cookie banner is needed; logs have personal data removed",
+      "alternatives": [
+        "Add privacy-friendly analytics"
+      ],
+      "reason": "Collecting nothing means nothing to leak and no cookie banner to annoy people.",
+      "evidence": "ConvoRelay#104 Q4; ConvoRelay#99"
+    },
+    {
+      "id": "availability",
+      "topic": "quality",
+      "question": "How often must the project be up?",
+      "default": "Available 99.5% of the time each month",
+      "alternatives": [
+        "99%",
+        "99.9%"
+      ],
+      "reason": "It is what Workers Free reliably gives without paying for more.",
+      "evidence": "ConvoRelay#104 Q4; ConvoRelay#99"
+    },
+    {
+      "id": "browsers",
+      "topic": "quality",
+      "question": "Which browsers and screen sizes are checked?",
+      "default": "The last 2 versions of Chrome, Firefox, Safari and Edge, at 375x812, 768x1024 and 1280x800",
+      "alternatives": [
+        "Chrome only",
+        "Desktop size 1280x800 only"
+      ],
+      "reason": "These browsers cover nearly all users, and the three sizes are a phone, a tablet and a computer.",
+      "evidence": "ConvoRelay#104 Q4; ConvoRelay#93"
+    },
+    {
+      "id": "language",
+      "topic": "quality",
+      "question": "Which language is the project in?",
+      "default": "One language, yours, set in the page's lang attribute",
+      "alternatives": [
+        "English and one more language"
+      ],
+      "reason": "One language keeps it simple, and setting it lets screen readers pronounce it correctly.",
+      "evidence": "ConvoRelay#104 Q4"
+    },
+    {
+      "id": "edge-cases",
+      "topic": "edge-cases",
+      "question": "Which unusual situations does each journey handle?",
+      "default": "Empty input, input that is too long, unicode text, a double submit, a window that is resized or rotated, and the back button",
+      "alternatives": [
+        "Only the happy path"
+      ],
+      "reason": "These are the situations where small projects most often break, and each becomes a checked scenario.",
+      "evidence": "ConvoRelay#104 Q5; ConvoRelay#84"
+    }
+  ]
+}

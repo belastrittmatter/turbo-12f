@@ -26,31 +26,32 @@ func (c *workerConfig) resolveCredentials(ctx context.Context, home record.Home,
 	store := connections.Open(home)
 	creds := connections.Credentials{Fields: map[string]map[string]string{}}
 	if ref != "" {
-		email, ok, err := store.Redeem(ref)
+		who, ok, err := store.Redeem(ref)
 		if err != nil {
 			return fmt.Errorf("credentials: %w", err)
 		}
 		if !ok {
 			return errors.New("this run's credential reference has expired; start the action again")
 		}
-		shared = store.SharedFor(email)
+		shared = store.SharedFor(who.Email)
 		app := connections.GitHubAppFromEnv(os.Getenv)
 		var withhold []string
 		if c.Action != deployAction {
 			withhold = connections.DeployKinds
 		}
-		if creds, err = store.Resolve(ctx, email, app, withhold...); err != nil {
+		if creds, err = store.ResolveRun(ctx, who.Email, who.Starter, app, withhold...); err != nil {
 			return fmt.Errorf("credentials: %w", err)
 		}
 	} else if !shared {
 		return errors.New("this run names no person to run for and shared factory credentials are off (T12_SHARED_CREDENTIALS); start it from the app")
 	}
+	c.Creds = creds
 	if ref != "" && c.Action != "try-publish" {
 		harness := project.HostRoleModel().Harness
 		if rm, ok := c.agentSetting(); ok {
 			harness = rm.Harness
 		}
-		if err := creds.NeedHarness(shared, harness); err != nil {
+		if err := creds.NeedHarness(harness); err != nil {
 			return err
 		}
 		if c.Repository != "" && !creds.Has(connections.GitHub) && !shared {

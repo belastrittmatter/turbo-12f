@@ -1,5 +1,5 @@
-export type Level = "viewer" | "editor" | "client"
-export type ReqAccess = { editor: boolean; acceptor: boolean; run: boolean; role?: "operator" | TeamRole }
+export type ShareRole = "pm" | "ba" | "developer" | "client"
+export type ReqAccess = { editor: boolean; acceptor: boolean; run: boolean; signOff: boolean; manage: boolean; role?: TeamRole; reason?: string }
 
 export type Session =
   | {
@@ -34,7 +34,11 @@ export type Session =
 
 export type Capability = { allowed: boolean; reason?: string }
 
-export type Capabilities = { startConversation: Capability; createProject: Capability }
+export type RoleCaps = { run: boolean; answer: boolean; notes: boolean; signOff: boolean; manage: boolean }
+
+export type TeamRoleCaps = RoleCaps & { role: TeamRole; reason?: string }
+
+export type Capabilities = { startConversation: Capability; createProject: Capability; send: Capability; teams?: Record<string, TeamRoleCaps> }
 
 export type LearnedItem = { id: string; text: string; at: string }
 
@@ -177,14 +181,15 @@ export type ProjectTeamRef = {
   name: string
 }
 
-export type TeamRole = "owner" | "member" | "viewer" | "client"
+export type TeamRole = "admin" | "pm" | "ba" | "developer" | "client"
 
 export type TeamSummary = {
   slug: string
   name: string
   description?: string
   icon?: string
-  role: string
+  role: TeamRole
+  caps: RoleCaps
   canManage: boolean
   memberCount: number
   projectCount: number
@@ -201,8 +206,7 @@ export type TeamMemberView = {
   email: string
   name?: string
   handle?: string
-  role: string
-  operator: boolean
+  role: TeamRole
   pending?: TeamMemberPending
 }
 
@@ -217,7 +221,7 @@ export type AccountTeam = {
 
 export type AccountProject = {
   name: string
-  level: Level
+  role: TeamRole
   via: "direct" | "team" | "operator"
   team?: { slug: string; name: string }
 }
@@ -261,7 +265,8 @@ export type TeamPage = {
   icon?: string
   created: number
   createdBy?: string
-  role: string
+  role: TeamRole
+  caps: RoleCaps
   canManage: boolean
   mail: boolean
   members: TeamMemberView[]
@@ -280,8 +285,7 @@ export type TeamPage = {
 
 export type ProjectInheritedMember = {
   email: string
-  role: string
-  level: string
+  role: TeamRole
 }
 
 export type HomeRequest = {
@@ -317,7 +321,7 @@ export type Home = {
   testing: string[]
   notifications?: NotificationItem[]
   archivedProjects?: ArchivedProject[]
-  projectStats: { name: string; repository?: string; requests: number; active: number; level: "viewer" | "editor" | "client" | "operator"; healthy: boolean; diagnostic?: string }[]
+  projectStats: { name: string; repository?: string; requests: number; active: number; role: TeamRole | ""; healthy: boolean; diagnostic?: string }[]
 }
 
 export type CreateProjectResponse = {
@@ -340,7 +344,7 @@ export type ProjectsPage = {
 
 export type AccessPage = {
   users: { email: string; operator: boolean; hasPassword: boolean; tailscale?: string }[]
-  teams: { project: string; members: { email: string; level: Level }[] }[]
+  teams: { project: string; members: { email: string; level: ShareRole }[] }[]
   projects: string[]
   knownContacts?: KnownContact[]
 }
@@ -350,7 +354,7 @@ export type Spend = { tokens: number; usd: number; estimatedUsd?: number; second
 export type ModelUse = { harness: string; model: string; thinking: string; runs: number; tokens: number; usd: number; seconds: number }
 export type RoleCost = Spend & { role: string; runs: number; models: ModelUse[] }
 export type FindingRow = { id: string; severity: "blocking" | "should-fix" | "note"; rule: string; path: string; line: number; message: string }
-export type OpenFinding = { lane: string; laneTitle: string; role: string; step: string; severity: string; message: string }
+export type OpenFinding = { lane: string; laneTitle: string; role: string; step: string; severity: string; rule?: string; screen?: string; path?: string; line?: number; message: string }
 export type EventRow = {
   seq: number
   ts: number
@@ -364,7 +368,7 @@ export type EventRow = {
   hash?: string
   prev?: string
 }
-export type InboxItem = { request: string; title: string; what: string; kind: "part" | "signoff"; lane: string }
+export type InboxItem = { request: string; title: string; what: string; kind: "part" | "signoff" | "key"; lane: string; vars?: string[]; link?: string }
 export type Task = { lane: string; title: string; state: string; reason: string; resumable: boolean }
 export type CellRun = { attempts: number; sentBack?: number; sentBackBy?: string[] }
 export type Lane = Task & { cells: StepCell[]; runs?: CellRun[] }
@@ -705,7 +709,11 @@ export type ConversationPage = PageBase &
       images?: ImageAttachment[]
       questions?: ContextQuestion[]
       answers?: GivenAnswer[]
+      /** Only a message the factory has not taken yet: queued waits for it, failed was refused and is not retried. */
+      delivery?: "queued" | "failed"
     }[]
+    /** The factory database is unreachable: this page came from the chat database alone, so only writing in the chat works. */
+    offline?: boolean
     pending: boolean
     gate: { open: boolean; reason: string }
     canDecide: boolean
@@ -952,7 +960,7 @@ export type ProjectUsageRow = {
 export type ScorecardPage = {
   days: number
   detailed: boolean
-  database?: { todayBytes: number; monthBytes: number; monthLimitBytes: number; todayCalls: number }
+  database?: { todayBytes: number; monthBytes: number; monthLimitBytes: number; todayCalls: number; source: "neon" | "measured"; level: "ok" | "warn" | "critical" }
   from: number
   to: number
   requests: number
@@ -1002,8 +1010,7 @@ export type ProjectPage = {
   team?: ProjectTeamRef
   archived?: boolean
   archivedAt?: string
-  level: "viewer" | "editor" | "client" | "operator"
-  role?: "operator" | TeamRole
+  role?: TeamRole
   canStart: boolean
   canManageAccess: boolean
   memberCount: number
@@ -1092,8 +1099,7 @@ export type ProjectAccessPage = {
   team?: ProjectTeamRef
   canManage: boolean
   mail: boolean
-  operators: string[]
-  members: { email: string; level: Level }[]
+  members: { email: string; level: ShareRole }[]
   teamMembers?: ProjectInheritedMember[]
   knownUsers?: string[]
   knownContacts?: KnownContact[]
@@ -1104,7 +1110,7 @@ export type ProjectShareInviteResponse = {
   notice: string
   updated?: boolean
   email: string
-  level: Level
+  level: ShareRole
   inviteLink?: string
 }
 
@@ -1236,15 +1242,35 @@ export type ProjectEnvVar = {
   environments: ProjectEnvironment[]
   updatedAt: string
   updatedBy: string
+  requiredBy?: string
+}
+
+export type IntegrationVar = { name: string; set: ProjectEnvironment[]; missing: ProjectEnvironment[] }
+
+export type IntegrationCallback = { label: string; url: string }
+
+export type ProjectIntegration = {
+  provider: string
+  name: string
+  use: string
+  auth: "oauth_app" | "api_key" | "webhook_secret"
+  ready: boolean
+  vars: IntegrationVar[]
+  keysUrl?: string
+  keysHint: string
+  path?: string
+  callbacks: IntegrationCallback[]
 }
 
 export type EnvPage = {
   project: string
   canEdit: boolean
   environments: ProjectEnvironment[]
+  keyEnvironments: ProjectEnvironment[]
   maxVars: number
   maxBytes: number
   vars: ProjectEnvVar[]
+  integrations: ProjectIntegration[]
 }
 
 export type ProjectStorageItem = {

@@ -146,7 +146,7 @@ func (s *Server) projectStoragePage(w http.ResponseWriter, r *http.Request, v vi
 		caches = dirUse(cacheDir, deadline)
 	}
 
-	canClean := v.User.Operator || pc.st.CanManageProject(v.User, pc.name)
+	canClean := pc.st.CapsIn(v.User, pc.name).Run
 	busy := s.projectBusy(pc.ids)
 	items := []storageItem{
 		{Key: "worktrees", Label: "Worktrees", Detail: "Working copies the factory builds each conversation in.", Bytes: worktrees.bytes, Files: worktrees.files},
@@ -160,7 +160,7 @@ func (s *Server) projectStoragePage(w http.ResponseWriter, r *http.Request, v vi
 	}
 	switch {
 	case !canClean:
-		items[len(items)-1].Blocked = "Only an Operator or an Editor of this project can clear the cache."
+		items[len(items)-1].Blocked = lacks(pc.st.RoleIn(v.User, pc.name), "clear the cache", "Developer")
 	case busy != "" && caches.files > 0:
 		items[len(items)-1].Blocked = busy
 	}
@@ -191,8 +191,8 @@ func (s *Server) projectStorageCleanup(w http.ResponseWriter, r *http.Request, v
 	if !ok {
 		return
 	}
-	if !v.User.Operator && !pc.st.CanManageProject(v.User, pc.name) {
-		deny(w, http.StatusForbidden, "only an Operator or an Editor of this project can clear its cache")
+	if !pc.st.CapsIn(v.User, pc.name).Run {
+		deny(w, http.StatusForbidden, lacks(pc.st.RoleIn(v.User, pc.name), "clear the cache", "Developer"))
 		return
 	}
 	if err := r.ParseForm(); err != nil {

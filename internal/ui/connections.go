@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/projectenv"
 )
@@ -55,7 +54,7 @@ func (s *Server) connectionsPage(w http.ResponseWriter, r *http.Request, v viewe
 		s.fail(w, err)
 		return
 	}
-	page := connectionsPage{Connections: make([]connectionView, 0, len(list)), GitHubSignIn: s.GitHub.enabled(), Shared: connections.SharedAllowed(), CanDeploy: s.canDeploy(v)}
+	page := connectionsPage{Connections: make([]connectionView, 0, len(list)), GitHubSignIn: s.GitHub.enabled(), Shared: connections.Open(s.Home).SharedFor(v.User.Email), CanDeploy: s.canDeploy(v)}
 	_, keyErr := projectenv.ParseKey(os.Getenv(projectenv.KeyEnv))
 	page.Sealing = keyErr == nil
 	for _, st := range list {
@@ -113,7 +112,7 @@ func (s *Server) canDeploy(v viewer) bool {
 		return false
 	}
 	for name := range projects {
-		if level, ok := st.Level(v.User, name); ok && level == access.Editor {
+		if st.CapsIn(v.User, name).Run {
 			return true
 		}
 	}
@@ -210,7 +209,7 @@ func (s *Server) connectionSave(w http.ResponseWriter, r *http.Request, v viewer
 		return
 	}
 	if slices.Contains(connections.DeployKinds, kind) && !s.canDeploy(v) {
-		deny(w, http.StatusForbidden, "only an Operator or an Editor of a project connects a hosting account")
+		deny(w, http.StatusForbidden, "only an Operator or a team Developer or Admin connects a hosting account")
 		return
 	}
 	vals, err := connectionFields(kind, r)

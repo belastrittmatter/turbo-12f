@@ -77,7 +77,7 @@ afterEach(() => {
 
 test("a client of the owning team reads the client view: the decisions they can answer, then plain numbers and charts in Detailed", async () => {
   resetAppStore(viewerUser)
-  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "client", role: "client", canStart: true }))
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, role: "client", canStart: true }))
   const post = vi.spyOn(api, "post").mockResolvedValue({ notice: "Approved." })
   renderProject()
 
@@ -95,7 +95,7 @@ test("a client of the owning team reads the client view: the decisions they can 
 
 test("an operator opens the factory view with health, queue, failures and sloppiness", async () => {
   resetAppStore(operatorUser)
-  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, role: "operator" }))
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, role: "admin" }))
   renderProject()
 
   expect(await screen.findByRole("region", { name: "Health" })).toBeTruthy()
@@ -108,7 +108,7 @@ test("an operator opens the factory view with health, queue, failures and sloppi
 
 test("a member of the owning team who is not an operator gets the lead layout: time by step and the board", async () => {
   resetAppStore(viewerUser)
-  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "editor", role: "member" }))
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, role: "developer" }))
   renderProject()
 
   expect(await screen.findByText("Time by step")).toBeTruthy()
@@ -119,7 +119,7 @@ test("a member of the owning team who is not an operator gets the lead layout: t
 
 test("a viewer of the owning team reads the factory's checks, read-only", async () => {
   resetAppStore(viewerUser)
-  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "viewer", role: "viewer", canStart: false }))
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, role: "pm", canStart: false }))
   renderProject()
 
   expect(await screen.findByText("Defects")).toBeTruthy()
@@ -129,14 +129,14 @@ test("a viewer of the owning team reads the factory's checks, read-only", async 
 
 test("the view follows the role, not a switch: the same person is a client of one team and a member of another", async () => {
   resetAppStore(viewerUser)
-  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "client", role: "client", canStart: true }))
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, role: "client", canStart: true }))
   renderProject()
   expect(await screen.findByText("Delivery")).toBeTruthy()
   expect(screen.queryByRole("button", { name: "Factory view" })).toBeNull()
   expect(screen.queryByRole("button", { name: "Client view" })).toBeNull()
 
   cleanup()
-  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "editor", role: "owner" }))
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, role: "admin" }))
   renderProject()
   expect(await screen.findByText("Time by step")).toBeTruthy()
   expect(screen.queryByText("Delivery")).toBeNull()

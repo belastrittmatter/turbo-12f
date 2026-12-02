@@ -12,6 +12,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/hosting"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
+	"github.com/huyle-gradion/turbo-12f/internal/projectenv"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
@@ -114,8 +115,16 @@ func tryPublish(e env, h record.Home, cfg trysite.Config, req, by, ref string) e
 		}
 		return art.Dir, nil
 	}
+	secrets, missing, err := projectenv.Open(h).Runtime(p.Name, projectenv.Preview)
+	if err != nil {
+		return err
+	}
+	needs := ""
+	if len(missing) > 0 {
+		needs = projectenv.AddKeyAdvice(missing, "Preview")
+	}
 	out, err := trysite.Open(e.DB).Publish(context.Background(), cfg, cfg.Providers(hosting.Adapter{}),
-		trysite.Request{Project: p.Name, Tree: tree, RequestID: req, By: by, Info: info}, build)
+		trysite.Request{Project: p.Name, Tree: tree, RequestID: req, By: by, Info: info, Secrets: secrets, Needs: needs}, build)
 	if out.Swept > 0 {
 		fmt.Fprintf(e.stdout, "test site: %d expired site(s) deleted first\n", out.Swept)
 	}

@@ -66,10 +66,10 @@ func TestAccessPageListsSortedDeduplicatedProjectsAndSkipsUnreadableRecords(t *t
 	op := a.operator()
 	a.openedOnBakery(t, "r-20261122-100000-abab", "lan@example.com")
 
-	if rec := a.post("/api/access/invite", url.Values{"email": {"zoe@example.com"}, "project": {"zest-app"}, "level": {"editor"}}, op); rec.Code != http.StatusOK {
+	if rec := a.post("/api/access/invite", url.Values{"email": {"zoe@example.com"}, "project": {"zest-app"}, "level": {"developer"}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("pre-provision invite: %d %s", rec.Code, rec.Body.String())
 	}
-	a.member(op, "baker@example.com", "bakery-blog", "viewer")
+	a.member(op, "baker@example.com", "bakery-blog", "pm")
 
 	const badEvents = "r-20261122-100000-bad1"
 	if _, err := a.home.Create(badEvents, map[string]any{"title": "Corrupt"}); err != nil {

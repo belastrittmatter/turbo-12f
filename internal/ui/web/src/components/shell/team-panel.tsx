@@ -13,7 +13,7 @@ type SignedIn = Extract<Session, { signedIn: true }>
 type Shared = { collapsed: boolean; onNavigate: () => void }
 
 export function inSettings(pathname: string): boolean {
-  return pathname === "/settings" || pathname === "/profile" || pathname.startsWith("/t/")
+  return pathname === "/settings" || pathname.startsWith("/t/")
 }
 
 function ProjectRow({ entry, pathname, collapsed, onNavigate }: Shared & { entry: Scope; pathname: string }) {
@@ -34,7 +34,7 @@ function ProjectRow({ entry, pathname, collapsed, onNavigate }: Shared & { entry
           className={cn(
             "grid size-5 shrink-0 place-items-center rounded-md border font-mono text-[0.6875rem] font-semibold uppercase group-data-[collapsible=icon]:size-6",
             draft && "border-dashed",
-            active ? "border-primary/50 bg-primary/15 text-primary group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:text-sidebar-primary-foreground" : "border-sidebar-border bg-sidebar-accent/60 text-sidebar-foreground/80",
+            active ? "border-primary/50 bg-primary/15 text-primary" : "border-sidebar-border bg-sidebar-accent/60 text-sidebar-foreground/80",
           )}
         >
           {entry.name.slice(0, 1)}
@@ -84,7 +84,7 @@ export function TeamRoot({ user, drafts, projects, needs, pathname, collapsed, o
 }
 
 export function SettingsPanel({ team, onBack, onNavigate }: { team: string; onBack: () => void; onNavigate: () => void }) {
-  const { pathname, search } = useLocation()
+  const { pathname } = useLocation()
   const link = { collapsed: false, onNavigate }
   const base = team ? `/t/${encodeURIComponent(team)}` : ""
   const people = pathname.endsWith("/people")
@@ -92,10 +92,9 @@ export function SettingsPanel({ team, onBack, onNavigate }: { team: string; onBa
     <Panel label="Settings">
       <BackHeader title="Settings" name="Settings" onBack={onBack} />
       <SidebarMenu className="gap-0.5">
-        <NavLink {...link} to="/settings" label="Account" icon={UserCircle} active={pathname === "/settings" || pathname === "/profile"} />
+        <NavLink {...link} to="/settings" label="Account" icon={UserCircle} active={pathname === "/settings"} />
         {base && <NavLink {...link} to={base} label="Team" icon={Buildings} active={pathname.startsWith("/t/") && !people} />}
         {base && <NavLink {...link} to={`${base}/people`} label="People" icon={UsersThree} active={people} />}
-        <NavLink {...link} to="/observer?tab=profile" label="Observer profile" icon={Eye} active={pathname.startsWith("/observer") && search.includes("tab=profile")} />
       </SidebarMenu>
     </Panel>
   )

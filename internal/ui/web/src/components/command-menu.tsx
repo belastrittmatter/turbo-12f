@@ -1,4 +1,4 @@
-import { Eye, FolderSimple, Gauge, GearSix, Monitor, Moon, NotePencil, PlugsConnected, SquaresFour, Sun, UserCircle } from "@phosphor-icons/react"
+import { Eye, FolderSimple, Gauge, GearSix, Monitor, Moon, NotePencil, PlugsConnected, SquaresFour, Sun } from "@phosphor-icons/react"
 import { useEffect, type ReactNode } from "react"
 import { useLocation, useNavigate } from "react-router"
 
@@ -131,14 +131,11 @@ export function CommandMenu({ user }: { user: SignedIn }) {
           <Item icon={<SquaresFour />} onSelect={() => go("/projects")} value="All projects overview needs you in progress finished">
             All projects
           </Item>
-          <Item icon={<Eye />} onSelect={() => go("/observer")} value="Observer activity approvals scope">
+          <Item icon={<Eye />} onSelect={() => go("/observer")} value="Observer activity approvals scope profile preferences learned">
             Observer
           </Item>
           <Item icon={<GearSix />} onSelect={() => go("/settings")} value="Settings account security password tailscale">
             Settings
-          </Item>
-          <Item icon={<UserCircle />} onSelect={() => go("/observer?tab=profile")} value="Observer profile preferences">
-            Observer profile
           </Item>
           {user.operator && (
             <Item icon={<Gauge />} onSelect={() => go("/usage")} value="Usage Scorecard tokens cost runs">

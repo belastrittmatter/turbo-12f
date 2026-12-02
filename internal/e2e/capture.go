@@ -31,6 +31,7 @@ type Shot struct {
 	File     string         `json:"file"`
 	SHA256   string         `json:"sha256"`
 	Stable   bool           `json:"stable"`
+	Masked   bool           `json:"masked,omitempty"`
 	Unstyled bool           `json:"unstyled,omitempty"`
 	Overflow bool           `json:"overflow,omitempty"`
 	Axe      map[string]int `json:"axe,omitempty"`
@@ -71,6 +72,7 @@ const VIEWPORTS: { width: number; height: number }[] = %s;
 const FROZEN_TIME = new Date('%s');
 const OUT = '%s';
 const SETTLE_MS = %d;
+const MOTION = 'canvas, video';
 // Sonner, Radix and react-toastify toast containers.
 const TOAST_CSS = '[data-sonner-toaster], [data-radix-toast-viewport], .Toastify { visibility: hidden !important; }';
 
@@ -131,6 +133,20 @@ AfterStep(async ({ page, $step, $testInfo }) => {
         first = second;
         second = await page.screenshot(options);
       }
+      // A canvas (WebGL, Three.js) or a playing video repaints every frame, so no two shots of it are ever byte-identical
+      // and no settle time helps. The factory does not stop the page's frame loop (pausing requestAnimationFrame would
+      // also freeze the app code a step is waiting on); it covers those elements with a solid box and compares the rest.
+      let masked = false;
+      if (!first.equals(second) && (await page.locator(MOTION).count()) > 0) {
+        const cover = { ...options, mask: [page.locator(MOTION)] } as const;
+        const a = await page.screenshot(cover);
+        const b = await page.screenshot(cover);
+        if (a.equals(b)) {
+          first = a;
+          second = b;
+          masked = true;
+        }
+      }
       let axe: Record<string, number> | undefined;
       if (AXE_SOURCE !== null) {
         try {
@@ -159,6 +175,7 @@ AfterStep(async ({ page, $step, $testInfo }) => {
         file,
         sha256: createHash('sha256').update(first).digest('hex'),
         stable: first.equals(second),
+        masked: masked || undefined,
         unstyled: layout.unstyled,
         overflow: layout.overflow,
         axe,

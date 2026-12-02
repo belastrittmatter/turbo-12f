@@ -17,6 +17,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
+	"github.com/huyle-gradion/turbo-12f/internal/chatdb"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/backend"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/llm"
@@ -174,7 +175,7 @@ func getRuntime(r *http.Request) (*cloudRuntime, error) {
 	c, err := sharedDB(ctx)
 	if err != nil {
 		if errors.Is(err, db.ErrQuota) {
-			return nil, errors.New("the factory's database is over its plan limit (Neon quota); it works again once the limit resets or the plan is upgraded")
+			return nil, &quotaError{err}
 		}
 		return nil, fmt.Errorf("database: %w", err)
 	}
@@ -215,8 +216,13 @@ func newRuntimeWithEnv(c *db.Client, env, token, workflowRepo, workflowFile, wor
 		AgyOAuth:     parseBoolEnv(os.Getenv("T12_AGY_OAUTH")),
 		GitHubApp:    connections.GitHubAppFromEnv(os.Getenv),
 	}
+	chat, err := chatdb.Open(os.Getenv)
+	if err != nil {
+		return nil, err
+	}
 	srv := &ui.Server{
 		Home:        home,
+		Chat:        chat,
 		Access:      access.Open(home.DB),
 		BaseURL:     baseURL,
 		GitHub:      ui.GitHubOAuthFromEnv(os.Getenv),
@@ -317,14 +323,55 @@ func serveWithRuntime(c *cloudRuntime, w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := c.ensureOperatorBootstrap(); err != nil {
+		if chatdb.Down(err) && c.server.Chat != nil {
+			ui.ChatOnly(c.server.Chat, os.Stderr).ServeHTTP(w, r)
+			return
+		}
 		writeConfigError(w, http.StatusServiceUnavailable, "failed to bootstrap operator: "+err.Error())
 		return
 	}
 	c.handler.ServeHTTP(w, r)
 }
 
+// quotaError is the factory database being over its plan; it still says db.ErrQuota to errors.Is.
+type quotaError struct{ cause error }
+
+func (e *quotaError) Error() string {
+	return "the factory's database is over its plan limit (Neon quota); it works again once the limit resets or the plan is upgraded"
+}
+
+func (e *quotaError) Unwrap() error { return e.cause }
+
+var (
+	chatMu     sync.Mutex
+	chatStore  *chatdb.Store
+	chatOpened bool
+)
+
+// sharedChat is the chat database when T12_CHAT_DATABASE_URL is set; with the factory database unreachable it is
+// all that can still answer a conversation.
+func sharedChat() *chatdb.Store {
+	chatMu.Lock()
+	defer chatMu.Unlock()
+	if !chatOpened {
+		c, err := chatdb.Open(os.Getenv)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "t12 cloud: %v\n", err)
+		}
+		chatStore, chatOpened = c, true
+	}
+	return chatStore
+}
+
 func Handler(w http.ResponseWriter, r *http.Request) {
 	cur, err := getRuntime(r)
+	if err != nil && chatdb.Down(err) {
+		if chat := sharedChat(); chat != nil {
+			restoreRewritePath(r)
+			ui.ChatOnly(chat, os.Stderr).ServeHTTP(w, r)
+			return
+		}
+	}
 	if err != nil {
 		status := http.StatusServiceUnavailable
 		msg := err.Error()

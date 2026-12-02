@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/catalogue"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
 
@@ -28,11 +29,12 @@ type catalogueDefault struct {
 }
 
 type loadedCatalogue struct {
-	Type      string             `json:"type"`
-	Version   int                `json:"version"`
-	MustHaves []stockMustHave    `json:"must_haves"`
-	Defaults  []catalogueDefault `json:"defaults"`
-	SHA256    string             `json:"-"`
+	Type       string             `json:"type"`
+	Version    int                `json:"version"`
+	ChooseWhen string             `json:"choose_when"`
+	MustHaves  []stockMustHave    `json:"must_haves"`
+	Defaults   []catalogueDefault `json:"defaults"`
+	SHA256     string             `json:"-"`
 }
 
 func loadCatalogue(opts Options) (loadedCatalogue, error) {
@@ -58,6 +60,20 @@ func loadCatalogue(opts Options) (loadedCatalogue, error) {
 	sum := sha256.Sum256(data)
 	c.SHA256 = hex.EncodeToString(sum[:])
 	return c, nil
+}
+
+// kindsPrompt lists every project kind with the rule that says when to choose it, in the order the rules are tried.
+func kindsPrompt(opts Options) string {
+	var b strings.Builder
+	for _, kind := range project.ProjectTypes {
+		c, err := loadCatalogue(Options{ProjectType: kind, Catalogue: opts.Catalogue})
+		if err != nil || c.ChooseWhen == "" {
+			fmt.Fprintf(&b, "- %s\n", kind)
+			continue
+		}
+		fmt.Fprintf(&b, "- %s: %s\n", kind, c.ChooseWhen)
+	}
+	return b.String()
 }
 
 func (c loadedCatalogue) defaultFor(id string) (catalogueDefault, bool) {

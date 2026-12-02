@@ -25,8 +25,8 @@ func TestAskingATeamForAccessShowsAdminsTheCodeAndTheyAnswerIt(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	ada := a.member(op, "ada@example.com", "florist", "viewer")
-	kim := a.member(op, "kim@example.com", "florist", "viewer")
+	ada := a.member(op, "ada@example.com", "florist", "pm")
+	kim := a.member(op, "kim@example.com", "florist", "pm")
 	if rec := a.post("/api/teams", url.Values{"name": {"Bakery"}}, ada); rec.Code != http.StatusOK {
 		t.Fatalf("create team: %d %s", rec.Code, rec.Body.String())
 	}
@@ -94,9 +94,9 @@ func TestATeamAdminCanDenyARequestAndTheRequesterCanWithdraw(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	ada := a.member(op, "ada@example.com", "florist", "viewer")
-	kim := a.member(op, "kim@example.com", "florist", "viewer")
-	lee := a.member(op, "lee@example.com", "florist", "viewer")
+	ada := a.member(op, "ada@example.com", "florist", "pm")
+	kim := a.member(op, "kim@example.com", "florist", "pm")
+	lee := a.member(op, "lee@example.com", "florist", "pm")
 	a.post("/api/teams", url.Values{"name": {"Bakery"}}, ada)
 	a.post("/api/t/bakery/request", nil, kim)
 	a.post("/api/t/bakery/request", nil, lee)
@@ -124,10 +124,10 @@ func TestTheViewOfAProjectFollowsTheRoleInTheOwningTeam(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	ada := a.member(op, "ada@example.com", "florist", "viewer")
-	kim := a.member(op, "kim@example.com", "florist", "viewer")
+	ada := a.member(op, "ada@example.com", "florist", "pm")
+	kim := a.member(op, "kim@example.com", "florist", "pm")
 	a.post("/api/teams", url.Values{"name": {"Bakery"}}, ada)
-	if rec := a.post("/api/t/bakery/projects", url.Values{"project": {"bakery-blog"}}, op); rec.Code != http.StatusOK {
+	if rec := a.post("/api/t/bakery/projects", url.Values{"project": {"bakery-blog"}}, ada); rec.Code != http.StatusOK {
 		t.Fatalf("assign: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := a.post("/api/t/bakery/members/invite", url.Values{"email": {"kim@example.com"}, "role": {"client"}}, ada); rec.Code != http.StatusOK {
@@ -140,7 +140,7 @@ func TestTheViewOfAProjectFollowsTheRoleInTheOwningTeam(t *testing.T) {
 	const req = "r-20261122-100000-abab"
 	a.openedOnBakery(t, req, "kim@example.com")
 	clientPage := decode[requestPayload](t, a.get("/api/r/"+req, kim))
-	if clientPage.Access.Editor || clientPage.Access.Run || !clientPage.Access.Acceptor {
+	if clientPage.Access.Editor || clientPage.Access.Run || clientPage.Access.Acceptor {
 		t.Fatalf("a client's access to their own request: %+v", clientPage.Access)
 	}
 	if rec := a.post("/api/r/"+req+"/build", nil, kim); rec.Code != http.StatusForbidden {
@@ -155,20 +155,20 @@ func TestTheViewOfAProjectFollowsTheRoleInTheOwningTeam(t *testing.T) {
 	if got := role(kim, "/api/r/"+req); got != "client" {
 		t.Fatalf("the client's role on the request: %q", got)
 	}
-	if got := role(ada, "/api/r/"+req); got != "owner" {
+	if got := role(ada, "/api/r/"+req); got != "admin" {
 		t.Fatalf("the admin's role on the request: %q", got)
 	}
-	if got := role(op, "/api/r/"+req); got != "operator" {
-		t.Fatalf("the Operator's role on the request: %q", got)
+	if rec := a.get("/api/r/"+req, op); rec.Code != http.StatusNotFound {
+		t.Fatalf("an Operator outside the team opened the request: %d", rec.Code)
 	}
 	project := func(session string) (string, string) {
-		p := decode[struct{ Role, Level string }](t, a.get("/api/p/bakery-blog", session))
-		return p.Role, p.Level
+		p := decode[struct{ Role string }](t, a.get("/api/p/bakery-blog", session))
+		return p.Role, p.Role
 	}
 	if r, l := project(kim); r != "client" || l != "client" {
 		t.Fatalf("the client's project page: role %q level %q", r, l)
 	}
-	if r, l := project(ada); r != "owner" || l != "editor" {
+	if r, l := project(ada); r != "admin" || l != "admin" {
 		t.Fatalf("the admin's project page: role %q level %q", r, l)
 	}
 }
@@ -179,15 +179,15 @@ func TestAClientIsRefusedTheFactorysOwnProjectPages(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	ada := a.member(op, "ada@example.com", "florist", "viewer")
-	kim := a.member(op, "kim@example.com", "florist", "viewer")
-	lee := a.member(op, "lee@example.com", "florist", "viewer")
+	ada := a.member(op, "ada@example.com", "florist", "pm")
+	kim := a.member(op, "kim@example.com", "florist", "pm")
+	lee := a.member(op, "lee@example.com", "florist", "pm")
 	a.post("/api/teams", url.Values{"name": {"Bakery"}}, ada)
-	if rec := a.post("/api/t/bakery/projects", url.Values{"project": {"bakery-blog"}}, op); rec.Code != http.StatusOK {
+	if rec := a.post("/api/t/bakery/projects", url.Values{"project": {"bakery-blog"}}, ada); rec.Code != http.StatusOK {
 		t.Fatalf("assign: %d %s", rec.Code, rec.Body.String())
 	}
 	a.post("/api/t/bakery/members/invite", url.Values{"email": {"kim@example.com"}, "role": {"client"}}, ada)
-	a.post("/api/t/bakery/members/invite", url.Values{"email": {"lee@example.com"}, "role": {"viewer"}}, ada)
+	a.post("/api/t/bakery/members/invite", url.Values{"email": {"lee@example.com"}, "role": {"pm"}}, ada)
 
 	gets := []string{"ci", "logs", "env", "storage", "usage", "metrics", "preferences", "access"}
 	for _, page := range gets {
@@ -208,8 +208,8 @@ func TestAClientIsRefusedTheFactorysOwnProjectPages(t *testing.T) {
 		"storage/cleanup":    {"target": {"caches"}},
 		"preferences":        {"key": {"k"}, "value": {"v"}},
 		"preferences/decide": {"proposal": {"p"}, "decision": {"approve"}},
-		"access/invite":      {"email": {"x@example.com"}, "level": {"viewer"}},
-		"access/level":       {"email": {"x@example.com"}, "level": {"viewer"}},
+		"access/invite":      {"email": {"x@example.com"}, "level": {"pm"}},
+		"access/level":       {"email": {"x@example.com"}, "level": {"pm"}},
 	}
 	for path, form := range posts {
 		if rec := a.post("/api/p/bakery-blog/"+path, form, kim); rec.Code != http.StatusForbidden || decode[errorBody](t, rec).Error != "This page is for the team running the project." {

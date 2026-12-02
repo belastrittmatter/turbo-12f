@@ -121,7 +121,7 @@ func TestATeamOwnerSetsTheTeamIconAndPeopleSharingATeamSeeEachOthersPictures(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.acc.InviteTeamMember(f.user(t, "ada@example.com"), wt.Slug, "kim@example.com", "member", access.InviteOptions{}); err != nil {
+	if _, _, err := f.acc.InviteTeamMember(f.user(t, "ada@example.com"), wt.Slug, "kim@example.com", access.TeamDeveloper, access.InviteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	ada, kim, eve := viewerOf(f, t, "ada@example.com"), viewerOf(f, t, "kim@example.com"), viewerOf(f, t, "eve@example.com")

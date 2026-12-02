@@ -254,7 +254,11 @@ func executeTurn(home record.Home, req string, st *state, cat loadedCatalogue, o
 		return Result{}, err
 	}
 	pinned := PendingMockComments(FoldMockComments(events))
-	prompt := buildPrompt(st, cat, thisTurn, handedBack, choosing, pinned)
+	var kinds string
+	if choosing {
+		kinds = kindsPrompt(opts)
+	}
+	prompt := buildPrompt(st, cat, thisTurn, handedBack, kinds, pinned)
 	var got *merged
 	var lastRefusal string
 	onCall := func(tool string, args map[string]any) (bool, string, bool) {

@@ -84,7 +84,37 @@ func jobStmt(rec JobRecord) db.Stmt {
 		rec.StartedAt, rec.UpdatedAt, rec.EndedAt, rec)
 }
 
+// JobReadTTL and SnapshotReadTTL are how long this process reuses what it read of a job or a project snapshot. One page
+// render asks for the same few jobs and snapshots dozens of times and each answer is KBs of JSON; Neon's free plan meters
+// those bytes. Writes through this process drop the entry at once; another process's write shows within the TTL.
+const (
+	JobReadTTL      = 5 * time.Second
+	SnapshotReadTTL = 15 * time.Second
+)
+
+func (s Store) jobs() *db.ReadCache[JobRecord] {
+	return db.CacheOf[JobRecord](s.Home.DB, "cloudstate.jobs")
+}
+
+func (s Store) snapshots() *db.ReadCache[Snapshot] {
+	return db.CacheOf[Snapshot](s.Home.DB, "cloudstate.snapshots")
+}
+
+// LoadJob is the job as this process read it up to JobReadTTL ago.
 func (s Store) LoadJob(key string) (JobRecord, bool, error) {
+	return s.jobs().Load(key, JobReadTTL, func() (JobRecord, bool, error) { return s.readJob(key) })
+}
+
+// LoadJobFresh reads the job from the database, for a caller about to change it.
+func (s Store) LoadJobFresh(key string) (JobRecord, bool, error) {
+	rec, ok, err := s.readJob(key)
+	if err == nil {
+		s.jobs().Put(key, rec, ok)
+	}
+	return rec, ok, err
+}
+
+func (s Store) readJob(key string) (JobRecord, bool, error) {
 	row, err := s.Home.DB.QueryRow(s.ctx(), `SELECT doc FROM cloud_jobs WHERE key = $1`, key)
 	if errors.Is(err, db.ErrNotFound) {
 		return JobRecord{}, false, nil
@@ -104,6 +134,7 @@ func (s Store) SaveJob(rec JobRecord) error {
 		return errors.New("a cloud job needs a key")
 	}
 	rec.UpdatedAt = time.Now().Unix()
+	defer s.jobs().Drop(rec.Key)
 	_, err := s.Home.DB.Do(s.ctx(), jobStmt(rec))
 	return err
 }
@@ -116,6 +147,7 @@ func (s Store) ClaimJob(rec JobRecord) (bool, error) {
 	st := jobStmt(rec)
 	st.SQL += ` WHERE NOT (cloud_jobs.status IN ('queued', 'in_progress') AND cloud_jobs.doc->'paused' IS NULL AND cloud_jobs.doc->'stopped' IS NULL)`
 	st.Idempotent = false
+	defer s.jobs().Drop(rec.Key)
 	res, err := s.Home.DB.Do(s.ctx(), st)
 	if err != nil {
 		return false, err
@@ -201,6 +233,7 @@ type Snapshot struct {
 }
 
 func (s Store) WriteSnapshot(name string, snap Snapshot) error {
+	defer s.snapshots().Drop(name)
 	_, err := s.Home.DB.ExecIdem(s.ctx(), snapshotSQL, name, nullJSON(snap.Config), nullJSON(snap.Preferences), snap.StagingTree)
 	return err
 }
@@ -221,7 +254,12 @@ func nullJSON(data []byte) any {
 	return string(data)
 }
 
+// ReadSnapshot is the project's snapshot as this process read it up to SnapshotReadTTL ago.
 func (s Store) ReadSnapshot(name string) (Snapshot, bool, error) {
+	return s.snapshots().Load(name, SnapshotReadTTL, func() (Snapshot, bool, error) { return s.readSnapshot(name) })
+}
+
+func (s Store) readSnapshot(name string) (Snapshot, bool, error) {
 	row, err := s.Home.DB.QueryRow(s.ctx(), `SELECT config::text, preferences::text, staging_tree FROM project_snapshots WHERE project = $1`, name)
 	if errors.Is(err, db.ErrNotFound) {
 		return Snapshot{}, false, nil

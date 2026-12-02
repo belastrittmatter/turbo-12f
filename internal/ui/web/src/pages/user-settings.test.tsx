@@ -6,8 +6,7 @@ import { api } from "@/api/client"
 import { toast } from "@/components/optics/sonner"
 import { resetAppStore } from "@/lib/store"
 import type { AccountSettingsPage } from "@/api/types"
-import { observerOff, operatorUser } from "@/lib/test-utils"
-import { ObserverPageView } from "@/pages/observer"
+import { operatorUser } from "@/lib/test-utils"
 import { UserSettingsPageView } from "@/pages/user-settings"
 
 afterEach(() => {
@@ -25,12 +24,12 @@ const settings: AccountSettingsPage = {
   hasPassword: true,
   otherSessions: 2,
   teams: [
-    { slug: "studio", name: "Studio", role: "owner", memberCount: 3, canManage: true },
-    { slug: "labs", name: "Labs", role: "viewer", memberCount: 5, canManage: false },
+    { slug: "studio", name: "Studio", role: "admin", memberCount: 3, canManage: true },
+    { slug: "labs", name: "Labs", role: "pm", memberCount: 5, canManage: false },
   ],
   projects: [
-    { name: "storefront", level: "editor", via: "team", team: { slug: "studio", name: "Studio" } },
-    { name: "docs", level: "viewer", via: "direct" },
+    { name: "storefront", role: "developer", via: "team", team: { slug: "studio", name: "Studio" } },
+    { name: "docs", role: "pm", via: "direct" },
   ],
   deleteBlockers: [],
 }
@@ -82,9 +81,9 @@ test("teams and projects groups list memberships with roles and levels", async (
 
   const teams = await screen.findByRole("list", { name: "Your teams" })
   expect(teams.textContent).toContain("Studio")
-  expect(teams.textContent).toContain("owner")
+  expect(teams.textContent).toContain("Admin")
   expect(teams.textContent).toContain("Labs")
-  expect(teams.textContent).toContain("viewer")
+  expect(teams.textContent).toContain("PM")
   expect(screen.getByRole("link", { name: "Manage people" }).getAttribute("href")).toBe("/t/studio/people")
   const projects = screen.getByRole("list", { name: "Your projects" })
   expect(projects.textContent).toContain("storefront")
@@ -164,36 +163,18 @@ test("delete account is blocked with a clear message while the user is the last 
   expect(postSpy).not.toHaveBeenCalled()
 })
 
-test("ObserverPageView handles Observer profile tab cleanly", async () => {
+test("the old Observer settings tab lands on the Observer page", async () => {
   resetAppStore(operatorUser)
-  vi.spyOn(api, "get").mockImplementation(async (path: string) => {
-    if (path === "/api/observer") return observerOff as never
-    if (path === "/api/approvals") return { pending: [], recent: [] } as never
-    if (path === "/api/account/profile") {
-      return {
-        email: "lan@example.com",
-        needsOnboarding: false,
-        profileReady: true,
-        profile: { displayName: "Alice", tradeoffPriority: "Simple over feature-rich", riskTolerance: "careful" },
-        limits: { short: 120, long: 600, learned: 240 },
-      } as never
-    }
-    if (path === "/api/account/learned") return { confirmed: [], suggestions: [], answers: 0 } as never
-    throw new Error(`unexpected GET ${path}`)
-  })
-
+  mockSettings()
   render(
-    <MemoryRouter initialEntries={["/observer"]}>
+    <MemoryRouter initialEntries={["/settings?tab=observer"]}>
       <Routes>
-        <Route path="/observer" element={<ObserverPageView />} />
+        <Route path="/settings" element={<UserSettingsPageView />} />
+        <Route path="/observer" element={<div data-testid="observer-page">Observer</div>} />
       </Routes>
     </MemoryRouter>,
   )
-
-  fireEvent.click(await screen.findByRole("tab", { name: "Observer profile" }))
-  expect(((await screen.findByLabelText("When there is a trade-off, what wins?")) as HTMLInputElement).value).toBe("Simple over feature-rich")
-  expect((screen.getByRole("radio", { name: /Careful/ }) as HTMLInputElement).checked).toBe(true)
-  expect(await screen.findByRole("heading", { name: "Learned from your answers" })).toBeTruthy()
+  expect(await screen.findByTestId("observer-page")).toBeTruthy()
 })
 
 test("signing-in group offers Connect GitHub only when the factory has GitHub sign-in", async () => {

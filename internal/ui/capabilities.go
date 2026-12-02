@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 
+	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/connections"
 )
 
@@ -17,19 +18,57 @@ type capability struct {
 	Reason  string `json:"reason,omitempty"`
 }
 
+type teamRoleView struct {
+	Role   string `json:"role"`
+	Reason string `json:"reason,omitempty"`
+	access.Caps
+}
+
 type capabilities struct {
-	StartConversation capability `json:"startConversation"`
-	CreateProject     capability `json:"createProject"`
+	StartConversation capability              `json:"startConversation"`
+	CreateProject     capability              `json:"createProject"`
+	Send              capability              `json:"send"`
+	Teams             map[string]teamRoleView `json:"teams,omitempty"`
+}
+
+func (s *Server) withTeamRoles(c *capabilities, u access.User) *capabilities {
+	st, err := s.Access.Read()
+	if err != nil {
+		c.Send = capability{Allowed: true}
+		return c
+	}
+	c.Send = capability{Allowed: st.RunsSomewhere(u)}
+	if !c.Send.Allowed {
+		c.Send.Reason = access.CantRunReason(st.BestRole(u))
+	}
+	for slug, wt := range st.Workspaces {
+		role := wt.Members[u.Email]
+		if role == "" {
+			continue
+		}
+		if c.Teams == nil {
+			c.Teams = map[string]teamRoleView{}
+		}
+		view := teamRoleView{Role: role, Caps: access.CapsOf(role)}
+		if !view.Run {
+			view.Reason = access.CantRunReason(role)
+		}
+		c.Teams[slug] = view
+	}
+	return c
 }
 
 func (s *Server) capabilitiesOf(email string) capabilities {
 	store := connections.Open(s.Home)
-	if store.SharedFor(email) {
-		return capabilities{StartConversation: capability{Allowed: true}, CreateProject: capability{Allowed: true}}
-	}
+	// Shared factory credentials stand in for GitHub only: starting a conversation always needs the person's own agy or omp.
+	shared := store.SharedFor(email)
 	list, err := store.List(email)
 	if err != nil {
-		return capabilities{StartConversation: capability{Reason: reasonNoAI}, CreateProject: capability{Reason: reasonNoGitHub}}
+		out := capabilities{StartConversation: capability{Reason: reasonNoAI}, CreateProject: capability{Reason: reasonNoGitHub}}
+		if shared {
+			out.CreateProject = capability{Allowed: true}
+		}
+		return out
 	}
 	var ai, gh, expired bool
 	for _, c := range list {
@@ -40,6 +79,7 @@ func (s *Server) capabilitiesOf(email string) capabilities {
 			gh, expired = c.Connected && !c.Reconnect, c.Reconnect
 		}
 	}
+	gh = gh || shared
 	out := capabilities{StartConversation: capability{Allowed: ai}, CreateProject: capability{Allowed: gh}}
 	if !ai {
 		out.StartConversation.Reason = reasonNoAI

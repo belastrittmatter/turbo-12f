@@ -45,7 +45,7 @@ export function ProjectOverviewPage() {
   )
 }
 
-function ArchivedNotice({ project, level, refetch }: { project: string; level: ProjectPage["level"]; refetch: () => void }) {
+function ArchivedNotice({ project, canRestore, refetch }: { project: string; canRestore: boolean; refetch: () => void }) {
   const restore = async () => {
     try {
       const res = await api.post<{ notice: string }>(`${projectApi(project)}/archive`, { archived: "0" })
@@ -60,7 +60,7 @@ function ArchivedNotice({ project, level, refetch }: { project: string; level: P
     <Alert>
       <Archive aria-hidden />
       <AlertTitle>Archived</AlertTitle>
-      {level === "operator" && (
+      {canRestore && (
         <AlertDescription>
           <Button type="button" variant="outline" size="sm" onClick={() => void restore()}>
             <Archive aria-hidden /> Restore project
@@ -79,7 +79,7 @@ function ProjectBody({ project, d, refetch }: { project: string; d: ProjectPage;
   const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
   const audience = useAudience({ operator, role: d.role })
   const layout = factoryLayout(audience.persona)
-  const client = d.role === "client" || d.level === "client"
+  const client = d.role === "client"
   const factory = audience.view === "factory" && !client
   const repo = d.repository
   const repoUrl = repo.slug ? safeGitHubRepoURL({ slug: repo.slug, url: repo.url }) : undefined
@@ -120,7 +120,7 @@ function ProjectBody({ project, d, refetch }: { project: string; d: ProjectPage;
     >
       <div className="space-y-8">
         <ProjectShareDialog key={project} project={project} open={shareOpen} onOpenChange={setShareOpen} onChanged={refetch} />
-        {d.archived && <ArchivedNotice project={project} level={d.level} refetch={refetch} />}
+        {d.archived && <ArchivedNotice project={project} canRestore={d.canManageAccess} refetch={refetch} />}
 
         {!repo.healthy && (
           <Alert variant="destructive">

@@ -19,15 +19,16 @@ type projectTeamRef struct {
 }
 
 type teamSummaryView struct {
-	Slug         string   `json:"slug"`
-	Name         string   `json:"name"`
-	Description  string   `json:"description,omitempty"`
-	Icon         string   `json:"icon,omitempty"`
-	Role         string   `json:"role"`
-	CanManage    bool     `json:"canManage"`
-	MemberCount  int      `json:"memberCount"`
-	ProjectCount int      `json:"projectCount"`
-	Projects     []string `json:"projects"`
+	Slug         string      `json:"slug"`
+	Name         string      `json:"name"`
+	Description  string      `json:"description,omitempty"`
+	Icon         string      `json:"icon,omitempty"`
+	Role         string      `json:"role"`
+	Caps         access.Caps `json:"caps"`
+	CanManage    bool        `json:"canManage"`
+	MemberCount  int         `json:"memberCount"`
+	ProjectCount int         `json:"projectCount"`
+	Projects     []string    `json:"projects"`
 }
 
 type teamPendingView struct {
@@ -36,12 +37,11 @@ type teamPendingView struct {
 }
 
 type teamMemberView struct {
-	Email    string           `json:"email"`
-	Name     string           `json:"name,omitempty"`
-	Handle   string           `json:"handle,omitempty"`
-	Role     string           `json:"role"`
-	Operator bool             `json:"operator"`
-	Pending  *teamPendingView `json:"pending,omitempty"`
+	Email   string           `json:"email"`
+	Name    string           `json:"name,omitempty"`
+	Handle  string           `json:"handle,omitempty"`
+	Role    string           `json:"role"`
+	Pending *teamPendingView `json:"pending,omitempty"`
 }
 
 type teamProjectRow struct {
@@ -65,6 +65,7 @@ type teamDetailPage struct {
 	Created           int64                    `json:"created"`
 	CreatedBy         string                   `json:"createdBy,omitempty"`
 	Role              string                   `json:"role"`
+	Caps              access.Caps              `json:"caps"`
 	CanManage         bool                     `json:"canManage"`
 	Mail              bool                     `json:"mail"`
 	Members           []teamMemberView         `json:"members"`
@@ -105,15 +106,13 @@ func (s *Server) teamSummariesForViewer(st access.State, v viewer, inv projectIn
 		}
 		slices.Sort(prods)
 		role := wt.Members[v.User.Email]
-		if v.User.Operator && role == "" {
-			role = "operator"
-		}
 		summaries = append(summaries, teamSummaryView{
 			Slug:         wt.Slug,
 			Name:         wt.Name,
 			Description:  wt.Description,
 			Icon:         wt.Icon,
-			Role:         cmp.Or(role, access.TeamViewer),
+			Role:         role,
+			Caps:         access.CapsOf(role),
 			CanManage:    st.CanManageTeam(v.User, wt.Slug),
 			MemberCount:  len(wt.Members),
 			ProjectCount: len(prods),
@@ -143,7 +142,8 @@ func (s *Server) createTeam(w http.ResponseWriter, r *http.Request, v viewer) {
 			Slug:        wt.Slug,
 			Name:        wt.Name,
 			Description: wt.Description,
-			Role:        access.TeamOwner,
+			Role:        access.TeamAdmin,
+			Caps:        access.CapsOf(access.TeamAdmin),
 			CanManage:   true,
 			MemberCount: len(wt.Members),
 			Projects:    []string{},
@@ -269,10 +269,9 @@ func (s *Server) teamDetailPage(w http.ResponseWriter, r *http.Request, v viewer
 	members := make([]teamMemberView, 0, len(wt.Members))
 	for email, role := range wt.Members {
 		m := teamMemberView{
-			Email:    email,
-			Handle:   handles[email],
-			Role:     role,
-			Operator: st.IsOperator(email),
+			Email:  email,
+			Handle: handles[email],
+			Role:   role,
 		}
 		if prof, found, perr := s.Access.ReadProfile(email); perr == nil && found {
 			m.Name = prof.DisplayName
@@ -285,9 +284,6 @@ func (s *Server) teamDetailPage(w http.ResponseWriter, r *http.Request, v viewer
 	slices.SortFunc(members, func(a, b teamMemberView) int { return strings.Compare(a.Email, b.Email) })
 
 	viewerRole := wt.Members[v.User.Email]
-	if v.User.Operator && viewerRole == "" {
-		viewerRole = "operator"
-	}
 
 	var knownContacts []knownContact
 	var requests []teamRequestView
@@ -311,7 +307,8 @@ func (s *Server) teamDetailPage(w http.ResponseWriter, r *http.Request, v viewer
 		Icon:              wt.Icon,
 		Created:           int64(wt.Created),
 		CreatedBy:         wt.CreatedBy,
-		Role:              cmp.Or(viewerRole, access.TeamViewer),
+		Role:              viewerRole,
+		Caps:              access.CapsOf(viewerRole),
 		CanManage:         canManage,
 		Mail:              s.Mail != nil,
 		Members:           members,
@@ -340,7 +337,7 @@ func (s *Server) updateTeam(w http.ResponseWriter, r *http.Request, v viewer) {
 	desc := strings.TrimSpace(r.PostFormValue("description"))
 	wt, err := s.Access.UpdateTeam(v.User, slug, name, desc)
 	if err != nil {
-		s.denyAccessErr(w, err, "only an Operator or team Owner can update a team")
+		s.denyAccessErr(w, err, "only a team admin can update a team")
 		return
 	}
 	okJSON(w, fields{"notice": fmt.Sprintf("Updated team %s.", wt.Name)})
@@ -349,7 +346,7 @@ func (s *Server) updateTeam(w http.ResponseWriter, r *http.Request, v viewer) {
 func (s *Server) deleteTeam(w http.ResponseWriter, r *http.Request, v viewer) {
 	slug := strings.TrimSpace(r.PathValue("team"))
 	if err := s.Access.DeleteTeam(v.User, slug); err != nil {
-		s.denyAccessErr(w, err, "only an Operator or team Owner can delete a team")
+		s.denyAccessErr(w, err, "only a team admin can delete a team")
 		return
 	}
 	okJSON(w, fields{"notice": fmt.Sprintf("Deleted team %s.", slug)})
@@ -372,7 +369,7 @@ func (s *Server) inviteTeamMember(w http.ResponseWriter, r *http.Request, v view
 		deny(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	role := cmp.Or(strings.TrimSpace(r.PostFormValue("role")), access.TeamMember)
+	role := cmp.Or(strings.TrimSpace(r.PostFormValue("role")), access.TeamDeveloper)
 	opts := access.InviteOptions{AllowCreate: s.Mail != nil}
 	if v.User.Operator {
 		opts.Password = r.PostFormValue("password")
@@ -380,7 +377,7 @@ func (s *Server) inviteTeamMember(w http.ResponseWriter, r *http.Request, v view
 	}
 	link, prevRole, err := s.Access.InviteTeamMember(v.User, slug, email, role, opts)
 	if err != nil {
-		s.denyAccessErr(w, err, "only an Operator or team Owner can invite team members")
+		s.denyAccessErr(w, err, "only a team admin can invite team members")
 		return
 	}
 	res := fields{
@@ -417,7 +414,7 @@ func (s *Server) setTeamMemberRole(w http.ResponseWriter, r *http.Request, v vie
 	email := access.Normalize(r.PostFormValue("email"))
 	role := strings.TrimSpace(r.PostFormValue("role"))
 	if err := s.Access.SetTeamMemberRole(v.User, slug, email, role); err != nil {
-		s.denyAccessErr(w, err, "only an Operator or team Owner can change team roles")
+		s.denyAccessErr(w, err, "only a team admin can change team roles")
 		return
 	}
 	notice := fmt.Sprintf("%s is now %s on team %s.", email, role, slug)
@@ -433,7 +430,7 @@ func (s *Server) removeTeamMember(w http.ResponseWriter, r *http.Request, v view
 	slug := strings.TrimSpace(r.PathValue("team"))
 	email := access.Normalize(r.PostFormValue("email"))
 	if err := s.Access.RemoveTeamMember(v.User, slug, email); err != nil {
-		s.denyAccessErr(w, err, "only an Operator or team Owner can remove team members")
+		s.denyAccessErr(w, err, "only a team admin can remove team members")
 		return
 	}
 	okJSON(w, fields{"notice": fmt.Sprintf("Removed %s from team %s.", email, slug)})
@@ -448,7 +445,7 @@ func (s *Server) revokeTeamInvite(w http.ResponseWriter, r *http.Request, v view
 	slug := strings.TrimSpace(r.PathValue("team"))
 	email := access.Normalize(r.PostFormValue("email"))
 	if err := s.Access.RevokeTeamInvite(v.User, slug, email); err != nil {
-		s.denyAccessErr(w, err, "only an Operator or team Owner can revoke invites")
+		s.denyAccessErr(w, err, "only a team admin can revoke invites")
 		return
 	}
 	okJSON(w, fields{"notice": fmt.Sprintf("Revoked the invite for %s to team %s.", email, slug)})
@@ -494,7 +491,7 @@ func (s *Server) assignTeamProject(w http.ResponseWriter, r *http.Request, v vie
 		}
 	}
 	if err := s.Access.AssignProjectToTeam(v.User, project, targetTeam); err != nil {
-		s.denyAccessErr(w, err, "only an Operator or team Owner can assign projects to this team")
+		s.denyAccessErr(w, err, "only a team admin can assign projects to this team")
 		return
 	}
 	notice := fmt.Sprintf("Added %s to team %s.", project, slug)

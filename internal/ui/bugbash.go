@@ -32,7 +32,7 @@ func (s *Server) bugbashAccess(w http.ResponseWriter, r *http.Request, v viewer)
 				s.fail(w, err)
 				return a, false, false, false
 			}
-			if _, granted := st.Level(v.User, project); !granted {
+			if st.RoleIn(v.User, project) == "" {
 				return reqAccess{ID: id, Project: project}, true, true, true
 			}
 		}
@@ -84,7 +84,7 @@ func (s *Server) bugbashPage(w http.ResponseWriter, r *http.Request, v viewer) {
 		return
 	}
 	jb := s.cloudJob(a.ID)
-	page := bugbashPage{pageBase: s.baseOf(a, r), jobView: jobView{Busy: s.actionBusy(a.ID), Failed: jb.failed}, Tester: tester, CanTest: invited || a.Acceptor,
+	page := bugbashPage{pageBase: s.baseOf(a, r), jobView: jobView{Busy: s.actionBusy(a.ID), Failed: jb.failed}, Tester: tester, CanTest: invited || a.Caps.Answer,
 		Steps: []stepView{}, Backlog: []BugRow{}, Testers: []string{}}
 	if tester {
 		page.Now, page.State = "", ""
@@ -188,8 +188,8 @@ func (s *Server) bugbashAction(verb string) handler {
 		if !ok {
 			return
 		}
-		if !invited && !a.Acceptor {
-			deny(w, http.StatusForbidden, "the conversation's acceptor and the testers they invite take part in its bug bash")
+		if !invited && !a.Caps.Answer {
+			deny(w, http.StatusForbidden, a.cannot("take part in the bug bash", "Developer"))
 			return
 		}
 		args := []string{"bugbash", verb, "--home", s.Home.Dir, "--request", a.ID, "--by", v.User.Email}
@@ -228,8 +228,8 @@ func (s *Server) inviteTester(w http.ResponseWriter, r *http.Request, v viewer) 
 	if !ok {
 		return
 	}
-	if !a.Acceptor {
-		deny(w, http.StatusForbidden, "only the person who accepts this conversation invites testers")
+	if !a.Caps.Answer {
+		deny(w, http.StatusForbidden, a.cannot("invite testers", "Developer"))
 		return
 	}
 	email := access.Normalize(r.PostFormValue("email"))

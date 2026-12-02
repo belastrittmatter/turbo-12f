@@ -120,6 +120,9 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request, v viewer) {
 		rm, set, problem = project.HostRoleModel(), false, err.Error()
 	}
 	wg.Wait()
+	if own, lerr := connections.Open(s.Home).Load(v.User.Email); lerr == nil {
+		rm = own.AgentFor(rm)
+	}
 	mine := map[string]connections.Status{}
 	if list, lerr := connections.Open(s.Home).List(v.User.Email); lerr == nil {
 		for _, st := range list {
@@ -145,14 +148,10 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request, v viewer) {
 
 func personalAvailability(host map[string]harnessAvailability, mine map[string]connections.Status) map[string]harnessAvailability {
 	out := make(map[string]harnessAvailability, len(agentHarnesses))
-	shared := connections.SharedAllowed()
 	for _, h := range agentHarnesses {
 		a := harnessAvailability{Installed: true, Connected: mine[h].Connected}
 		if st, ok := host[h]; ok {
 			a.Installed = st.Installed
-			if shared && st.Connected {
-				a.Connected = true
-			}
 		}
 		if !a.Connected {
 			a.Reason = "Connect " + connections.Title(h) + " under Your connections."

@@ -279,6 +279,6 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, v viewer) 
 			page.Repo, _ = e.Detail["repo"].(string)
 		}
 	}
-	page.CanBuild, page.CanPreview, page.CanInviteTesters = a.Run && page.Bound, page.Bound, a.Acceptor
+	page.CanBuild, page.CanPreview, page.CanInviteTesters = a.Caps.Run && page.Bound, page.Bound, a.Caps.Answer
 	writeJSON(w, http.StatusOK, page)
 }

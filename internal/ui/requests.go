@@ -19,11 +19,12 @@ import (
 )
 
 type reqAccess struct {
-	ID, Project      string
-	Role             string
-	Editor, Acceptor bool
-	Run              bool
+	ID, Project string
+	Role        string
+	Caps        access.Caps
 }
+
+var ownConversation = access.Caps{Run: true, Answer: true, Notes: true, SignOff: true}
 
 var reqIDRe = regexp.MustCompile(`^r-[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$`)
 
@@ -77,32 +78,20 @@ func (s *Server) accessTo(id string, v viewer) (reqAccess, error) {
 		return reqAccess{}, projectErr
 	}
 	if project != "" {
-		level, granted := st.Level(v.User, project)
-		if !v.User.Operator && !granted {
+		role := st.RoleIn(v.User, project)
+		if role == "" {
 			return reqAccess{}, errNoRequest
 		}
-		isEditor := v.User.Operator || level == access.Editor
-		role := st.RoleIn(v.User, project)
-		if level == access.Client {
-			opener, err := access.Opener(s.Home, id)
-			if err != nil {
-				return reqAccess{}, err
-			}
-			return reqAccess{ID: id, Project: project, Role: role, Acceptor: opener == "person:"+v.User.Email}, nil
-		}
-		return reqAccess{ID: id, Project: project, Role: role, Editor: isEditor, Acceptor: isEditor, Run: isEditor}, nil
+		return reqAccess{ID: id, Project: project, Role: role, Caps: access.CapsOf(role)}, nil
 	}
 	opener, err := access.Opener(s.Home, id)
 	if err != nil {
 		return reqAccess{}, err
 	}
-	personOpened := strings.HasPrefix(opener, "person:")
-	acceptor := opener == "person:"+v.User.Email || (v.User.Operator && !personOpened)
-	if !v.User.Operator && !acceptor {
+	if !access.IsAcceptor(v.User, opener) {
 		return reqAccess{}, errNoRequest
 	}
-	editor := v.User.Operator || acceptor
-	return reqAccess{ID: id, Project: project, Editor: editor, Acceptor: acceptor, Run: acceptor || v.User.Operator}, nil
+	return reqAccess{ID: id, Caps: ownConversation}, nil
 }
 
 type projectInventory struct {

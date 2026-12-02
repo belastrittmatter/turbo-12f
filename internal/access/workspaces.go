@@ -8,23 +8,6 @@ import (
 	"strings"
 )
 
-const (
-	TeamOwner  = "owner"
-	TeamMember = "member"
-	TeamViewer = "viewer"
-	TeamClient = "client"
-)
-
-const teamRoleList = "owner, member, viewer or client"
-
-func validTeamRole(role string) bool {
-	switch role {
-	case TeamOwner, TeamMember, TeamViewer, TeamClient:
-		return true
-	}
-	return false
-}
-
 type WorkspaceTeam struct {
 	Slug        string                `json:"slug"`
 	Name        string                `json:"name"`
@@ -45,23 +28,9 @@ type TeamInvite struct {
 type TeamInheritedMember struct {
 	Email string
 	Role  string
-	Level string
 }
 
 var teamSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,38}$`)
-
-func teamRoleToProjectLevel(role string) (string, bool) {
-	switch role {
-	case TeamOwner, TeamMember:
-		return Editor, true
-	case TeamViewer:
-		return Viewer, true
-	case TeamClient:
-		return Client, true
-	default:
-		return "", false
-	}
-}
 
 func slugifyTeamName(name string) string {
 	var b strings.Builder
@@ -100,21 +69,9 @@ func (st State) TeamOfProject(project string) (WorkspaceTeam, bool) {
 	return WorkspaceTeam{}, false
 }
 
-func (st State) CanSeeTeam(u User, teamSlug string) bool {
-	if st.IsOperator(u.Email) {
-		return true
-	}
-	wt, ok := st.Workspaces[teamSlug]
-	return ok && wt.Members[u.Email] != ""
-}
+func (st State) CanSeeTeam(u User, teamSlug string) bool { return st.TeamRole(u, teamSlug) != "" }
 
-func (st State) CanManageTeam(u User, teamSlug string) bool {
-	if st.IsOperator(u.Email) {
-		return true
-	}
-	wt, ok := st.Workspaces[teamSlug]
-	return ok && wt.Members[u.Email] == TeamOwner
-}
+func (st State) CanManageTeam(u User, teamSlug string) bool { return st.TeamCaps(u, teamSlug).Manage }
 
 func (st State) VisibleTeams(u User) []WorkspaceTeam {
 	out := make([]WorkspaceTeam, 0, len(st.Workspaces))
@@ -134,12 +91,7 @@ func (st State) ProjectInheritedMembers(project string) (*WorkspaceTeam, []TeamI
 	}
 	out := make([]TeamInheritedMember, 0, len(wt.Members))
 	for email, role := range wt.Members {
-		if st.IsOperator(email) {
-			continue
-		}
-		if lvl, ok := teamRoleToProjectLevel(role); ok {
-			out = append(out, TeamInheritedMember{Email: email, Role: role, Level: lvl})
-		}
+		out = append(out, TeamInheritedMember{Email: email, Role: role})
 	}
 	slices.SortFunc(out, func(a, b TeamInheritedMember) int { return strings.Compare(a.Email, b.Email) })
 	return &wt, out
@@ -183,7 +135,7 @@ func (s Store) CreateTeam(by User, slug, name, description string) (WorkspaceTea
 			Description: strings.TrimSpace(description),
 			Created:     unix(s.now()),
 			CreatedBy:   by.Email,
-			Members:     map[string]string{Normalize(by.Email): TeamOwner},
+			Members:     map[string]string{Normalize(by.Email): TeamAdmin},
 			Projects:    []string{},
 		}
 		if st.Workspaces == nil {
@@ -238,7 +190,7 @@ func (s Store) DeleteTeam(by User, slug string) error {
 func (s Store) InviteTeamMember(by User, teamSlug, email, role string, opts InviteOptions) (link, prevRole string, err error) {
 	teamSlug = strings.TrimSpace(teamSlug)
 	email = Normalize(email)
-	role = cmp.Or(strings.TrimSpace(role), TeamMember)
+	role = cmp.Or(strings.TrimSpace(role), TeamDeveloper)
 	tailscale := Normalize(opts.Tailscale)
 	if teamSlug == "" {
 		return "", "", inputError("select a team")
@@ -338,8 +290,8 @@ func (s Store) SetTeamMemberRole(by User, teamSlug, email, role string) error {
 		if !on {
 			return nil, inputError(fmt.Sprintf("%s is not on team %s", email, teamSlug))
 		}
-		if curRole == TeamOwner && role != TeamOwner && wt.ownerCount() <= 1 && !st.IsOperator(by.Email) {
-			return nil, inputError("the last team owner cannot step down; assign another owner first")
+		if curRole == TeamAdmin && role != TeamAdmin && wt.adminCount() <= 1 {
+			return nil, inputError("the last team admin cannot step down; make another admin first")
 		}
 		wt.Members[email] = role
 		st.Workspaces[teamSlug] = wt
@@ -361,10 +313,12 @@ func (s Store) AssignProjectToTeam(by User, project, teamSlug string) error {
 			if !st.CanManageTeam(by, teamSlug) {
 				return nil, ErrDenied
 			}
-		} else if prev, hasPrev := st.TeamOfProject(project); hasPrev && !st.CanManageTeam(by, prev.Slug) && !st.IsOperator(by.Email) {
-			return nil, ErrDenied
 		}
-		if !st.IsOperator(by.Email) && !st.CanManageProject(by, project) {
+		if prev, hasPrev := st.TeamOfProject(project); hasPrev {
+			if prev.Slug != teamSlug && !st.CanManageTeam(by, prev.Slug) {
+				return nil, ErrDenied
+			}
+		} else if !st.CanManageProject(by, project) && !(teamSlug != "" && st.CanManageTeam(by, teamSlug) && len(st.Teams[project]) == 0) {
 			return nil, ErrDenied
 		}
 		for slug, wt := range st.Workspaces {

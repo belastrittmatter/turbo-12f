@@ -138,7 +138,7 @@ export function TeamOverview({ d, syncAfterMutation }: { d: TeamPage; syncAfterM
   const navigate = useNavigate()
   const detailed = useDetailed()
   const setActiveTeam = useApp((s) => s.setActiveTeam)
-  const isOperator = useApp((s) => (s.session?.signedIn ? s.session.operator : false))
+  const canConnect = d.caps?.run ?? false
   const [connectOpen, setConnectOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const team = d.slug
@@ -176,7 +176,7 @@ export function TeamOverview({ d, syncAfterMutation }: { d: TeamPage; syncAfterM
 
   const canAdd = d.canManage && d.availableProjects.length > 0
   const adders: ReactNode =
-    canAdd || isOperator ? (
+    canAdd || canConnect ? (
       <>
         {canAdd && (
           <Select value="" onValueChange={(v) => v && void assignProject(String(v), "add")} disabled={busy}>
@@ -192,7 +192,7 @@ export function TeamOverview({ d, syncAfterMutation }: { d: TeamPage; syncAfterM
             </SelectContent>
           </Select>
         )}
-        {isOperator && (
+        {canConnect && (
           <Button type="button" size="sm" variant="outline" onClick={() => setConnectOpen(true)}>
             <FolderPlus aria-hidden /> Connect project
           </Button>
@@ -255,7 +255,7 @@ export function TeamOverview({ d, syncAfterMutation }: { d: TeamPage; syncAfterM
         </div>
       )}
 
-      {isOperator && (
+      {canConnect && (
         <ConnectProjectDialog
           open={connectOpen}
           onOpenChange={setConnectOpen}

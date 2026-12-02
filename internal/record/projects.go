@@ -3,6 +3,7 @@ package record
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -59,12 +60,28 @@ func nilIfEmpty(s string) any {
 	return s
 }
 
-func (h Home) ConnectedProjects() ([]ConnectedProject, error) {
+const projectsReadTTL = 2 * time.Second
+
+func (h Home) projectsCache() *db.ReadCache[[]ConnectedProject] {
+	return db.CacheOf[[]ConnectedProject](h.DB, "record.projects")
+}
+
+func (h Home) readProjects() ([]ConnectedProject, error) {
 	res, err := h.DB.Query(h.ctx(), `SELECT `+projectCols+` FROM projects ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
 	return db.Collect(res, scanProject)
+}
+
+// ConnectedProjects are the projects as this process read them up to projectsReadTTL ago: a page render looks projects
+// up by name or repository a dozen times. This process's own writes drop the answer at once.
+func (h Home) ConnectedProjects() ([]ConnectedProject, error) {
+	list, _, err := h.projectsCache().Load("all", projectsReadTTL, func() ([]ConnectedProject, bool, error) {
+		list, err := h.readProjects()
+		return list, true, err
+	})
+	return slices.Clone(list), err
 }
 
 func (h Home) WithProjectsLock(fn func(register func(ConnectedProject) error) error) error {
@@ -80,7 +97,8 @@ func (h Home) RegisterProject(p ConnectedProject) error {
 }
 
 func (h Home) registerProjectLocked(p ConnectedProject) error {
-	list, err := h.ConnectedProjects()
+	defer h.projectsCache().Drop("all")
+	list, err := h.readProjects()
 	if err != nil {
 		return err
 	}
@@ -128,7 +146,8 @@ func (h Home) SetProjectArchived(name, repoDir string, archived bool, by string)
 	}
 	var updated ConnectedProject
 	err := h.Lock("projects", func() error {
-		list, err := h.ConnectedProjects()
+		defer h.projectsCache().Drop("all")
+		list, err := h.readProjects()
 		if err != nil {
 			return err
 		}
@@ -178,6 +197,7 @@ func (h Home) DeleteProject(name string) (ConnectedProject, bool, error) {
 	var removed ConnectedProject
 	var found bool
 	err := h.Lock("projects", func() error {
+		defer h.projectsCache().Drop("all")
 		res, err := h.DB.ExecIdem(h.ctx(), `DELETE FROM projects WHERE name = $1 RETURNING `+projectCols, name)
 		if err != nil || res.Len() == 0 {
 			return err
@@ -190,19 +210,29 @@ func (h Home) DeleteProject(name string) (ConnectedProject, bool, error) {
 }
 
 func (h Home) FindProjectByRepo(repoSlug string) (ConnectedProject, bool, error) {
-	res, err := h.DB.Query(h.ctx(), `SELECT `+projectCols+` FROM projects WHERE lower(repository) = lower($1) ORDER BY name LIMIT 1`, strings.TrimSpace(repoSlug))
-	if err != nil || res.Len() == 0 {
+	repoSlug = strings.TrimSpace(repoSlug)
+	list, err := h.ConnectedProjects()
+	if err != nil {
 		return ConnectedProject{}, false, err
 	}
-	p, err := scanProject(res.Row(0))
-	return p, err == nil, err
+	for _, p := range list {
+		if strings.EqualFold(p.Repository, repoSlug) {
+			return p, true, nil
+		}
+	}
+	return ConnectedProject{}, false, nil
 }
 
 func (h Home) FindProjectByName(name string) (ConnectedProject, bool, error) {
-	res, err := h.DB.Query(h.ctx(), `SELECT `+projectCols+` FROM projects WHERE name = $1`, strings.TrimSpace(name))
-	if err != nil || res.Len() == 0 {
+	name = strings.TrimSpace(name)
+	list, err := h.ConnectedProjects()
+	if err != nil {
 		return ConnectedProject{}, false, err
 	}
-	p, err := scanProject(res.Row(0))
-	return p, err == nil, err
+	for _, p := range list {
+		if p.Name == name {
+			return p, true, nil
+		}
+	}
+	return ConnectedProject{}, false, nil
 }

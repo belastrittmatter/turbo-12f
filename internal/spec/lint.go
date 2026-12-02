@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/dag"
+	"github.com/huyle-gradion/turbo-12f/internal/integrations"
 	"github.com/huyle-gradion/turbo-12f/internal/manifesto"
 )
 
@@ -36,12 +37,15 @@ const (
 	RuleFiller        = "prose-filler"
 	RuleSourceTurn    = "source-turn"
 	RuleErrorScenario = "error-scenario"
+	RuleIntegration   = "integration"
+	RuleScraping      = "no-scraping"
 )
 
 var (
 	reqIDRe    = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,9}-REQ-\d{3}$`)
 	scenIDRe   = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,9}-SC-\d{3}$`)
 	shallRe    = regexp.MustCompile(`\bSHALL\b`)
+	scrapeRe   = regexp.MustCompile(`(?i)\bscrap(?:e|es|ed|er|ers|ing)\b|\b(?:linkedin|facebook|instagram|tiktok)\b[^.\n]{0,60}\b(?:crawl\w*|harvest\w*|headless)\b|\b(?:crawl\w*|harvest\w*|headless)\b[^.\n]{0,60}\b(?:linkedin|facebook|instagram|tiktok)\b`)
 	digitRe    = regexp.MustCompile(`\d`)
 	writeRe    = regexp.MustCompile(`(?i)\b(sign(s|ed)? in|log(s|ged)? in|submit\w*|creat\w*|delet\w*|edit\w*|publish\w*|sav(e|es|ed|ing)|upload\w*|writ(e|es|ing|ten)|add(s|ed)?|remov\w*|updat\w*|comment(s|ed)? on|post(s|ed)? (a|an|the|new|comment))\b`)
 	storyOpen  = regexp.MustCompile(`(?i)^as (a|an|the|someone|one)\b.*\bI want\b`)
@@ -317,6 +321,12 @@ func Lint(c Change) []Problem {
 		}
 		screens[t.Screen] = true
 	}
+	for _, in := range c.Integrations {
+		wordProblems(add, "integration "+in.Provider, in.Use)
+	}
+	for _, p := range integrations.Check(c.Integrations) {
+		add(RuleIntegration, "", "%s", p)
+	}
 	return out
 }
 
@@ -329,6 +339,9 @@ func wordProblems(add func(rule, where, format string, args ...any), where, text
 	}
 	if w := manifesto.FindProseFiller(text); w != "" {
 		add(RuleFiller, where, "%q is low-value filler (Manifesto #2, #5, #8): state the requirement plainly (%q)", w, oneLine(text))
+	}
+	if w := scrapeRe.FindString(text); w != "" {
+		add(RuleScraping, where, "%q asks for scraping, which the sites it would read forbid in their terms and the factory does not build: use the provider's official API as an integration, a file the person uploads, or links they paste (%q)", w, oneLine(text))
 	}
 }
 

@@ -7,13 +7,13 @@ import { Confirm } from "@/components/confirm"
 import { Rows, Section } from "@/components/evidence/frame"
 import { Button } from "@/components/optics/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/optics/select"
-import { teamRoleOptions } from "@/components/team-setup-panel"
 import { formatTime } from "@/lib/format"
+import { teamRoleOptions } from "@/lib/roles"
 import type { RunAction } from "@/lib/use-actions"
 import { Tip } from "@/components/optics/tooltip"
 
 function RequestRow({ slug, teamName, r, busy, run }: { slug: string; teamName: string; r: TeamRequest; busy: boolean; run: RunAction }) {
-  const [role, setRole] = useState<TeamRole>("viewer")
+  const [role, setRole] = useState<TeamRole>("pm")
   const base = `/api/t/${encodeURIComponent(slug)}/requests`
   const who = r.name || r.email
   return (

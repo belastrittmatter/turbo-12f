@@ -1,41 +1,25 @@
 import { ArrowRight, Check } from "@phosphor-icons/react"
 import { useState } from "react"
-import { useNavigate } from "react-router"
+import { Navigate, useNavigate } from "react-router"
 
 import { api } from "@/api/client"
 import { ThemeSwitch } from "@/components/app-shell"
 import { Brand } from "@/components/brand"
-import { LearnedFromAnswers } from "@/components/observer-profile/learned"
 import { ProfileForm } from "@/components/observer-profile/profile-form"
 import { StepsTrack } from "@/components/onboarding/steps-track"
 import { Button } from "@/components/optics/button"
 import { Toaster, toast } from "@/components/optics/sonner"
-import { PageBody, PageHeader } from "@/components/page"
 import { TeamSetupPanel } from "@/components/team-setup-panel"
 import { fetchHome } from "@/lib/home"
 import { useApp } from "@/lib/store"
 import { ConnectionsPanel } from "@/pages/setup"
 
-export function ProfileWizard({
-  mode,
-  onComplete,
-  skipping = false,
-  backToConnections,
-}: {
-  mode: "onboarding" | "settings"
-  onComplete?: () => void
-  skipping?: boolean
-  backToConnections?: () => void
-}) {
+function ProfileWizard({ onComplete, skipping, backToConnections }: { onComplete: () => void; skipping: boolean; backToConnections: () => void }) {
   return (
-    <ProfileForm mode={mode} onSaved={onComplete} skipping={skipping} onBack={backToConnections}>
-      {mode === "settings" ? (
-        <LearnedFromAnswers />
-      ) : (
-        <p className="text-muted-foreground text-sm text-pretty">
-          The Observer also learns from the answers you give in your conversations. You confirm what it learned in your Observer profile.
-        </p>
-      )}
+    <ProfileForm mode="onboarding" onSaved={onComplete} skipping={skipping} onBack={backToConnections}>
+      <p className="text-muted-foreground text-sm text-pretty">
+        The Observer also learns from the answers you give in your conversations. You confirm what it learned on the Observer page.
+      </p>
     </ProfileForm>
   )
 }
@@ -78,7 +62,7 @@ export function OnboardingPage() {
               variant="ghost"
               size="sm"
               disabled={skipping}
-              onClick={() => void completeOnboarding("Skipped for now. Complete setup anytime from Connections or Observer profile.")}
+              onClick={() => void completeOnboarding("Skipped for now. Complete setup anytime from Connections or the Observer page.")}
             >
               Skip for now
             </Button>
@@ -97,7 +81,7 @@ export function OnboardingPage() {
               ? "Your account is ready. A team keeps your projects and the people who work on them together. Skip it and set one up later from the team switcher."
               : activePhase === "connections"
                 ? "Runs need at least one agent connection. Connect your own GitHub and an agent now, or skip this and do it later from Your connections."
-                : "Every question is optional, and you can change your answers any time in your Observer profile."}
+                : "Every question is optional, and you can change your answers any time on the Observer page."}
           </p>
         </div>
         {activePhase === "connections" && (
@@ -133,7 +117,7 @@ export function OnboardingPage() {
             </div>
           </div>
         ) : (
-          <ProfileWizard mode="onboarding" onComplete={() => void goToTeamStep()} skipping={skipping} backToConnections={() => setPhase("connections")} />
+          <ProfileWizard onComplete={() => void goToTeamStep()} skipping={skipping} backToConnections={() => setPhase("connections")} />
         )}
       </main>
       <footer aria-hidden className="bg-plum-rule h-2.5 w-full" />
@@ -143,12 +127,5 @@ export function OnboardingPage() {
 }
 
 export function ProfilePageView() {
-  return (
-    <PageBody>
-      <PageHeader title="Observer profile" />
-      <div className="mx-auto max-w-3xl">
-        <ProfileWizard mode="settings" />
-      </div>
-    </PageBody>
-  )
+  return <Navigate to="/observer" replace />
 }

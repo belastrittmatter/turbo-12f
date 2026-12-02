@@ -39,7 +39,7 @@ func newActivityWorld(t *testing.T) *activityWorld {
 		t.Fatal(err)
 	}
 	for _, m := range []struct{ team, email string }{{shop.Slug, "ada@example.com"}, {shop.Slug, "kim@example.com"}, {vault.Slug, "ada@example.com"}} {
-		if _, _, err := w.acc.InviteTeamMember(w.op, m.team, m.email, access.TeamMember, access.InviteOptions{}); err != nil {
+		if _, _, err := w.acc.InviteTeamMember(w.op, m.team, m.email, access.TeamDeveloper, access.InviteOptions{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -180,8 +180,8 @@ func TestOthersSeeOnlyActivityInProjectsTheyMayOpen(t *testing.T) {
 	if z := w.activity(t, w.zed, "ada", "year=2026"); z.Total != 0 || len(z.Days) != 0 || len(z.Feed) != 0 {
 		t.Errorf("zed sees %+v", z)
 	}
-	if o := w.activity(t, w.opv, "ada", "year=2026"); o.Total != 12 {
-		t.Errorf("operator sees %d, want 12", o.Total)
+	if o := w.activity(t, w.opv, "ada", "year=2026"); o.Total != 11 {
+		t.Errorf("operator on both teams sees %d, want 11: all of it but ada's own conversation outside any project", o.Total)
 	}
 	if z := w.activity(t, w.zed, "ada", ""); len(z.Years) != 1 || z.Years[0] != time.Now().UTC().Year() {
 		t.Errorf("zed's years: %v", z.Years)

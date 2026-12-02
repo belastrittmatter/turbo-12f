@@ -7,7 +7,11 @@ import (
 	"time"
 )
 
-var VerifiedFor = 10 * time.Minute
+// VerifiedFor is how long a full verification of a request's hash chain stands for a reader that caches events (the web
+// server). Past it the next check re-reads the whole stream, hundreds of KB a request, so it is a day, not minutes: a
+// cold server or a long-open page would otherwise re-download every merged request's log again and again, and Neon's
+// free plan meters those bytes. The worker and the CLI verify the whole chain on every gate regardless.
+var VerifiedFor = 24 * time.Hour
 
 type verifiedLog struct {
 	seq        int

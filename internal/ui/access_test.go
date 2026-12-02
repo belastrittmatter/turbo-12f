@@ -34,7 +34,7 @@ func TestAccessPageIncludesPartialProjectsAlongsideError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := acc.Invite(op, "team-project", "member@example.com", access.Viewer, access.InviteOptions{}); err != nil {
+	if _, err := acc.Invite(op, "team-project", "member@example.com", access.TeamPM, access.InviteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 

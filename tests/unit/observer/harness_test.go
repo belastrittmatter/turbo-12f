@@ -165,6 +165,14 @@ func newFactoryWith(t *testing.T, opener string, lanes []record.Event, bindFirst
 	if f.session, _, err = f.acc.Redeem(boot, op, ""); err != nil {
 		t.Fatal(err)
 	}
+	f.connectAI(op)
+	opUser := access.User{Email: op, Operator: true}
+	if _, err := f.acc.CreateTeam(opUser, "bakery-team", "Bakery", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.acc.AssignProjectToTeam(opUser, "bakery", "bakery-team"); err != nil {
+		t.Fatal(err)
+	}
 	if err := uistate.Open(h.DB).SetAgent(context.Background(), map[string]string{"harness": "omp", "model": "fake/model"}); err != nil {
 		t.Fatal(err)
 	}

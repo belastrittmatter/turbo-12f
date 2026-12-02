@@ -12,7 +12,7 @@ const CIPath = ".github/workflows/ci.yml"
 const checkoutAction = "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"
 
 // The cage image may be one the factory built locally, which GitHub cannot pull.
-var ciImages = map[string]string{"web-blog": "node:26-bookworm", "web-app": "node:26-bookworm"}
+var ciImages = map[string]string{"web-blog": "node:26-bookworm", "web-app": "node:26-bookworm", "web-3d": "node:26-bookworm", "freeform": "node:26-bookworm"}
 
 func CIWorkflow(p project.Project) string {
 	image := ciImages[p.Type]

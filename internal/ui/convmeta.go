@@ -23,8 +23,8 @@ func (s *Server) renameRequest(w http.ResponseWriter, r *http.Request, v viewer)
 	if !ok {
 		return
 	}
-	if !a.Editor {
-		deny(w, http.StatusForbidden, "only an Editor renames the conversation")
+	if !a.Caps.Notes {
+		deny(w, http.StatusForbidden, a.cannot("rename the conversation", "Developer"))
 		return
 	}
 	title := plainLine(r.PostFormValue("title"), convTitleRunes)
@@ -40,8 +40,8 @@ func (s *Server) pinRequest(w http.ResponseWriter, r *http.Request, v viewer) {
 	if !ok {
 		return
 	}
-	if !a.Editor {
-		deny(w, http.StatusForbidden, "only an Editor pins the conversation")
+	if !a.Caps.Notes {
+		deny(w, http.StatusForbidden, a.cannot("pin the conversation", "Developer"))
 		return
 	}
 	pinned := r.PostFormValue("pinned") != "0"
@@ -57,8 +57,8 @@ func (s *Server) archiveRequest(w http.ResponseWriter, r *http.Request, v viewer
 	if !ok {
 		return
 	}
-	if !a.Editor {
-		deny(w, http.StatusForbidden, "only an Editor archives the conversation")
+	if !a.Caps.Notes {
+		deny(w, http.StatusForbidden, a.cannot("archive the conversation", "Developer"))
 		return
 	}
 	archived := r.PostFormValue("archived") != "0"
@@ -78,8 +78,8 @@ func (s *Server) deleteRequest(w http.ResponseWriter, r *http.Request, v viewer)
 	if !ok {
 		return
 	}
-	if !a.Run {
-		deny(w, http.StatusForbidden, "only the person who accepts this conversation, or an Operator, deletes it")
+	if !a.Caps.Run {
+		deny(w, http.StatusForbidden, a.cannot("delete the conversation", "Developer"))
 		return
 	}
 	if s.actionBusy(a.ID) || s.buildBusy(a.ID) {

@@ -44,13 +44,14 @@ type ProjectSeed struct {
 }
 
 type Catalogue struct {
-	Type      string      `json:"type"`
-	Version   int         `json:"version"`
-	Title     string      `json:"title"`
-	Template  string      `json:"template"`
-	Project   ProjectSeed `json:"project"`
-	MustHaves []MustHave  `json:"must_haves"`
-	Defaults  []Default   `json:"defaults"`
+	Type       string      `json:"type"`
+	Version    int         `json:"version"`
+	Title      string      `json:"title"`
+	Template   string      `json:"template"`
+	ChooseWhen string      `json:"choose_when,omitempty"`
+	Project    ProjectSeed `json:"project"`
+	MustHaves  []MustHave  `json:"must_haves"`
+	Defaults   []Default   `json:"defaults"`
 
 	fsys fs.FS
 }

@@ -166,7 +166,7 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
       {!compact && (
         <div className="space-y-1">
           <SecurityNote />
-          {page.shared && <p className="text-muted-foreground text-xs text-pretty">Runs fall back to the factory's own credentials when yours are missing.</p>}
+          {page.shared && <p className="text-muted-foreground text-xs text-pretty">As an Operator, your runs fall back to the factory's GitHub account when yours is missing. agy and omp always run on your own.</p>}
         </div>
       )}
       {pasted && editing && (

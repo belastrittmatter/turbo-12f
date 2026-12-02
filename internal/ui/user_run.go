@@ -67,11 +67,9 @@ func (s *Server) personalEnv(slot jobSlot, command string, env []string) (out []
 		}
 		return nil, release, errors.New("this action has no person to run for; start it from your own account")
 	}
-	creds, err := connections.Open(s.Home).Resolve(context.Background(), email, s.githubApp())
+	store := connections.Open(s.Home)
+	creds, err := store.ResolveRun(context.Background(), email, store.Starter(slot.req, email), s.githubApp())
 	if err != nil {
-		if shared && errors.Is(err, projectenv.ErrNoKey) {
-			return env, release, nil
-		}
 		if errors.Is(err, projectenv.ErrNoKey) {
 			return nil, release, errors.New("this factory has no sealing key for connections (T12_PROJECT_ENV_KEY); ask the Operator")
 		}
@@ -81,11 +79,15 @@ func (s *Server) personalEnv(slot jobSlot, command string, env []string) (out []
 		if err := s.requireAI(email); err != nil {
 			return nil, release, err
 		}
-		harness := envValue(env, "T12_HARNESS")
-		if harness == "" {
-			harness = project.HostRoleModel().Harness
+		rm := project.RoleModel{Harness: envValue(env, "T12_HARNESS"), Model: envValue(env, "T12_MODEL"), Thinking: envValue(env, "T12_THINKING")}
+		if rm.Harness == "" {
+			rm = project.HostRoleModel()
 		}
-		if err := creds.NeedHarness(shared, harness); err != nil {
+		// A person with only one of agy and omp connected runs on that one, not on the factory's default.
+		if mine := creds.AgentFor(rm); mine != rm {
+			env, rm = applyRoleModelEnv(env, mine), mine
+		}
+		if err := creds.NeedHarness(rm.Harness); err != nil {
 			return nil, release, err
 		}
 	}

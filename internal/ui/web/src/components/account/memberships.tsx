@@ -5,12 +5,11 @@ import { Link, useNavigate } from "react-router"
 import type { AccountSettingsPage } from "@/api/types"
 import { SettingsGroup, SettingsRow, SettingsRows } from "@/components/account/settings-group"
 import { Button } from "@/components/optics/button"
+import { roleLabel } from "@/lib/roles"
 import { useApp } from "@/lib/store"
 import { CreateTeamDialog } from "@/pages/team"
 
 const shownProjects = 6
-
-const levelWord = (level: string) => (level === "editor" ? "Can edit" : "Can read")
 
 export function Memberships({ d }: { d: AccountSettingsPage }) {
   const navigate = useNavigate()
@@ -51,7 +50,7 @@ export function Memberships({ d }: { d: AccountSettingsPage }) {
                   }
                   detail={
                     <>
-                      {t.memberCount} {t.memberCount === 1 ? "person" : "people"} · <span className="capitalize">{t.role}</span>
+                      {t.memberCount} {t.memberCount === 1 ? "person" : "people"} · {roleLabel(t.role)}
                     </>
                   }
                   action={
@@ -85,8 +84,8 @@ export function Memberships({ d }: { d: AccountSettingsPage }) {
                       {p.name}
                     </Link>
                   }
-                  detail={everything ? undefined : p.via === "operator" ? "Operator access" : p.via === "team" && p.team ? `Through team ${p.team.name}` : "Shared with you directly"}
-                  action={everything ? undefined : <span className="text-muted-foreground text-sm">{levelWord(p.level)}</span>}
+                  detail={everything ? undefined : p.via === "operator" ? "Not in a team yet" : p.via === "team" && p.team ? `Through team ${p.team.name}` : "Shared with you directly"}
+                  action={everything ? undefined : <span className="text-muted-foreground text-sm">{roleLabel(p.role)}</span>}
                 />
               ))}
             </SettingsRows>

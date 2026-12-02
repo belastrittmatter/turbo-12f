@@ -139,6 +139,7 @@ func (e *eventEntry) seed(req string, d snapshotDoc) {
 	e.events, e.seeded, e.snapSeq = events, true, d.Seq
 	if d.Verified != nil && d.Verified.Seq > 0 && d.Verified.Seq <= d.Seq {
 		e.snapVer = *d.Verified
+		e.snapVerAt = d.Verified.At
 	}
 }
 
@@ -153,11 +154,11 @@ func (h Home) seedOne(req string, e *eventEntry) {
 }
 
 func (e *eventEntry) reset() {
-	e.events, e.seeded, e.snapSeq, e.snapVer, e.snapVerSeq = nil, false, 0, snapshotVerified{}, 0
+	e.events, e.seeded, e.snapSeq, e.snapVer, e.snapVerSeq, e.snapVerAt = nil, false, 0, snapshotVerified{}, 0, 0
 }
 
 func (h Home) persistSnapshot(req string, e *eventEntry) {
-	if !h.cachesLogs() || e.seeded || e.noSnap {
+	if !h.cachesLogs() || e.noSnap {
 		return
 	}
 	n := len(e.events)
@@ -165,8 +166,11 @@ func (h Home) persistSnapshot(req string, e *eventEntry) {
 	if v := h.verifiedLogs().get(req); v.seq > 0 && v.seq <= n && e.events[v.seq-1].Hash == v.hash {
 		ver = &snapshotVerified{Seq: v.seq, Files: v.files, At: v.at.Unix()}
 	}
+	if e.seeded && ver == nil {
+		return
+	}
 	every := h.snapshotEvery()
-	if n-e.snapSeq < every && (ver == nil || ver.Seq-e.snapVerSeq < every) {
+	if n-e.snapSeq < every && (ver == nil || ver.Seq-e.snapVerSeq < every && ver.At <= e.snapVerAt) {
 		return
 	}
 	if err := h.writeSnapshot(req, e.events, ver); err != nil {
@@ -177,7 +181,7 @@ func (h Home) persistSnapshot(req string, e *eventEntry) {
 	}
 	e.snapSeq = n
 	if ver != nil {
-		e.snapVerSeq = ver.Seq
+		e.snapVerSeq, e.snapVerAt = ver.Seq, ver.At
 	}
 }
 
@@ -199,7 +203,9 @@ ON CONFLICT (kind, key) DO UPDATE SET doc = EXCLUDED.doc, rev = documents.rev + 
 WHERE (documents.doc->>'format')::int < (EXCLUDED.doc->>'format')::int
    OR (documents.doc->>'seq')::bigint < (EXCLUDED.doc->>'seq')::bigint
    OR ((documents.doc->>'seq')::bigint = (EXCLUDED.doc->>'seq')::bigint
-       AND coalesce((documents.doc->'verified'->>'seq')::bigint, 0) < coalesce((EXCLUDED.doc->'verified'->>'seq')::bigint, 0))`,
+       AND (coalesce((documents.doc->'verified'->>'seq')::bigint, 0) < coalesce((EXCLUDED.doc->'verified'->>'seq')::bigint, 0)
+            OR coalesce((documents.doc->'verified'->>'seq')::bigint, 0) = coalesce((EXCLUDED.doc->'verified'->>'seq')::bigint, 0)
+               AND coalesce((documents.doc->'verified'->>'at')::bigint, 0) < coalesce((EXCLUDED.doc->'verified'->>'at')::bigint, 0)))`,
 		KindLogSnapshot, req, json.RawMessage(raw))
 	return err
 }

@@ -8,9 +8,11 @@ import (
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/project"
+	"github.com/huyle-gradion/turbo-12f/internal/projectenv"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
+	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
 
 func loadProjectOnStaging(repoDir string) (prod project.Project, stagingBranch string, ok bool) {
@@ -27,6 +29,17 @@ func isAdoptedExistingRepo(repoDir string, prod project.Project) bool {
 	}
 	_, err := os.Stat(project.ConfigPathIn(repoDir))
 	return os.IsNotExist(err)
+}
+
+func recordIntegrations(h record.Home, repo, projectName, req string, c rolecontext.ConfirmResult) error {
+	change, err := spec.LoadAt(repo, c.Commit, c.ChangeID)
+	if err != nil {
+		return err
+	}
+	if len(change.Integrations) == 0 {
+		return nil
+	}
+	return projectenv.Open(h).SetIntegrations(projectName, req, change.Integrations)
 }
 
 func cmdConfirm(e env, set *flag.FlagSet, args []string) error {
@@ -154,6 +167,9 @@ func cmdConfirm(e env, set *flag.FlagSet, args []string) error {
 		}
 		if name, nerr := project.NameAt(repo); nerr == nil {
 			if err := h.SetProject(*req, name); err != nil {
+				return err
+			}
+			if err := recordIntegrations(h, repo, name, *req, c); err != nil {
 				return err
 			}
 		}

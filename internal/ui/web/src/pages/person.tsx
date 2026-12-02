@@ -12,10 +12,9 @@ import { EditProfile } from "@/components/person/edit-profile"
 import { PinnedProjects } from "@/components/person/pinned"
 import { Tile } from "@/components/ui-kit"
 import { formatShort } from "@/lib/heat-map"
+import { roleLabel } from "@/lib/roles"
 import { useApp } from "@/lib/store"
 import { usePage } from "@/lib/use-page"
-
-const roleLabels = { owner: "Owner", member: "Member", viewer: "Viewer", client: "Client" } as const
 
 function Header({ d, refetch }: { d: PersonProfile; refetch: () => void }) {
   return (
@@ -62,7 +61,7 @@ function Aside({ d }: { d: PersonProfile }) {
                 <Link to={`/t/${encodeURIComponent(t.slug)}`} className="hover:bg-accent focus-visible:bg-accent -mx-2 flex items-center gap-2.5 rounded-md px-2 py-1.5 outline-none">
                   <TeamIcon icon={t.icon} name={t.name} className="size-7 text-xs" />
                   <span className="min-w-0 flex-1 truncate text-sm font-medium">{t.name}</span>
-                  <span className="text-muted-foreground text-xs">{roleLabels[t.role]}</span>
+                  <span className="text-muted-foreground text-xs">{roleLabel(t.role)}</span>
                 </Link>
               </li>
             ))}

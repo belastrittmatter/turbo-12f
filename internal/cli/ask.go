@@ -274,7 +274,7 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 	projectDir := set.String("project-dir", "", "an existing project's repository: the conversation changes it")
 	repoFlag := set.String("repo", "", "GitHub repository (owner/repo or URL) to clone/adopt and improve")
 	repoBranch := set.String("repo-branch", "", "default branch of --repo when already resolved (t12 ui passes this)")
-	projectType := set.String("type", "", "the kind of project: web-blog (default), web-app or desktop")
+	projectType := set.String("type", "", "the kind of project: web-blog (default), web-app, web-3d, freeform or desktop")
 	by := set.String("by", "", "who writes (recorded on the input; t12 ui passes the signed-in email)")
 	id := set.String("id", "", "the new conversation's id (t12 ui picks it to show the conversation at once); empty is a fresh one")
 	issueFile := set.String("issue-file", "", "JSON snapshot of a pre-fetched GitHub issue (t12 ui passes this)")

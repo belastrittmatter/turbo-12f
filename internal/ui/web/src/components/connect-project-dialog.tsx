@@ -46,8 +46,7 @@ function ConnectProjectDialogForm({
   defaultTeam?: string
 }) {
   const teamsRaw = useApp((s) => s.home?.teams)
-  const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
-  const teams = useMemo(() => (teamsRaw ?? []).filter((t) => operator || t.role === "owner" || t.role === "member"), [teamsRaw, operator])
+  const teams = useMemo(() => (teamsRaw ?? []).filter((t) => t.caps?.run ?? (t.role === "admin" || t.role === "developer")), [teamsRaw])
   const [chosenTeam, setChosenTeam] = useState(defaultTeam ?? "")
   const selectedTeam = teams.some((t) => t.slug === chosenTeam) ? chosenTeam : (teams[0]?.slug ?? "")
   const [mode, setMode] = useState<ConnectMode>(initialMode)

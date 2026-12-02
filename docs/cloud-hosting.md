@@ -14,8 +14,8 @@ Run `turbo-12f` with zero local machine limits:
    ./scripts/cloud-setup.sh cone-labs
    ```
    By hand: `gh secret set DATABASE_URL --repo <T12_WORKFLOW_REPO>` and `gh secret set T12_PROJECT_ENV_KEY --repo <T12_WORKFLOW_REPO>`. The worker refuses to start without `DATABASE_URL`.
-2. Per-person credentials: runs use the credentials of the person who asked, which each person connects under **Connections** ([hosting.md](hosting.md#your-connections)). Nothing about them goes into the workflow inputs. Add the GitHub App's `T12_GITHUB_CLIENT_ID` and `T12_GITHUB_CLIENT_SECRET` as secrets on `T12_WORKFLOW_REPO` so the worker can refresh GitHub tokens. Steps 2 (the factory's own `agy` sign-in) and 3 (`T12_GH_TOKEN`) below are only the **factory-wide fallback**: they take effect only when the repository variable `T12_SHARED_CREDENTIALS` is `1` (and `T12_SHARED_CREDENTIALS=1` on Vercel).
-   Export your `agy` Google OAuth tokens into GitHub Actions secrets on `T12_WORKFLOW_REPO` (fallback):
+2. Per-person credentials: runs use the credentials of the person who asked, which each person connects under **Connections** ([hosting.md](hosting.md#your-connections)). Nothing about them goes into the workflow inputs. Add the GitHub App's `T12_GITHUB_CLIENT_ID` and `T12_GITHUB_CLIENT_SECRET` as secrets on `T12_WORKFLOW_REPO` so the worker can refresh GitHub tokens. Step 3 (`T12_GH_TOKEN`) below is only the **factory-wide GitHub fallback**: it takes effect only when the repository variable `T12_SHARED_CREDENTIALS` is `1` (and `T12_SHARED_CREDENTIALS=1` on Vercel). Step 2's `agy` sign-in is never lent to a person's run; it serves only the docs chat, which has no person.
+   Export your `agy` Google OAuth tokens into GitHub Actions secrets on `T12_WORKFLOW_REPO` (the docs chat only):
    ```sh
    ./scripts/cloud-setup.sh --agy-oauth cone-labs
    ```
@@ -37,6 +37,12 @@ Run `turbo-12f` with zero local machine limits:
    `T12_R2_SECRET_ACCESS_KEY`). New files then go to the bucket and only their row stays in Neon; run
    `t12 db move-blobs` once (with the same variables and `DATABASE_URL`) to move the files stored before, then
    `VACUUM blob_chunks`. Without the secret, files stay in the database as before.
+9. Recommended, **watch the transfer**: the Usage page and every worker run's summary show the month's Neon transfer
+   against the 5 GB allowance, amber from 60 % and red from 85 %. Set `NEON_API_KEY` (a Neon API key; Vercel and the
+   `T12_WORKFLOW_REPO` secret) and `NEON_PROJECT_ID` (Vercel and the repository variable) to show Neon's own figure;
+   without them it is the factory's own count, which misses reads from outside the factory. When it nears the limit,
+   `scripts/db-cutover.sh --from REF --to REF --yes` copies the database into a fresh one and verifies the copy (see
+   the header of the script); then point `DATABASE_URL` at the new database.
 
 ## Trade-offs & Notes
 
@@ -88,3 +94,13 @@ When an Analyzer or Engineer escalates an ambiguous decision during a cloud run,
 - **GitHub Kanban & BA/PM Issue Templates:** During cloud runs, the worker syncs GitHub Milestones (`Sprint 1`, ...) and per-lane Issues with Kanban status labels (`status:backlog`, `status:in-progress`, `status:in-qc`, `status:in-review`, `status:blocked`, `status:done`). Commit `.t12/issue-template.md` in the project repo to customize the BA/PM template placeholders (`{{title}}`, `{{story}}`, `{{acceptance_criteria}}`, `{{sprint}}`, `{{lane}}`, `{{request_id}}`, `{{plan_ref}}`, `{{depends_on}}`, `{{notes}}`).
 - **Tracked Per-Lane Pull Requests:** Every active or merged lane pushes branch `t12/<request>/<lane>` and opens a PR into `staging` containing `Closes #<issue>` plus its QC and code-review verdict summary.
 - **Progress Reports:** Dispatch `t12-worker.yml` with `action: progress-report` (optionally `args_json: {"comment_issue":"<plan-issue-number>"}`) to aggregate open/merged PRs and issues by Sprint into Markdown and store the snapshot in the database (files scope `reports`).
+
+## Chat in its own Neon project (optional)
+
+Set `T12_CHAT_DATABASE_URL` (the pooled connection string of a second Neon project) on Vercel or the UI host and the conversation chat keeps working when `DATABASE_URL` is down or over its quota:
+
+- The transcript (what people write, the factory's replies and questions) is copied into the chat database each time a conversation page loads. Reading a conversation, and writing in it, then works from the chat database alone for people the factory database confirmed in the last 6 hours (it keeps a hash of their session, never the cookie). Everything else on the site needs `DATABASE_URL`.
+- A message written while the factory database cannot be reached is saved in the chat database, shown in the conversation as queued, and handed to the factory once, when it answers again. Pictures and starting a new conversation still need the factory.
+- Without `T12_CHAT_DATABASE_URL` nothing changes: the chat lives in `DATABASE_URL`.
+
+Setup: create the Neon project, set `T12_CHAT_DATABASE_URL` where the UI runs (the worker does not need it), run `t12 db migrate` (it migrates both databases) and `t12 db copy-chat` once to copy the existing transcripts; both are safe to repeat.

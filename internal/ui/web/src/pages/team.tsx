@@ -1,11 +1,11 @@
 import { WarningCircle } from "@phosphor-icons/react"
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useState, type FormEvent } from "react"
 import { Navigate, useLocation, useNavigate, useParams } from "react-router"
 
 import { api } from "@/api/client"
-import type { AccessPage, TeamPage } from "@/api/types"
+import type { TeamPage } from "@/api/types"
 import { AskAccess } from "@/components/account/team/ask-access"
-import { TeamHeader, TeamTabs, type TeamTab } from "@/components/account/team/header"
+import { TeamHeader } from "@/components/account/team/header"
 import { TeamOverview } from "@/components/account/team/overview"
 import { TeamPeople } from "@/components/account/team/people"
 import { Alert, AlertDescription } from "@/components/optics/alert"
@@ -72,7 +72,7 @@ export function CreateTeamDialog({
         <form onSubmit={(e) => void submit(e)} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>Create team</DialogTitle>
-            <DialogDescription>A team keeps its projects and the people who work on them together. You become its owner.</DialogDescription>
+            <DialogDescription>A team keeps its projects and the people who work on them together. You become its admin.</DialogDescription>
           </DialogHeader>
           {error && (
             <Alert variant="destructive">
@@ -172,10 +172,9 @@ export function TeamSetupPageView() {
 export function TeamDetailPageView() {
   const { team = "" } = useParams()
   const { pathname } = useLocation()
-  const tab: TeamTab = pathname.replace(/\/+$/, "").endsWith("/people") ? "people" : "overview"
-  useTopBarViewSwitch(tab === "overview")
+  const people = pathname.replace(/\/+$/, "").endsWith("/people")
+  useTopBarViewSwitch(!people)
   const page = usePage<TeamPage>(`/api/t/${encodeURIComponent(team)}`, 8000)
-  const isOperator = useApp((s) => (s.session?.signedIn ? s.session.operator : false))
   const refetch = page.refetch
 
   const syncAfterMutation = useCallback(async () => {
@@ -197,23 +196,17 @@ export function TeamDetailPageView() {
         {(d) => (
           <>
             <TeamHeader key={d.slug} d={d} syncAfterMutation={syncAfterMutation} />
-            {tab === "overview" && <TeamActivity slug={d.slug} name={d.name} />}
-            <TeamTabs slug={d.slug} active={tab} />
-            {tab === "overview" ? (
-              <TeamOverview key={d.slug} d={d} syncAfterMutation={syncAfterMutation} />
-            ) : isOperator ? (
-              <OperatorAccess>{(access) => <TeamPeople d={d} access={access} syncAfterMutation={syncAfterMutation} />}</OperatorAccess>
+            {people ? (
+              <TeamPeople d={d} syncAfterMutation={syncAfterMutation} />
             ) : (
-              <TeamPeople d={d} access={null} syncAfterMutation={syncAfterMutation} />
+              <>
+                <TeamActivity slug={d.slug} name={d.name} />
+                <TeamOverview key={d.slug} d={d} syncAfterMutation={syncAfterMutation} />
+              </>
             )}
           </>
         )}
       </Loaded>
     </PageBody>
   )
-}
-
-function OperatorAccess({ children }: { children: (access: { data: AccessPage | null; refetch: () => void }) => ReactNode }) {
-  const access = usePage<AccessPage>("/api/access", 10000)
-  return <>{children({ data: access.data, refetch: access.refetch })}</>
 }

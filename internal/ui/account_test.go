@@ -78,11 +78,11 @@ func TestDeleteAccountEndpointConfirmsAndRefusesLastOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range []string{"lead@example.com", "dev@example.com"} {
-		if _, _, err := f.acc.InviteTeamMember(f.op, wt.Slug, e, access.TeamMember, access.InviteOptions{Password: "member-pass-123"}); err != nil {
+		if _, _, err := f.acc.InviteTeamMember(f.op, wt.Slug, e, access.TeamDeveloper, access.InviteOptions{Password: "member-pass-123"}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := f.acc.SetTeamMemberRole(f.op, wt.Slug, "lead@example.com", access.TeamOwner); err != nil {
+	if err := f.acc.SetTeamMemberRole(f.op, wt.Slug, "lead@example.com", access.TeamAdmin); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.acc.RemoveTeamMember(f.op, wt.Slug, "op@example.com"); err != nil {
@@ -103,7 +103,7 @@ func TestDeleteAccountEndpointConfirmsAndRefusesLastOwner(t *testing.T) {
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("last-owner delete = %d %s, want 409", rec.Code, rec.Body.String())
 	}
-	if msg := errorOf(t, rec); !strings.Contains(msg, "only owner of team Studio") || !strings.Contains(msg, "1 other member") {
+	if msg := errorOf(t, rec); !strings.Contains(msg, "only admin of team Studio") || !strings.Contains(msg, "1 other member") {
 		t.Fatalf("refusal message = %q", msg)
 	}
 	if f.user(t, "lead@example.com").Email == "" {
@@ -116,11 +116,11 @@ func TestDeleteAccountEndpointConfirmsAndRefusesLastOwner(t *testing.T) {
 	if err := json.Unmarshal(page.Body.Bytes(), &settings); err != nil {
 		t.Fatal(err)
 	}
-	if len(settings.DeleteBlockers) != 1 || len(settings.Teams) != 1 || settings.Teams[0].Role != access.TeamOwner || settings.Handle != "lead" {
+	if len(settings.DeleteBlockers) != 1 || len(settings.Teams) != 1 || settings.Teams[0].Role != access.TeamAdmin || settings.Handle != "lead" {
 		t.Fatalf("settings page = %+v", settings)
 	}
 
-	if err := f.acc.SetTeamMemberRole(f.op, wt.Slug, "dev@example.com", access.TeamOwner); err != nil {
+	if err := f.acc.SetTeamMemberRole(f.user(t, "lead@example.com"), wt.Slug, "dev@example.com", access.TeamAdmin); err != nil {
 		t.Fatal(err)
 	}
 	rec = postForm(f.srv.deleteAccount, "/api/account/delete", v, url.Values{"confirm": {"lead"}}, nil)
@@ -144,7 +144,7 @@ func TestTeamPeopleEndpointsRemoveRevokeAndInviteByHandle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.acc.InviteTeamMember(f.op, wt.Slug, "ada@example.com", access.TeamMember, access.InviteOptions{Password: "member-pass-123"}); err != nil {
+	if _, _, err := f.acc.InviteTeamMember(f.op, wt.Slug, "ada@example.com", access.TeamDeveloper, access.InviteOptions{Password: "member-pass-123"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.acc.SetHandle(f.user(t, "ada@example.com"), "ada"); err != nil {
@@ -157,7 +157,7 @@ func TestTeamPeopleEndpointsRemoveRevokeAndInviteByHandle(t *testing.T) {
 	v := viewer{User: f.op}
 	slug := map[string]string{"team": other.Slug}
 
-	rec := postForm(f.srv.inviteTeamMember, "/api/t/other/members/invite", v, url.Values{"email": {"@ada"}, "role": {"viewer"}}, slug)
+	rec := postForm(f.srv.inviteTeamMember, "/api/t/other/members/invite", v, url.Values{"email": {"@ada"}, "role": {"pm"}}, slug)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("invite by handle = %d %s", rec.Code, rec.Body.String())
 	}
@@ -212,7 +212,7 @@ func TestTeamPeopleEndpointsRemoveRevokeAndInviteByHandle(t *testing.T) {
 	}
 	st, _ := f.acc.Read()
 	got := st.Workspaces[other.Slug].Members
-	if len(got) != 1 || got["op@example.com"] != access.TeamOwner {
+	if len(got) != 1 || got["op@example.com"] != access.TeamAdmin {
 		t.Fatalf("members after removals = %v", got)
 	}
 	if st.Workspaces[wt.Slug].Members["ada@example.com"] == "" {

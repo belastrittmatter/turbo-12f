@@ -37,7 +37,7 @@ func TestAnyAccountCreatesTeamAndBecomesOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.InviteTeamMember(op, seed.Slug, "dana@example.com", TeamMember, InviteOptions{Password: "dana-pass-1234"}); err != nil {
+	if _, _, err := s.InviteTeamMember(op, seed.Slug, "dana@example.com", TeamDeveloper, InviteOptions{Password: "dana-pass-1234"}); err != nil {
 		t.Fatal(err)
 	}
 	danaUser := userOf(t, s, "dana@example.com")
@@ -59,7 +59,7 @@ func TestAnyAccountCreatesTeamAndBecomesOwner(t *testing.T) {
 		t.Fatalf("unknown account CreateTeam: %v, want ErrDenied", err)
 	}
 	st, _ := s.Read()
-	if st.Workspaces["studio"].Members["dana@example.com"] != TeamOwner {
+	if st.Workspaces["studio"].Members["dana@example.com"] != TeamAdmin {
 		t.Fatalf("creator is not owner: %+v", st.Workspaces["studio"].Members)
 	}
 }
@@ -67,14 +67,14 @@ func TestAnyAccountCreatesTeamAndBecomesOwner(t *testing.T) {
 func TestOwnerInvitesNewAddressOnlyWhenAllowed(t *testing.T) {
 	s, op := newAccountStore(t)
 	wt, _ := s.CreateTeam(op, "", "Core", "")
-	if _, _, err := s.InviteTeamMember(op, wt.Slug, "lead@example.com", TeamOwner, InviteOptions{Password: "lead-pass-1234"}); err != nil {
+	if _, _, err := s.InviteTeamMember(op, wt.Slug, "lead@example.com", TeamAdmin, InviteOptions{Password: "lead-pass-1234"}); err != nil {
 		t.Fatal(err)
 	}
 	lead := userOf(t, s, "lead@example.com")
-	if _, _, err := s.InviteTeamMember(lead, wt.Slug, "new@example.com", TeamMember, InviteOptions{}); !errors.Is(err, ErrDenied) {
+	if _, _, err := s.InviteTeamMember(lead, wt.Slug, "new@example.com", TeamDeveloper, InviteOptions{}); !errors.Is(err, ErrDenied) {
 		t.Fatalf("owner invite of new address without mail: %v, want ErrDenied", err)
 	}
-	link, _, err := s.InviteTeamMember(lead, wt.Slug, "new@example.com", TeamMember, InviteOptions{AllowCreate: true})
+	link, _, err := s.InviteTeamMember(lead, wt.Slug, "new@example.com", TeamDeveloper, InviteOptions{AllowCreate: true})
 	if err != nil || link == "" {
 		t.Fatalf("owner invite with AllowCreate: link=%q err=%v", link, err)
 	}
@@ -92,7 +92,7 @@ func TestOwnerInvitesNewAddressOnlyWhenAllowed(t *testing.T) {
 	if _, pending := st.Workspaces[wt.Slug].Invites["lead@example.com"]; !pending {
 		t.Fatal("someone else's invite was cleared by an unrelated sign-in")
 	}
-	if st.Workspaces[wt.Slug].Members["new@example.com"] != TeamMember {
+	if st.Workspaces[wt.Slug].Members["new@example.com"] != TeamDeveloper {
 		t.Fatal("accepted invitee lost membership")
 	}
 }
@@ -100,7 +100,7 @@ func TestOwnerInvitesNewAddressOnlyWhenAllowed(t *testing.T) {
 func TestRevokeTeamInviteDropsPendingAccount(t *testing.T) {
 	s, op := newAccountStore(t)
 	wt, _ := s.CreateTeam(op, "", "Core", "")
-	link, _, err := s.InviteTeamMember(op, wt.Slug, "ghost@example.com", TeamMember, InviteOptions{})
+	link, _, err := s.InviteTeamMember(op, wt.Slug, "ghost@example.com", TeamDeveloper, InviteOptions{})
 	if err != nil || link == "" {
 		t.Fatalf("invite: %q %v", link, err)
 	}
@@ -126,11 +126,11 @@ func TestRemoveTeamMemberKeepsLastOwner(t *testing.T) {
 	s, op := newAccountStore(t)
 	wt, _ := s.CreateTeam(op, "", "Core", "")
 	for _, e := range []string{"a@example.com", "b@example.com"} {
-		if _, _, err := s.InviteTeamMember(op, wt.Slug, e, TeamMember, InviteOptions{Password: "member-pass-123"}); err != nil {
+		if _, _, err := s.InviteTeamMember(op, wt.Slug, e, TeamDeveloper, InviteOptions{Password: "member-pass-123"}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := s.SetTeamMemberRole(op, wt.Slug, "a@example.com", TeamOwner); err != nil {
+	if err := s.SetTeamMemberRole(op, wt.Slug, "a@example.com", TeamAdmin); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetTeamMemberRole(op, wt.Slug, "b@example.com", ""); !errors.Is(err, ErrBadInput) {
@@ -158,11 +158,11 @@ func TestDeleteAccountRemovesMembershipsAndRefusesLastOwner(t *testing.T) {
 	s, op := newAccountStore(t)
 	wt, _ := s.CreateTeam(op, "", "Core", "")
 	for _, e := range []string{"lead@example.com", "dev@example.com"} {
-		if _, _, err := s.InviteTeamMember(op, wt.Slug, e, TeamMember, InviteOptions{Password: "member-pass-123"}); err != nil {
+		if _, _, err := s.InviteTeamMember(op, wt.Slug, e, TeamDeveloper, InviteOptions{Password: "member-pass-123"}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := s.SetTeamMemberRole(op, wt.Slug, "lead@example.com", TeamOwner); err != nil {
+	if err := s.SetTeamMemberRole(op, wt.Slug, "lead@example.com", TeamAdmin); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.RemoveTeamMember(op, wt.Slug, "op@example.com"); err != nil {
@@ -172,24 +172,24 @@ func TestDeleteAccountRemovesMembershipsAndRefusesLastOwner(t *testing.T) {
 	if _, err := s.SaveProfile(lead.Email, UserProfile{DisplayName: "Lead"}, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.ShareProject(op, "billing", "dev@example.com", Viewer); err != nil {
+	if _, _, err := s.ShareProject(op, "billing", "dev@example.com", TeamPM); err != nil {
 		t.Fatal(err)
 	}
 
 	st, _ := s.Read()
 	blockers := st.DeleteBlockers(lead.Email)
-	if len(blockers) != 1 || !strings.Contains(blockers[0], "only owner of team Core") || !strings.Contains(blockers[0], "1 other member") {
+	if len(blockers) != 1 || !strings.Contains(blockers[0], "only admin of team Core") || !strings.Contains(blockers[0], "1 other member") {
 		t.Fatalf("blockers = %q", blockers)
 	}
 	err := s.DeleteAccount(lead)
-	if !errors.Is(err, ErrBadInput) || !strings.Contains(err.Error(), "only owner of team Core") {
+	if !errors.Is(err, ErrBadInput) || !strings.Contains(err.Error(), "only admin of team Core") {
 		t.Fatalf("last-owner delete: %v, want ErrBadInput naming the team", err)
 	}
 	if st := mustRead(t, s); !slices.ContainsFunc(st.Users, func(u User) bool { return u.Email == "lead@example.com" }) {
 		t.Fatal("refused delete still removed the account")
 	}
 
-	if err := s.SetTeamMemberRole(lead, wt.Slug, "dev@example.com", TeamOwner); err != nil {
+	if err := s.SetTeamMemberRole(lead, wt.Slug, "dev@example.com", TeamAdmin); err != nil {
 		t.Fatal(err)
 	}
 	devID, _, err := s.SignInPassword("dev@example.com", "member-pass-123")
@@ -246,7 +246,7 @@ func mustRead(t *testing.T, s Store) State {
 func TestHandlesAreUniqueAndLookedUp(t *testing.T) {
 	s, op := newAccountStore(t)
 	wt, _ := s.CreateTeam(op, "", "Core", "")
-	if _, _, err := s.InviteTeamMember(op, wt.Slug, "dev@example.com", TeamMember, InviteOptions{Password: "member-pass-123"}); err != nil {
+	if _, _, err := s.InviteTeamMember(op, wt.Slug, "dev@example.com", TeamDeveloper, InviteOptions{Password: "member-pass-123"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetHandle(op, "@Ada"); err != nil {

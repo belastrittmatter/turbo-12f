@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/integrations"
 	"github.com/huyle-gradion/turbo-12f/internal/skillmap"
 )
 
@@ -48,8 +49,8 @@ func TestTheReadinessCheckNamesAChangedPinAndAMissingSkill(t *testing.T) {
 
 func TestForContextFiltersConditionalSkillsAndPreservesFor(t *testing.T) {
 	allText, allItems, err := skillmap.For("engineer")
-	if err != nil || len(allItems) != 4 || !strings.Contains(allText, "### Skill: frontend-design") || !strings.Contains(allText, "### Skill: pick-ui-library") {
-		t.Fatalf("For(engineer) = %v, %d items, want all 4 including UI skills", err, len(allItems))
+	if err != nil || len(allItems) != 5 || !strings.Contains(allText, "### Skill: frontend-design") || !strings.Contains(allText, "### Skill: pick-ui-library") || !strings.Contains(allText, "### Skill: integrations") {
+		t.Fatalf("For(engineer) = %v, %d items, want all 5 including the UI and integrations skills", err, len(allItems))
 	}
 
 	nonUIText, nonUIItems, err := skillmap.ForContext("engineer", []string{"cli"})
@@ -70,5 +71,13 @@ func TestForContextFiltersConditionalSkillsAndPreservesFor(t *testing.T) {
 	uiText, uiItems, err := skillmap.ForContext("engineer", []string{"ui"})
 	if err != nil || len(uiItems) != 4 || !strings.Contains(uiText, "### Skill: frontend-design") || !strings.Contains(uiText, "### Skill: pick-ui-library") {
 		t.Fatalf("ForContext(engineer, ui) = %v, %d items, want all 4 including UI skills", err, len(uiItems))
+	}
+
+	intText, intItems, err := skillmap.ForContext("engineer", []string{integrations.Tag})
+	if err != nil || len(intItems) != 3 || !strings.Contains(intText, "### Skill: integrations") || strings.Contains(intText, "### Skill: frontend-design") {
+		t.Fatalf("ForContext(engineer, integrations) = %v, %d items, want the 2 untagged skills and integrations", err, len(intItems))
+	}
+	if strings.Contains(nonUIText, "### Skill: integrations") || strings.Contains(uiText, "### Skill: integrations") {
+		t.Error("a lane whose spec has no integrations must not get the integrations skill")
 	}
 }

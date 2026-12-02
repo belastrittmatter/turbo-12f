@@ -23,6 +23,7 @@ type Site struct {
 	Project   hosting.Project
 	Domain    string
 	Databases map[string]string
+	Secrets   map[string]string
 }
 
 type Published struct {
@@ -60,7 +61,7 @@ func (cloudflareProvider) Name() string       { return "cloudflare" }
 func (cloudflareProvider) ServesServer() bool { return true }
 
 func (p cloudflareProvider) Publish(ctx context.Context, s Site) (Published, error) {
-	r, err := p.ops.DeployCloudflare(ctx, p.acct, hosting.CloudflareDeploy{Name: s.Name, Dist: s.Dist, Project: s.Project, D1Names: s.Databases, Domain: s.Domain})
+	r, err := p.ops.DeployCloudflare(ctx, p.acct, hosting.CloudflareDeploy{Name: s.Name, Dist: s.Dist, Project: s.Project, D1Names: s.Databases, Domain: s.Domain, Secrets: s.Secrets})
 	return Published{URL: r.URL, Note: r.Note}, err
 }
 

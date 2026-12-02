@@ -40,7 +40,7 @@ func TestAgentListsAllHarnessesModelsAndAvailability(t *testing.T) {
 func TestNotificationsStatePersistsPerUserAcrossHomeRequests(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
-	ed := a.member(op, "ed@example.com", "bakery-blog", "editor")
+	ed := a.member(op, "ed@example.com", "bakery-blog", "developer")
 
 	if rec := a.post("/api/r/"+bakeryReq+"/bugbash/invite", url.Values{"email": {"lan@example.com"}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("bugbash invite op = %d %s", rec.Code, rec.Body.String())
@@ -118,21 +118,21 @@ func TestNotificationsStatePersistsPerUserAcrossHomeRequests(t *testing.T) {
 func TestArchiveRestoreAndDeleteProjectLifecycle(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
-	editor := a.member(op, "ed@example.com", "bakery-blog", "editor")
+	editor := a.member(op, "ed@example.com", "bakery-blog", "developer")
 
 	// Create a local project strictly inside Home.Dir so delete cleans its repo clone.
 	initRes, err := devops.InitLocalProject(a.home, devops.InitOptions{Slug: "temp-blog", ProjectType: "web-blog"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = a.member(op, "ed2@example.com", "temp-blog", "editor")
+	_ = a.member(op, "ed2@example.com", "temp-blog", "developer")
 
 	// Non-operator cannot archive or delete.
 	if rec := a.post("/api/p/bakery-blog/archive", url.Values{"archived": {"1"}}, editor); rec.Code != http.StatusForbidden {
 		t.Fatalf("editor archive = %d, want 403", rec.Code)
 	}
-	if rec := a.post("/api/p/temp-blog/delete", url.Values{"confirmName": {"temp-blog"}}, editor); rec.Code != http.StatusForbidden {
-		t.Fatalf("editor delete = %d, want 403", rec.Code)
+	if rec := a.post("/api/p/temp-blog/delete", url.Values{"confirmName": {"temp-blog"}}, editor); rec.Code != http.StatusNotFound {
+		t.Fatalf("a developer of another project deleting temp-blog = %d, want 404", rec.Code)
 	}
 
 	// Archive hides from /api/projects, moves to archivedProjects on /api/home, blocks starting conversations.
@@ -206,12 +206,12 @@ func TestArchiveRestoreAndDeleteProjectLifecycle(t *testing.T) {
 func TestAccessKnownContactsProjectInviteTailscaleAndSelfUnlink(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
-	_ = a.member(op, "ed@example.com", "bakery-blog", "editor")
+	_ = a.member(op, "ed@example.com", "bakery-blog", "developer")
 
 	// Operator invites with Tailscale handle from /api/p/{project}/access/invite.
 	if rec := a.post("/api/p/bakery-blog/access/invite", url.Values{
 		"email":     {"mate@example.com"},
-		"level":     {"viewer"},
+		"level":     {"pm"},
 		"tailscale": {"mate@github"},
 	}, op); rec.Code != http.StatusOK {
 		t.Fatalf("project invite with tailscale = %d %s", rec.Code, rec.Body.String())

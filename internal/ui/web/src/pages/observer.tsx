@@ -1,6 +1,5 @@
 import { Eye, EyeClosed } from "@phosphor-icons/react"
 import { useState } from "react"
-import { useSearchParams } from "react-router"
 
 import { setObserver, useApprovals, useObserver } from "@/api/observer"
 import type { ObserverPage } from "@/api/types"
@@ -8,6 +7,8 @@ import { ObserverHistory } from "@/components/account/observer-history"
 import { ObserverScope } from "@/components/account/observer-scope"
 import { CommandApprovals, RequestLink } from "@/components/command-approvals"
 import { Section } from "@/components/evidence/frame"
+import { Learned } from "@/components/observer-profile/learned"
+import { YourProfile } from "@/components/observer-profile/your-profile"
 import { ObserverStatusDot, observerKinds, observerStatusLook } from "@/components/observer-shared"
 import { Button } from "@/components/optics/button"
 import { toast } from "@/components/optics/sonner"
@@ -16,36 +17,6 @@ import { MetricCell, MetricRow, Tile } from "@/components/ui-kit"
 import { formatAgoAt } from "@/lib/format"
 import { useApp } from "@/lib/store"
 import { cn } from "@/lib/utils"
-import { ProfileWizard } from "@/pages/profile"
-
-type Tab = "activity" | "profile"
-
-const tabs: { id: Tab; label: string }[] = [
-  { id: "activity", label: "Activity" },
-  { id: "profile", label: "Observer profile" },
-]
-
-function TabBar({ active, onSelect }: { active: Tab; onSelect: (t: Tab) => void }) {
-  return (
-    <div role="tablist" aria-label="Observer sections" className="mb-6 flex gap-5 border-b">
-      {tabs.map((t) => (
-        <button
-          key={t.id}
-          type="button"
-          role="tab"
-          aria-selected={active === t.id}
-          onClick={() => onSelect(t.id)}
-          className={cn(
-            "focus-visible:ring-ring/50 -mb-px border-b-2 py-2.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2",
-            active === t.id ? "border-primary text-foreground" : "text-muted-foreground hover:text-foreground border-transparent",
-          )}
-        >
-          {t.label}
-        </button>
-      ))}
-    </div>
-  )
-}
 
 function Watching({ data, operator }: { data: ObserverPage; operator: boolean }) {
   const [editing, setEditing] = useState(false)
@@ -87,19 +58,10 @@ function Watching({ data, operator }: { data: ObserverPage; operator: boolean })
 }
 
 export function ObserverPageView() {
-  const [params, setParams] = useSearchParams()
-  const tab: Tab = params.get("tab") === "profile" ? "profile" : "activity"
   const observer = useObserver()
   const approvals = useApprovals()
   const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
   const [toggling, setToggling] = useState(false)
-
-  const selectTab = (next: Tab) => {
-    const nextParams = new URLSearchParams(params)
-    if (next === "activity") nextParams.delete("tab")
-    else nextParams.set("tab", "profile")
-    setParams(nextParams, { replace: true })
-  }
 
   const data = observer.data
   const pending = approvals.data?.pending ?? []
@@ -130,8 +92,9 @@ export function ObserverPageView() {
     <PageBody>
       <PageHeader
         title="Observer"
+        description="Decides for you in the projects it watches, the way you would."
         actions={
-          tab === "activity" && operator && data ? (
+          operator && data ? (
             <Button type="button" variant={data.on ? "outline" : "default"} disabled={toggling || (!data.on && nothingToWatch)} onClick={() => void toggleMaster()}>
               {data.on ? <EyeClosed aria-hidden /> : <Eye aria-hidden />}
               {data.on ? "Turn off Observer" : "Watch all projects"}
@@ -139,13 +102,7 @@ export function ObserverPageView() {
           ) : undefined
         }
       />
-      <TabBar active={tab} onSelect={selectTab} />
-
-      {tab === "profile" ? (
-        <div className="mx-auto max-w-3xl">
-          <ProfileWizard mode="settings" />
-        </div>
-      ) : !data ? (
+      {!data ? (
         observer.error ? (
           <p role="alert" className="text-danger text-sm">
             Could not load Observer: {observer.error.message}
@@ -161,6 +118,10 @@ export function ObserverPageView() {
             </Section>
           )}
           <Watching data={data} operator={operator} />
+          <div className="grid items-start gap-4 @4xl/main:grid-cols-2">
+            <YourProfile />
+            <Learned />
+          </div>
           <Tile id="observer-decisions" title="Decisions" meta={data.log.length > 0 ? data.log.length : undefined}>
             <ObserverHistory log={data.log} />
           </Tile>

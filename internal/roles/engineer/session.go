@@ -13,6 +13,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/agyrpc"
 	"github.com/huyle-gradion/turbo-12f/internal/approvals"
 	"github.com/huyle-gradion/turbo-12f/internal/docs"
+	"github.com/huyle-gradion/turbo-12f/internal/integrations"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
@@ -277,10 +278,14 @@ func (r *run) realSpec(spec *omprpc.Spec, n int, transcript string, ask approval
 }
 
 func contextTags(in Input) []string {
+	var tags []string
 	if hasUIContext(in) {
-		return []string{"ui"}
+		tags = append(tags, "ui")
 	}
-	return nil
+	if in.Integrations {
+		tags = append(tags, integrations.Tag)
+	}
+	return tags
 }
 
 func hasUIContext(in Input) bool {

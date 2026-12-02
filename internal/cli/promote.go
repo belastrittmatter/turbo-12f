@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"flag"
 	"fmt"
-	"os"
 
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -33,7 +32,7 @@ func cmdPromote(e env, set *flag.FlagSet, args []string) error {
 		return err
 	}
 	branch := cmp.Or(*ref, b.Project.Branches.Main, project.DefaultMainBranch)
-	res, err := devops.Promote(h, devops.PromoteSpec{Request: *req, Project: b.Project.Name, RepoDir: b.Repo, Ref: branch, Deployer: devops.AccountFromEnv(os.Getenv).Deployer(b.Project.Name, b.Repo)})
+	res, err := devops.Promote(h, devops.PromoteSpec{Request: *req, Project: b.Project.Name, RepoDir: b.Repo, Ref: branch, Deployer: devops.DeployerFor(h, b.Project.Name, b.Repo)})
 	if err != nil {
 		return err
 	}

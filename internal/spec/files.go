@@ -44,6 +44,10 @@ func Files(c Change) []File {
 		raw, _ := json.MarshalIndent(c.Attachments, "", "  ")
 		files = append(files, File{"attachments.json", string(raw) + "\n"})
 	}
+	if len(c.Integrations) > 0 {
+		raw, _ := json.MarshalIndent(c.Integrations, "", "  ")
+		files = append(files, File{"integrations.json", string(raw) + "\n"})
+	}
 	slices.SortFunc(files, func(a, b File) int { return cmp.Compare(a.Path, b.Path) })
 	return files
 }

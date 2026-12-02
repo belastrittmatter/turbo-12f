@@ -15,7 +15,7 @@ afterEach(() => {
 const conversation: ConversationPage = {
   id: "r1",
   project: "shop",
-  access: { editor: true, acceptor: true, run: true },
+  access: { editor: true, acceptor: true, run: true, signOff: true, manage: true },
   detailed: false,
   title: "Add a basket",
   fullTitle: "Add a basket",
@@ -103,6 +103,64 @@ test("the composer takes the chat's width, level with the blocks above it, and t
   expect(classes).toContain("pl-0")
   expect(classes.filter((c) => /(^|:)pr-/.test(c))).toEqual(["pr-[calc(var(--chat-scrollbar,0px)+1rem)]"])
   expect(screen.queryByRole("navigation", { name: "Conversation journey" })).toBeNull()
+})
+
+test("without the run permission the chatbox is off with the reason, and the server's reason is shown as given", async () => {
+  renderConversation({ ...conversation, access: { editor: true, acceptor: true, run: false, signOff: true, manage: false, role: "pm", reason: "Your role (PM) can't send to the factory. Ask an admin for Developer." } })
+  await act(async () => {})
+  expect(await screen.findByText("Your role (PM) can't send to the factory. Ask an admin for Developer.")).toBeTruthy()
+  expect((screen.getByRole("textbox", { name: "Your answer" }) as HTMLInputElement).disabled).toBe(true)
+  expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true)
+})
+
+test("a role that can run keeps the chatbox on and shows no reason", async () => {
+  renderConversation({ ...conversation, access: { editor: true, acceptor: true, run: true, signOff: true, manage: false, role: "developer" } })
+  await act(async () => {})
+  expect((await screen.findByRole("textbox", { name: "Your answer" }) as HTMLInputElement).disabled).toBe(false)
+  expect(screen.queryByText(/can't send to the factory/)).toBeNull()
+})
+
+const queuedChat: ConversationPage = {
+  ...conversation,
+  messages: [
+    { from: "person", text: "Add a basket", turn: 1, writer: "You", ts: 1000 },
+    { from: "factory", text: "What should the basket hold?", turn: 1, writer: "The factory", ts: 1010 },
+    { from: "person", text: "Books and bread", turn: 2, writer: "You", ts: 1020, delivery: "queued" },
+    { from: "person", text: "Never mind", turn: 3, writer: "You", ts: 1030, delivery: "failed" },
+  ],
+}
+
+test("a message the factory has not taken is marked queued, or not sent when it was refused", async () => {
+  renderConversation(queuedChat)
+  await act(async () => {})
+  const marks = [...document.querySelectorAll('[data-mark="delivery"]')]
+  expect(marks.map((m) => [m.getAttribute("data-delivery"), m.textContent])).toEqual([
+    ["queued", "Queued"],
+    ["failed", "Not sent"],
+  ])
+  expect(marks[1]?.className).toContain("text-destructive")
+  expect(marks[0]?.className).not.toContain("text-destructive")
+})
+
+test("offline, a banner says chat still works, the words still send, and the factory's extras are off", async () => {
+  const post = vi.spyOn(api, "post").mockResolvedValue({} as never)
+  renderConversation({ ...queuedChat, offline: true })
+  await act(async () => {})
+  expect(screen.getByRole("status", { name: "" }).textContent).toContain("Chat still works")
+  const add = screen.getByRole("button", { name: "Add attachment" }) as HTMLButtonElement
+  expect(add.disabled || add.getAttribute("aria-disabled") === "true").toBe(true)
+  const box = screen.getByRole("textbox", { name: "Your answer" }) as HTMLTextAreaElement
+  expect(box.disabled).toBe(false)
+  fireEvent.change(box, { target: { value: "Warm colours" } })
+  fireEvent.click(screen.getByRole("button", { name: "Send" }))
+  await waitFor(() => expect(post).toHaveBeenCalled())
+  expect(post.mock.calls[0]?.[0]).toBe("/api/c/r1/answer")
+})
+
+test("offline keeps the role's disabled chatbox disabled", async () => {
+  renderConversation({ ...queuedChat, offline: true, access: { ...queuedChat.access, run: false, reason: "Your role (PM) can't send to the factory." } })
+  await act(async () => {})
+  expect((screen.getByRole("textbox", { name: "Your answer" }) as HTMLTextAreaElement).disabled).toBe(true)
 })
 
 test("renders Decide for me only when canDecide is true and posts decide=1", async () => {

@@ -192,7 +192,7 @@ func (s *runSession) stepEngineer(c orchestrator.Ctx) (orchestrator.Outcome, err
 		FixAttempts: s.au.FixAttempts, DiffCapLines: diffCap,
 		Commands:  engineer.Commands{Build: s.cmds.Build, Lint: s.cmds.Lint, Typecheck: s.cmds.Typecheck, Unit: s.cmds.Unit, UnitFiles: s.cmds.UnitFiles, E2E: s.cmds.E2E},
 		TestGlobs: s.p.Globs.Test, SourceGlobs: s.p.Globs.Source, ExcludePaths: s.p.Deslop.ExcludePaths, Resume: resume, Image: s.p.CageImage, Cage: cage,
-		Screens: plan.Screens, RiskTags: plan.RiskTags, PlannedFiles: plannedFiles,
+		Screens: plan.Screens, RiskTags: plan.RiskTags, PlannedFiles: plannedFiles, Integrations: len(s.change.Integrations) > 0,
 		ReadOnly: []string{e2e.Dir + "/**"}, Keeps: spec.GuardScenarios(taskChange(s.change, c.Task)), GuardsOnly: spec.GuardsOnly(taskChange(s.change, c.Task)),
 		Gate: s.engineerGate(c),
 	})

@@ -193,7 +193,7 @@ func TestProjectsEndpointIsolatesUsersAndUpdatesOnAccessChange(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	flora := a.member(op, "flora@example.com", "florist", "viewer")
+	flora := a.member(op, "flora@example.com", "florist", "pm")
 
 	assertProjectsOK(t, a.get("/api/projects", flora), []string{"florist"}, "member GET /api/projects")
 	assertProjectsOK(t, a.get("/api/projects", op), []string{"bakery-blog", "florist"}, "operator GET /api/projects")
@@ -232,7 +232,7 @@ func TestProjectsEndpointIsolatesUsersAndUpdatesOnAccessChange(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	grantRec := a.post("/api/access/invite", url.Values{"email": {"flora@example.com"}, "project": {"bakery-blog"}, "level": {"editor"}}, op)
+	grantRec := a.post("/api/access/invite", url.Values{"email": {"flora@example.com"}, "project": {"bakery-blog"}, "level": {"developer"}}, op)
 	if grantRec.Code != http.StatusOK {
 		t.Fatalf("grant bakery-blog: %d %s", grantRec.Code, grantRec.Body.String())
 	}

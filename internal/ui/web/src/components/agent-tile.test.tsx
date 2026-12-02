@@ -2,7 +2,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vite-plus/test"
 
 import { api } from "@/api/client"
-import { AgentTile, type Agent } from "@/components/agent-tile"
+import { MemoryRouter } from "react-router"
+import { AgentPicker, AgentTile, type Agent } from "@/components/agent-tile"
 import type { Page } from "@/lib/use-page"
 
 afterEach(() => {
@@ -132,4 +133,56 @@ test("AgentTile lists unconnected harnesses/models and unsupported reasoning as 
   })
   const maxOpt = await screen.findByRole("option", { name: /Max/i })
   expect(maxOpt.getAttribute("aria-disabled")).toBe("true")
+})
+
+function renderPicker(agent: Agent, operator = true) {
+  render(
+    <MemoryRouter>
+      <AgentPicker operator={operator} agent={agent} value={null} onChange={() => {}} />
+    </MemoryRouter>,
+  )
+}
+
+const ompOnly: Agent = {
+  ...initialAgent,
+  harness: "omp",
+  model: "anthropic/claude-sonnet-5-5",
+  thinking: "",
+  availability: {
+    agy: { connected: false, installed: true, reason: "Connect agy under Your connections." },
+    omp: { connected: true, installed: true },
+  },
+}
+
+test("the composer picker offers only the harnesses the person connected and links the rest to Connections", async () => {
+  renderPicker(ompOnly)
+  fireEvent.click(screen.getByRole("button", { name: /Agent:/ }))
+  const group = await screen.findByRole("group", { name: "Harness" })
+  expect(group.querySelector("button")?.textContent).toBe("Omp")
+  expect(group.querySelectorAll("button")).toHaveLength(1)
+  const connect = screen.getByRole("link", { name: "Connect Agy" })
+  expect(connect.getAttribute("href")).toBe("/connections")
+  expect(connect.className).toContain("text-warning")
+  expect(screen.queryByText(/Gemini 4 Hydrogen/)).toBeNull()
+  expect(screen.queryByText(/Unavailable/)).toBeNull()
+})
+
+test("the composer picker with nothing connected shows only amber Connect links", () => {
+  renderPicker({ ...initialAgent, availability: { agy: { connected: false, installed: true }, omp: { connected: false, installed: true } } })
+  expect(screen.queryByRole("button", { name: /Agent:/ })).toBeNull()
+  expect(screen.getByRole("link", { name: "Connect Agy" }).getAttribute("href")).toBe("/connections")
+  expect(screen.getByRole("link", { name: "Connect Omp" }).getAttribute("href")).toBe("/connections")
+  expect(screen.queryByText(/Gemini 4/)).toBeNull()
+})
+
+test("a person who is not an Operator sees a Connect link, not the default harness they have not connected", () => {
+  renderPicker({ ...initialAgent, availability: { agy: { connected: false, installed: true }, omp: { connected: true, installed: true } } }, false)
+  expect(screen.getByRole("link", { name: "Connect Agy" })).toBeTruthy()
+  expect(screen.queryByText(/Gemini 4 Neon/)).toBeNull()
+})
+
+test("a connected default keeps the plain summary for a non-Operator", () => {
+  renderPicker({ ...initialAgent, availability: { agy: { connected: true, installed: true }, omp: { connected: false, installed: true } } }, false)
+  expect(screen.getByLabelText(/Agent: Agy · Gemini 4 Neon/)).toBeTruthy()
+  expect(screen.queryByRole("link")).toBeNull()
 })

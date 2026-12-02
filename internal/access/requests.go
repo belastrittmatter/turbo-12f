@@ -90,7 +90,7 @@ func (s Store) RequestTeamAccess(by User, slug string) (TeamRequest, error) {
 		if !ok {
 			return nil, inputError(fmt.Sprintf("team %q not found", slug))
 		}
-		if wt.Members[email] != "" || st.IsOperator(email) {
+		if wt.Members[email] != "" {
 			return nil, inputError(fmt.Sprintf("you are already on %s", wt.Name))
 		}
 		_, again := st.Requests[slug][email]

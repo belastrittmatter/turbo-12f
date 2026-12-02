@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
@@ -20,10 +19,8 @@ const (
 func TestAPersonWithNoAIConnectedCannotStartOrContinueAConversation(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
-	ed := a.member(op, "ed@example.com", "bakery-blog", "editor")
-	if _, err := connections.Open(a.home).Delete("ed@example.com", connections.Agy); err != nil {
-		t.Fatal(err)
-	}
+	ed := a.member(op, "ed@example.com", "bakery-blog", "developer")
+	a.disconnectAI("ed@example.com")
 
 	for name, call := range map[string]func() int{
 		"start in a project": func() int {
@@ -45,7 +42,7 @@ func TestAPersonWithNoAIConnectedCannotStartOrContinueAConversation(t *testing.T
 		t.Fatalf("reading a conversation without an AI = %d", rec.Code)
 	}
 
-	// With an AI connected the same start goes through; an Operator on the factory's own credentials needs none.
+	// With an AI connected the same start goes through, for an Operator as for anyone: agy and omp are personal.
 	a.connectFake(ed)
 	if rec := a.post("/api/conversations", url.Values{"text": {"Compact nav"}, "project": {"bakery-blog"}}, ed); rec.Code != http.StatusOK {
 		t.Fatalf("start with an AI = %d %s", rec.Code, rec.Body.String())
@@ -58,10 +55,8 @@ func TestAPersonWithNoAIConnectedCannotStartOrContinueAConversation(t *testing.T
 func TestSharedCredentialsDoNotLetARegularUserStartOnTheOperatorsAI(t *testing.T) {
 	a := newApp(t) // T12_SHARED_CREDENTIALS=1 for the whole package
 	op := a.operator()
-	ed := a.member(op, "ed2@example.com", "bakery-blog", "editor")
-	if _, err := connections.Open(a.home).Delete("ed2@example.com", connections.Agy); err != nil {
-		t.Fatal(err)
-	}
+	ed := a.member(op, "ed2@example.com", "bakery-blog", "developer")
+	a.disconnectAI("ed2@example.com")
 	if a.postCode("/api/conversations", url.Values{"text": {"x"}, "project": {"bakery-blog"}}, ed, noAI, t) != http.StatusConflict {
 		t.Fatal("a regular user ran on the factory's credentials")
 	}
@@ -70,7 +65,7 @@ func TestSharedCredentialsDoNotLetARegularUserStartOnTheOperatorsAI(t *testing.T
 func TestANewProjectIsConfirmedOnlyWithTheirOwnGitHubButAnExistingProjectIsNot(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
-	ed := a.member(op, "ed3@example.com", "bakery-blog", "editor") // has an AI, no GitHub
+	ed := a.member(op, "ed3@example.com", "bakery-blog", "developer") // has an AI, no GitHub
 
 	// A new project (no project in the conversation's state): the repository would be created for them.
 	const newReq = "r-20261130-100000-aaaa"
@@ -117,10 +112,8 @@ func TestANewProjectIsConfirmedOnlyWithTheirOwnGitHubButAnExistingProjectIsNot(t
 func TestTheSessionSaysWhatThePersonMayStart(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
-	ed := a.member(op, "ed4@example.com", "bakery-blog", "editor")
-	if _, err := connections.Open(a.home).Delete("ed4@example.com", connections.Agy); err != nil {
-		t.Fatal(err)
-	}
+	ed := a.member(op, "ed4@example.com", "bakery-blog", "developer")
+	a.disconnectAI("ed4@example.com")
 	type can struct {
 		Allowed bool
 		Reason  string
