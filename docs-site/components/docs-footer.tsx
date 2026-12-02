@@ -11,8 +11,8 @@ const DOCS_LINKS = [
 ] as const;
 
 const PLATFORM_LINKS = [
-  { label: 'Factory App', href: 'https://app.cone-orgs.ggff.net', external: true },
-  { label: 'Staging Sandbox', href: 'https://staging.cone-orgs.ggff.net', external: true },
+  { label: 'Factory App', href: 'https://app.turbo-12f.ggff.net', external: true },
+  { label: 'Staging Sandbox', href: 'https://staging.turbo-12f.ggff.net', external: true },
   { label: 'Ask AI', href: '/chat', external: false },
   { label: 'Cloud Hosting', href: '/docs/getting-started/hosting-ui', external: false },
   { label: 'Teams & Access', href: '/docs/architecture/ui-and-access', external: false },
