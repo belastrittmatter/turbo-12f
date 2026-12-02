@@ -103,6 +103,20 @@ func cmdDB(e env, set *flag.FlagSet, args []string) error {
 			fmt.Fprintf(e.stdout, "db: VACUUM ran %d time(s)\n", st.Vacuumed)
 		}
 		return nil
+	case "move-blobs":
+		c, err := schema.Open(ctx)
+		if err != nil {
+			return err
+		}
+		moved, size, err := c.MoveBlobs(ctx, func(moved int, size int64) {
+			fmt.Fprintf(e.stdout, "  %d blobs moved, %.1f MiB\n", moved, float64(size)/(1<<20))
+		})
+		fmt.Fprintf(e.stdout, "db: move-blobs: %d blobs (%.1f MiB) moved to the bucket\n", moved, float64(size)/(1<<20))
+		if err != nil {
+			fmt.Fprintf(e.stderr, "t12: moving blobs stopped: %v\nRun it again; it continues where it stopped.\n", err)
+			return errFailed
+		}
+		return nil
 	case "import":
 		dir, err := record.ResolveHome(*home)
 		if err != nil {
