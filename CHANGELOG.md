@@ -333,8 +333,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Changed
 
-- The detailed overview runs Progress, Map, Blockers beside Needs you, Parts, Release, Activity, Tool errors,
-  Timeline, Models.
+- The overview runs Progress, Map, Needs you, Parts, Release, Activity, Tool errors, Blockers, Timeline, Models, one
+  tile per row, in the simple and the detailed view alike.
 - "Add a note" is "Tell the factory how to fix it": the note sends the stopped part back to its Engineer.
 - Observer is one page (status, your profile, what it learned, decisions); its button is no longer white when on.
 - The composer offers only the harnesses you connected; the others are amber Connect links.

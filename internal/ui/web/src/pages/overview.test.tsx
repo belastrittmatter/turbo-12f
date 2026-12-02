@@ -243,17 +243,17 @@ const mock = {
   approved: false,
 } satisfies MockUI
 
-test("the agent timeline is the third block in the simple view, after the track and the needs-you band", async () => {
+test("the simple view follows the detailed order: Progress, Needs you, Release, then the Timeline last", async () => {
   resetAppStore(viewerUser)
   renderOverview()
 
   const timelineTitle = await screen.findByRole("heading", { name: "Timeline" })
   const track = screen.getByRole("list", { name: "Progress" })
   const needs = screen.getByRole("region", { name: "Needs you" })
-  const parts = screen.getByRole("heading", { name: "Release" })
+  const release = screen.getByRole("heading", { name: "Release" })
   expect(track.compareDocumentPosition(needs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(needs.compareDocumentPosition(timelineTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(timelineTitle.compareDocumentPosition(parts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(needs.compareDocumentPosition(release) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(release.compareDocumentPosition(timelineTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test("questions are answered on the overview with the conversation's own card and endpoint", async () => {
@@ -562,7 +562,7 @@ test("Ask why without a connected agy or omp shows the amber connect state and a
   expect(post).not.toHaveBeenCalled()
 })
 
-test("the detailed overview runs Progress, Map, Blockers beside Needs you, Parts, Release beside Activity, Tool errors, Timeline, Models", async () => {
+test("the detailed overview runs Progress, Map, Needs you, Parts, Release beside Activity, Tool errors, Blockers, Timeline, Models", async () => {
   resetAppStore(operatorUser)
   renderAt(stuckOnShots, "/c/r1/overview?view=detailed")
 
@@ -571,12 +571,12 @@ test("the detailed overview runs Progress, Map, Blockers beside Needs you, Parts
   const sequence: [string, HTMLElement][] = [
     ["Progress", track],
     ["Map", heading("Map")],
-    ["Blockers", heading("Blockers")],
     ["Needs you", screen.getByRole("region", { name: "Needs you" })],
     ["Parts", heading("Parts")],
     ["Release", heading("Release")],
     ["Activity", heading("Activity")],
     ["Tool errors", await screen.findByRole("heading", { name: "Tool errors" })],
+    ["Blockers", heading("Blockers")],
     ["Timeline", heading("Timeline")],
     ["Models", heading("Models")],
   ]
@@ -584,5 +584,5 @@ test("the detailed overview runs Progress, Map, Blockers beside Needs you, Parts
     const [before, prev] = sequence[i]!
     expect(prev.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING, `${name} comes after ${before}`).toBeTruthy()
   })
-  expect(heading("Blockers").closest("div.grid")).toBe(screen.getByRole("region", { name: "Needs you" }).closest("div.grid"))
+  expect(heading("Blockers").closest("div.grid")).toBeNull()
 })

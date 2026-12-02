@@ -198,13 +198,13 @@ function OverviewBody({
     return (
       <div className="space-y-4">
         {progress}
+        {map}
         {needs}
-        {timelineTile}
         {warnings}
-        {blockers}
         {parts}
         <ReleaseTile id={id} d={d} detailed={detailed} />
-        {map}
+        {blockers}
+        {timelineTile}
       </div>
     )
 
@@ -212,14 +212,7 @@ function OverviewBody({
     <div className="space-y-4">
       {progress}
       {map}
-      {blockers ? (
-        <div className="grid items-start gap-4 @3xl/main:grid-cols-2">
-          {blockers}
-          {needs}
-        </div>
-      ) : (
-        needs
-      )}
+      {needs}
       {warnings}
       {parts}
       <div className="grid gap-4 @5xl/main:grid-cols-2">
@@ -232,6 +225,7 @@ function OverviewBody({
         </Tile>
       )}
       {ops && <ToolErrorsTile id={id} detailed={detailed} timeline={timeline} />}
+      {blockers}
       {timelineTile}
       {ops && <ModelsTile id={id} d={d} detailed={detailed} />}
     </div>
