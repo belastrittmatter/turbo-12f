@@ -49,14 +49,13 @@ test("ProjectDeploymentsPage shows production, preview, promotion history and re
     </MemoryRouter>,
   )
 
-  expect(await screen.findByText("History")).toBeTruthy()
-  expect(screen.getByText("Live")).toBeTruthy()
+  const list = within(await screen.findByRole("region", { name: "Deployment list" }))
+  expect(within(screen.getByRole("region", { name: "Production" })).getByText("Live")).toBeTruthy()
   expect(screen.getByText("Running")).toBeTruthy()
-  expect(screen.getByText("Failed")).toBeTruthy()
-  expect(screen.getByText("deploy exited 1")).toBeTruthy()
-  expect(screen.getByRole("link", { name: "Initial release v1" })).toBeTruthy()
+  expect(list.getByText("Failed")).toBeTruthy()
+  expect(list.getByText("deploy exited 1")).toBeTruthy()
+  expect(list.getByRole("link", { name: "Initial release v1" }).getAttribute("href")).toBe("/c/r-20261125-090000-aa00")
   expect(screen.getByRole("link", { name: "Menu filter" }).getAttribute("href")).toBe("/c/r-20261125-100000-aa01/signoff")
-  expect((await screen.findByRole("link", { name: "Initial setup" })).getAttribute("href")).toBe("/c/r-20261125-090000-aa00")
 
   fireEvent.click(await screen.findByRole("button", { name: "Release to everyone" }))
   await act(async () => {
@@ -82,8 +81,27 @@ test("ProjectDeploymentsPage says plainly when nothing has been promoted", async
   )
 
   expect(await screen.findByText("Dry run only")).toBeTruthy()
-  expect(screen.getByText("No promotions yet")).toBeTruthy()
-  expect(screen.getByText("No builds kept yet")).toBeTruthy()
+  expect(screen.getByText("Nothing deployed or built yet")).toBeTruthy()
+})
+
+test("the deployments list joins attempts, unshipped builds and the test site, newest first, and filters them", async () => {
+  renderDeployments({
+    ...deployments,
+    builds: [...deployments.builds, { tree: "bbbb4444cccc", commit: "dddd5555eeee", request: "r-20261125-100000-aa01", at: 1699999000 }],
+    trySite: { state: "expired", url: "https://try-bakery-blog.vercel.app", busy: false, canPublish: false, ttlMinutes: 120, at: "2023-11-14T22:00:00Z" },
+  })
+  const region = await screen.findByRole("region", { name: "Deployment list" })
+  const words = within(region)
+    .getAllByRole("row")
+    .slice(1)
+    .map((r) => within(r).getAllByRole("cell")[0]!.textContent)
+  expect(words).toEqual(["Expired", "Ready", "Promoted", "Failed"])
+
+  fireEvent.click(screen.getByRole("button", { name: /^Problems/ }))
+  expect(within(region).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[0]!.textContent)).toEqual(["Failed"])
+  fireEvent.click(screen.getByRole("button", { name: /^Builds/ }))
+  expect(within(region).getByText("Ready")).toBeTruthy()
+  expect(within(region).queryByText("Promoted")).toBeNull()
 })
 
 function renderDeployments(page: DeploymentsPage) {
@@ -102,8 +120,10 @@ function renderDeployments(page: DeploymentsPage) {
 
 test("production shows the real address of the deploy, and a dry run is not called live", async () => {
   renderDeployments(deployments)
-  const link = await screen.findByRole("link", { name: /sproutdo\.cone\.workers\.dev/ })
-  expect(link.getAttribute("href")).toBe("https://sproutdo.cone.workers.dev")
+  const tile = within(await screen.findByRole("region", { name: "Production" }))
+  const links = tile.getAllByRole("link", { name: /sproutdo\.cone\.workers\.dev/ })
+  expect(links.map((l) => l.getAttribute("href"))).toEqual(["https://sproutdo.cone.workers.dev", "https://sproutdo.cone.workers.dev"])
+  expect(tile.getByRole("button", { name: "Visit" }).getAttribute("href")).toBe("https://sproutdo.cone.workers.dev")
 
   cleanup()
   const dry = { ...deployments, connected: false, live: { ...deployments.live!, url: undefined, deployer: "dry-run only" } }
@@ -122,15 +142,17 @@ test("a connected account with nothing deployed yet does not ask to connect agai
 test("the test site tile carries the one state line of the free site online", async () => {
   const site = { busy: false, canPublish: false, ttlMinutes: 120 } as const
   renderDeployments({ ...deployments, trySite: { ...site, state: "refused", reason: "This project already published 3 test sites in the last 24 hours (the limit); it can publish again at 10:00 UTC (in 5 h)." } })
-  expect(await screen.findByText("Refused")).toBeTruthy()
-  expect(screen.getByText(/can publish again at 10:00 UTC/)).toBeTruthy()
+  const tile = within(await screen.findByRole("region", { name: "Test site" }))
+  expect(tile.getByText("Refused")).toBeTruthy()
+  expect(tile.getByText(/can publish again at 10:00 UTC/)).toBeTruthy()
   cleanup()
   renderDeployments({ ...deployments, trySite: { ...site, state: "live", url: "https://try-bakery-blog.vercel.app", remainingSeconds: 5400, expiresAt: new Date(Date.now() + 5_400_000).toISOString() } })
-  expect((await screen.findByRole("link", { name: /try-bakery-blog\.vercel\.app/ })).getAttribute("href")).toBe("https://try-bakery-blog.vercel.app")
-  expect(screen.getByText(/1 h 30 min left|1 h 29 min left/)).toBeTruthy()
+  const live = within(await screen.findByRole("region", { name: "Test site" }))
+  expect(live.getAllByRole("link", { name: /try-bakery-blog\.vercel\.app/ })[0]!.getAttribute("href")).toBe("https://try-bakery-blog.vercel.app")
+  expect(live.getByText(/1 h 30 min left|1 h 29 min left/)).toBeTruthy()
   cleanup()
   renderDeployments({ ...deployments, trySite: { ...site, state: "expired", expiresAt: new Date(Date.now() - 60_000).toISOString() } })
-  expect(await screen.findByText("Expired")).toBeTruthy()
+  expect(within(await screen.findByRole("region", { name: "Test site" })).getByText("Expired")).toBeTruthy()
   expect(screen.queryByRole("link", { name: /try-bakery-blog/ })).toBeNull()
   expect(screen.queryByRole("button", { name: /Try it online/ })).toBeNull()
 })

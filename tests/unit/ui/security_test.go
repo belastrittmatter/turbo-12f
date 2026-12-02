@@ -74,7 +74,7 @@ func TestSecurityHeadersAndHowTheAppIsServed(t *testing.T) {
 	if other := a.get("/api/people", op); other.Header().Get("Cache-Control") != "no-store" {
 		t.Errorf("a page that is not versioned: Cache-Control %q", other.Header().Get("Cache-Control"))
 	}
-	const csp = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; form-action 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'"
+	const csp = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; form-action 'self'; frame-src 'self' https:; frame-ancestors 'none'; base-uri 'none'"
 	if got := rec.Header().Get("Content-Security-Policy"); got != csp {
 		t.Errorf("CSP %q", got)
 	}
