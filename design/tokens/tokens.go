@@ -56,9 +56,9 @@ var Light = Palette{
 	PlumRule:          "#b88fbc",
 	Primary:           "#9e219e",
 	PrimaryForeground: "#ffffff",
-	Info:              "#2563eb",
-	Success:           "#15803d",
-	Warning:           "#b45309",
+	Info:              "#245fe2",
+	Success:           "#147839",
+	Warning:           "#a94e08",
 	Danger:            "#be123c",
 }
 

@@ -1,9 +1,12 @@
 /*
  * turbo-12f Repo-Wide Design Tokens — Obsidian + Plum + Electric Orchid
  * Compatible with Factory Web UI (Tailwind v4 / shadcn tokens) and Docs Site (Fumadocs --color-fd-*).
+ * Contrast floors (DESIGN.md §3): text 4.5:1 on background, card and muted; control edges, focus rings and the
+ * scrollbar thumb 3:1. Hairlines (--border, --plum-rule) are decoration, never the only edge of a control.
  */
 
 :root {
+  color-scheme: light;
   --radius: 0.625rem;
   --plum-rule: #b88fbc;
 
@@ -24,11 +27,12 @@
   --accent-foreground: #141016;
   --destructive: #be123c;
   --danger: #9f1239;
-  --info: #2563eb;
-  --success: #15803d;
-  --warning: #b45309;
+  --info: #245fe2;
+  --success: #147839;
+  --warning: #a94e08;
   --border: #dfd3e2;
-  --input: #d2c1d6;
+  --input: #9c79a0;
+  --scrollbar-thumb: #9c79a0;
   --ring: #9e219e;
 
   --chart-1: #9e219e;
@@ -39,9 +43,9 @@
 
   /* Team members (Product Owner, Tech Lead, Developer, QA, DevOps): hues kept clear of the status colours */
   --role-po: #9333ea;
-  --role-lead: #0f766e;
-  --role-dev: #c2410c;
-  --role-qa: #4d7c0f;
+  --role-lead: #0f756d;
+  --role-dev: #ba3e0c;
+  --role-qa: #48750e;
   --role-ops: #4f46e5;
 
   --sidebar: #f3eef4;
@@ -84,17 +88,18 @@
   --diagram-pill-bg: #faf8fa;
   --diagram-primary: #9e219e;
   --diagram-primary-bg: rgba(158, 33, 158, 0.09);
-  --diagram-info: #2563eb;
-  --diagram-info-bg: rgba(37, 99, 235, 0.08);
-  --diagram-success: #15803d;
-  --diagram-success-bg: rgba(21, 128, 61, 0.08);
-  --diagram-warning: #b45309;
-  --diagram-warning-bg: rgba(180, 83, 9, 0.09);
+  --diagram-info: #245fe2;
+  --diagram-info-bg: rgba(36, 95, 226, 0.08);
+  --diagram-success: #147839;
+  --diagram-success-bg: rgba(20, 120, 57, 0.08);
+  --diagram-warning: #a94e08;
+  --diagram-warning-bg: rgba(169, 78, 8, 0.09);
   --diagram-error: #be123c;
   --diagram-error-bg: rgba(190, 18, 60, 0.08);
 }
 
 .dark {
+  color-scheme: dark;
   --plum-rule: #543554;
 
   --background: #0c0c0c;
@@ -117,7 +122,8 @@
   --success: #4ade80;
   --warning: #fbbf24;
   --border: rgba(84, 53, 84, 0.58);
-  --input: rgba(84, 53, 84, 0.72);
+  --input: #745b74;
+  --scrollbar-thumb: #745b74;
   --ring: #ff96ff;
 
   --chart-1: #ff96ff;
@@ -180,6 +186,29 @@
   --diagram-error-bg: rgba(251, 113, 133, 0.14);
 }
 
+/* Users who ask for more contrast get control-strength hairlines and a foreground thumb. */
+@media (prefers-contrast: more) {
+  :root,
+  .dark {
+    --border: var(--input);
+    --sidebar-border: var(--input);
+    --plum-rule: var(--input);
+    --scrollbar-thumb: var(--foreground);
+  }
+}
+
+/* Forced colours drop backgrounds and gradients: edges and focus fall back to system colours. */
+@media (forced-colors: active) {
+  :root,
+  .dark {
+    --border: CanvasText;
+    --input: CanvasText;
+    --sidebar-border: CanvasText;
+    --plum-rule: CanvasText;
+    --ring: Highlight;
+  }
+}
+
 .turbo-plum-divider {
   border: 0;
   border-top: 2px dashed var(--plum-rule);
@@ -195,9 +224,9 @@ textarea {
   caret-color: var(--primary);
 }
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--plum-rule) transparent;
+:root {
+  accent-color: var(--primary);
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
 a {
