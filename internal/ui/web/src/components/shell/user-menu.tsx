@@ -1,10 +1,11 @@
-import { CaretUpDown, GearSix, LinkSimple, SignOut, UserCircle } from "@phosphor-icons/react"
+import { Bug, CaretUpDown, GearSix, LinkSimple, SignOut, UserCircle } from "@phosphor-icons/react"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 
 import { api } from "@/api/client"
 import type { Session } from "@/api/types"
 import { Avatar } from "@/components/avatar"
+import { useFeedbackDialog } from "@/lib/feedback-dialog"
 import { Badge } from "@/components/optics/badge"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/optics/dropdown-menu"
 import { toast } from "@/components/optics/sonner"
@@ -125,6 +126,9 @@ export function UserMenu({ user, collapsed = false }: { user: SignedIn; collapse
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => navigate("/settings")}>
           <GearSix aria-hidden /> Settings
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => useFeedbackDialog.getState().show()}>
+          <Bug aria-hidden /> Report a problem
         </DropdownMenuItem>
         {user.currentTailscale && (
           <DropdownMenuItem disabled={linkingTS} onClick={() => void linkTailscale()}>

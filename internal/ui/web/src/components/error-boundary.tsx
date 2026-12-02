@@ -3,6 +3,7 @@ import { Component, type ErrorInfo, type ReactNode } from "react"
 
 import { Button } from "@/components/optics/button"
 import { Card } from "@/components/optics/card"
+import { ReportProblemLink } from "@/components/feedback/feedback-dialog"
 
 type Props = {
   children: ReactNode
@@ -62,6 +63,7 @@ export class ErrorBoundary extends Component<Props, State> {
             >
               <House aria-hidden /> Back to conversations
             </Button>
+            <ReportProblemLink detail={message} />
           </div>
           <details className="text-muted-foreground text-xs">
             <summary className="select-none font-medium">Technical details</summary>

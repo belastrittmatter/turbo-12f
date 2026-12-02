@@ -56,10 +56,10 @@ func cmdDB(e env, set *flag.FlagSet, args []string) error {
 		}
 		if len(did) == 0 {
 			fmt.Fprintf(e.stdout, "db: schema is current (version %d)\n", schema.Latest())
-			return dbMigrateChat(ctx, e)
+			return dbMigrateSides(ctx, e)
 		}
 		fmt.Fprintf(e.stdout, "db: applied migrations %v; schema is at version %d\n", did, schema.Latest())
-		return dbMigrateChat(ctx, e)
+		return dbMigrateSides(ctx, e)
 	case "status":
 		c, err := db.FromEnv()
 		if err != nil {
@@ -78,7 +78,7 @@ func cmdDB(e env, set *flag.FlagSet, args []string) error {
 			have = *at
 		}
 		fmt.Fprintf(e.stdout, "db: schema version %d of %d\n", have, schema.Latest())
-		return dbStatusChat(ctx, e)
+		return dbStatusSides(ctx, e)
 	case "compact":
 		c, err := schema.Open(ctx)
 		if err != nil {

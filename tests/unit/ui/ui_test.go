@@ -69,7 +69,7 @@ func (l *syncLog) Len() int {
 	return l.b.Len()
 }
 
-func newApp(t *testing.T) *app {
+func newApp(t *testing.T, with ...func(*ui.Server)) *app {
 	t.Helper()
 	h, err := record.Open(dbtest.New(t), filepath.Join(t.TempDir(), "home"))
 	if err != nil {
@@ -115,7 +115,11 @@ func newApp(t *testing.T) *app {
 	clk := &clock{t: time.Date(2026, 11, 22, 20, 0, 0, 0, time.UTC)}
 	acc := access.Store{DB: h.DB, Now: clk.now}
 	log := &syncLog{}
-	srv := (&ui.Server{Home: h, Access: acc, BaseURL: base, Log: log, T12: fake, PersonalGitHubViaHooks: true}).Handler()
+	server := &ui.Server{Home: h, Access: acc, BaseURL: base, Log: log, T12: fake, PersonalGitHubViaHooks: true}
+	for _, set := range with {
+		set(server)
+	}
+	srv := server.Handler()
 	return &app{t: t, srv: srv, acc: acc, home: h, log: log, clk: clk, calls: calls, origin: base}
 }
 

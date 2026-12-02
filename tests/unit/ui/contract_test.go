@@ -856,6 +856,7 @@ func TestUIContractsMatchTypeScriptAndLiveHandlers(t *testing.T) {
 			"GET /api/p/{project}/board/issues/{issue}/images/{n}": true,
 			"GET /api/signin/github":                               true, // a browser navigation that redirects to GitHub
 			"GET /api/avatar/{sha}":                                true, // a PNG picture
+			"GET /api/feedback/{id}/images/{n}":                    true, // a picture of a report
 		}
 		var serverRoutes []string
 		for _, m := range re.FindAllStringSubmatch(string(serverSrc), -1) {
@@ -978,6 +979,7 @@ func TestUIContractsMatchTypeScriptAndLiveHandlers(t *testing.T) {
 			{"/api/r/" + workedReq + "/timeline", "TimelinePage"},
 			{"/api/p/bakery-blog/metrics?range=30d", "ProjectMetricsPage"},
 			{"/api/metrics/sloppiness?range=30d", "SloppinessPage"},
+			{"/api/feedback", "FeedbackPage"},
 		}
 		for _, ep := range endpoints {
 			checkLive(ep.path, op, schemaOf(ep.tsType))

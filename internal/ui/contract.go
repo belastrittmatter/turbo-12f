@@ -66,5 +66,6 @@ func ContractTypes() []ContractBinding {
 		{Route: "GET /api/t/{team}/activity", TSType: "ActivityPage", Types: []reflect.Type{reflect.TypeFor[activityPage]()}},
 		{Route: "GET /api/account/handle-check", TSType: "HandleCheck", Types: []reflect.Type{reflect.TypeFor[handleCheck]()}},
 		{Route: "GET /api/t/{team}/request", TSType: "TeamAskPage", Types: []reflect.Type{reflect.TypeFor[teamAskPage]()}},
+		{Route: "GET /api/feedback", TSType: "FeedbackPage", Types: []reflect.Type{reflect.TypeFor[feedbackListPage]()}},
 	}
 }

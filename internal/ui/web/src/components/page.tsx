@@ -8,6 +8,7 @@ import { Button } from "@/components/optics/button"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/optics/empty"
 import { Skeleton } from "@/components/optics/skeleton"
 import { InfoTip } from "@/components/ui-kit"
+import { ReportProblemLink } from "@/components/feedback/feedback-dialog"
 import { classifyError } from "@/lib/error-guidance"
 import { useApp } from "@/lib/store"
 import type { Page } from "@/lib/use-page"
@@ -112,6 +113,7 @@ export function ErrorState({ error, onRetry, title }: { error: ApiError; onRetry
               Reload page
             </Button>
           )}
+          <ReportProblemLink detail={error.message} />
         </div>
         {error.message && error.message !== guidance.summary && (
           <details className="text-muted-foreground w-full text-xs">

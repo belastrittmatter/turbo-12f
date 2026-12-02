@@ -86,6 +86,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Added
 
+- Report a problem (account menu, command menu, blocker and error cards): what went wrong, the goal, an optional fix
+  and pictures; Operators triage them on a Feedback page (`T12_FEEDBACK_DATABASE_URL`, pictures in R2).
 - People page: one list with role chips, role change for admins and what each role may do; chat says why it is off.
 - `web-3d` project kind (react-three-fiber, scene pauses for checks) and `freeform`, chosen when no other kind fits.
 - A stopped part opens with one plain sentence and Try again; technical details and "Ask why" chat sit below it.

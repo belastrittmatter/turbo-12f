@@ -30,6 +30,7 @@ export type Session =
       currentTailscale?: string
       csrf: string
       can?: Capabilities
+      version?: string
     }
 
 export type Capability = { allowed: boolean; reason?: string }
@@ -1872,4 +1873,31 @@ export type PersonProfile = {
   pinned: PinnedProject[]
   pinnable?: string[]
   limits: { bio: number; pinned: number }
+}
+
+export type FeedbackStatus = "new" | "seen" | "done"
+export type FeedbackItem = {
+  id: number
+  status: FeedbackStatus
+  email: string
+  name: string
+  team: string
+  page: string
+  conversation: string
+  project: string
+  version: string
+  browser: string
+  detail: string
+  clientTime: string
+  at: string
+  wentWrong: string
+  goal: string
+  suggestion: string
+  pictures: ImageAttachment[]
+}
+export type FeedbackPage = {
+  status: FeedbackStatus | "all"
+  counts: { new: number; seen: number; done: number }
+  items: FeedbackItem[]
+  more: boolean
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
+	"github.com/huyle-gradion/turbo-12f/internal/feedbackdb"
 	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
@@ -220,9 +221,14 @@ func newRuntimeWithEnv(c *db.Client, env, token, workflowRepo, workflowFile, wor
 	if err != nil {
 		return nil, err
 	}
+	feedback, err := feedbackdb.Open(os.Getenv, home.DB)
+	if err != nil {
+		return nil, err
+	}
 	srv := &ui.Server{
 		Home:        home,
 		Chat:        chat,
+		Feedback:    feedback,
 		Access:      access.Open(home.DB),
 		BaseURL:     baseURL,
 		GitHub:      ui.GitHubOAuthFromEnv(os.Getenv),
@@ -324,7 +330,7 @@ func serveWithRuntime(c *cloudRuntime, w http.ResponseWriter, r *http.Request) {
 	}
 	if err := c.ensureOperatorBootstrap(); err != nil {
 		if chatdb.Down(err) && c.server.Chat != nil {
-			ui.ChatOnly(c.server.Chat, os.Stderr).ServeHTTP(w, r)
+			ui.ChatOnly(c.server.Chat, c.server.Feedback, os.Stderr).ServeHTTP(w, r)
 			return
 		}
 		writeConfigError(w, http.StatusServiceUnavailable, "failed to bootstrap operator: "+err.Error())
@@ -343,32 +349,38 @@ func (e *quotaError) Error() string {
 func (e *quotaError) Unwrap() error { return e.cause }
 
 var (
-	chatMu     sync.Mutex
-	chatStore  *chatdb.Store
-	chatOpened bool
+	offlineMu     sync.Mutex
+	chatStore     *chatdb.Store
+	feedbackStore *feedbackdb.Store
+	offlineOpened bool
 )
 
-// sharedChat is the chat database when T12_CHAT_DATABASE_URL is set; with the factory database unreachable it is
-// all that can still answer a conversation.
-func sharedChat() *chatdb.Store {
-	chatMu.Lock()
-	defer chatMu.Unlock()
-	if !chatOpened {
+// sharedOffline is the chat database when T12_CHAT_DATABASE_URL is set, and the feedback database when
+// T12_FEEDBACK_DATABASE_URL is: with the factory database unreachable they are all that can still answer a
+// conversation or take a report.
+func sharedOffline() (*chatdb.Store, *feedbackdb.Store) {
+	offlineMu.Lock()
+	defer offlineMu.Unlock()
+	if !offlineOpened {
 		c, err := chatdb.Open(os.Getenv)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "t12 cloud: %v\n", err)
 		}
-		chatStore, chatOpened = c, true
+		f, err := feedbackdb.Open(os.Getenv, nil)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "t12 cloud: %v\n", err)
+		}
+		chatStore, feedbackStore, offlineOpened = c, f, true
 	}
-	return chatStore
+	return chatStore, feedbackStore
 }
 
 func Handler(w http.ResponseWriter, r *http.Request) {
 	cur, err := getRuntime(r)
 	if err != nil && chatdb.Down(err) {
-		if chat := sharedChat(); chat != nil {
+		if chat, feedback := sharedOffline(); chat != nil {
 			restoreRewritePath(r)
-			ui.ChatOnly(chat, os.Stderr).ServeHTTP(w, r)
+			ui.ChatOnly(chat, feedback, os.Stderr).ServeHTTP(w, r)
 			return
 		}
 	}

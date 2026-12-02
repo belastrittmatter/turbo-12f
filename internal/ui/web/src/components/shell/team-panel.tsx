@@ -1,4 +1,4 @@
-import { Buildings, Eye, Gauge, GearSix, PlugsConnected, SquaresFour, UserCircle, UsersThree } from "@phosphor-icons/react"
+import { Buildings, ChatCircleDots, Eye, Gauge, GearSix, PlugsConnected, SquaresFour, UserCircle, UsersThree } from "@phosphor-icons/react"
 import { Link, useLocation } from "react-router"
 
 import { useApprovals, useObserver } from "@/api/observer"
@@ -73,6 +73,7 @@ export function TeamRoot({ user, drafts, projects, needs, pathname, collapsed, o
       <SidebarMenu className="gap-0.5 px-2 pt-2 group-data-[collapsible=icon]:px-1.5">
         <NavLink {...link} to="/projects" label="All projects" icon={SquaresFour} active={pathname === "/projects"} needs={needs} />
         {user.operator && <NavLink {...link} to="/usage" label="Usage" icon={Gauge} active={pathname.startsWith("/usage") || pathname.startsWith("/scorecard")} />}
+        {user.operator && <NavLink {...link} to="/feedback" label="Feedback" icon={ChatCircleDots} active={pathname.startsWith("/feedback")} />}
         <NavLink {...link} to="/observer" label="Observer" icon={Eye} active={pathname.startsWith("/observer")} needs={approvals.data?.pending?.length ?? 0} live={observer.data?.status ?? "off"} />
         <NavLink {...link} to="/connections" label="Connections" icon={PlugsConnected} active={pathname.startsWith("/connections")} />
         <DrillRow collapsed={collapsed} label="Settings" icon={GearSix} active={inSettings(pathname)} onOpen={onOpenSettings} />

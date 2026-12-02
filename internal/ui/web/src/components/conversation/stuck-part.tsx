@@ -5,6 +5,7 @@ import type { OpenFinding, ReqAccess, Task } from "@/api/types"
 import { findingsFromReason, groupFindings, plainBlocker } from "@/components/conversation/blocker"
 import { ExplainChat } from "@/components/conversation/explain-chat"
 import { TechnicalDetails } from "@/components/conversation/technical-details"
+import { ReportProblemLink } from "@/components/feedback/feedback-dialog"
 import { Button } from "@/components/optics/button"
 import { Label } from "@/components/optics/label"
 import { Textarea } from "@/components/optics/textarea"
@@ -116,6 +117,7 @@ export function StuckPart({ id, lane, findings, access, working, pending, run, p
           </div>
         )}
         <TechnicalDetails title={lane.title} lane={lane.lane} groups={groups} reason={structured.length > 0 ? lane.reason : ""} />
+        <ReportProblemLink detail={`${lane.title}: ${plain.what}`} className="justify-self-start" />
       </div>
     </div>
   )

@@ -23,6 +23,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/chatdb"
 	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/db"
+	"github.com/huyle-gradion/turbo-12f/internal/feedbackdb"
 	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/setup"
@@ -73,7 +74,9 @@ type Server struct {
 	Cloud                  CloudBackend
 	// Chat, when set, is the separate chat database: the transcript is mirrored there, and a message typed while the
 	// factory database is down is kept there until the factory takes it. Nil keeps everything in the factory database.
-	Chat           *chatdb.Store
+	Chat *chatdb.Store
+	// Feedback keeps what the Feedback button sends. Nil falls back to the factory database (Handler opens it).
+	Feedback       *feedbackdb.Store
 	chat           chatRuntime
 	Environment    string
 	StateBranch    string
@@ -109,6 +112,7 @@ func (s *Server) Handler() http.Handler {
 	s.startObserver()
 	s.startBoardSync()
 	s.startDBMeter()
+	s.openFeedback()
 	s.startChatDrain()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/session", s.session)
@@ -129,6 +133,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/account/learned", s.signedIn(s.saveAccountLearned))
 	mux.HandleFunc("POST /api/account/onboarding/skip", s.signedIn(s.skipOnboarding))
 	mux.HandleFunc("POST /api/account/avatar", s.signedIn(s.setAccountAvatar))
+	mux.HandleFunc("POST /api/feedback", s.signedIn(s.postFeedback))
+	mux.HandleFunc("GET /api/feedback", s.signedIn(s.operator(s.feedbackPage)))
+	mux.HandleFunc("POST /api/feedback/{id}/status", s.signedIn(s.operator(s.feedbackSetStatus)))
+	mux.HandleFunc("GET /api/feedback/{id}/images/{n}", s.signedIn(s.feedbackImage))
 	mux.HandleFunc("GET /api/account/handle-check", s.signedIn(s.handleCheckPage))
 	mux.HandleFunc("GET /api/avatar/{sha}", s.signedIn(s.servePicture))
 	mux.HandleFunc("GET /api/people", s.signedIn(s.peoplePage))
@@ -653,6 +661,7 @@ type signedInSession struct {
 	CurrentTailscale string        `json:"currentTailscale,omitempty"`
 	CSRF             string        `json:"csrf"`
 	Can              *capabilities `json:"can,omitempty"`
+	Version          string        `json:"version,omitempty"`
 }
 
 type signedOutSession struct {
@@ -706,6 +715,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 				Avatar:          u.Avatar,
 				CSRF:            csrf(c.Value),
 				Can:             s.withTeamRoles(s.capabilitiesPtr(u.Email), u),
+				Version:         s.appVersion(),
 			}
 			if prof, ready, perr := s.readProfile("profile", u.Email); perr == nil {
 				res.ProfileReady = ready

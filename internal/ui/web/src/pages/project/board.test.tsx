@@ -425,6 +425,15 @@ test("Escape closes the ticket and the focus goes back to its card", async () =>
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add wish list" })))
 })
 
+// The N listener is attached in an effect that can run a tick after the cards render; press until the ticket opens.
+async function pressNForNewTicket() {
+  await waitFor(() => {
+    fireEvent.keyDown(document.body, { key: "n" })
+    expect(screen.getByRole("dialog")).toBeTruthy()
+  })
+  return screen.getByRole("dialog")
+}
+
 test("N opens a new ticket, Escape closes it, and typing an n in a field does not", async () => {
   mockApi()
   mount()
@@ -432,8 +441,7 @@ test("N opens a new ticket, Escape closes it, and typing an n in a field does no
   fireEvent.keyDown(screen.getByRole("searchbox", { name: "Search cards" }), { key: "n" })
   expect(screen.queryByRole("dialog")).toBeNull()
 
-  fireEvent.keyDown(document.body, { key: "n" })
-  const dialog = await screen.findByRole("dialog")
+  const dialog = await pressNForNewTicket()
   expect(within(dialog).getByText("New ticket")).toBeTruthy()
   fireEvent.keyDown(document.activeElement ?? dialog, { key: "Escape" })
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
@@ -525,8 +533,7 @@ test("a client files a ticket in their own words and the team picks it up", asyn
   const { post } = mockApi({ board: () => ({ ...page(), ...client }) })
   mount()
   await screen.findByText("Add wish list")
-  fireEvent.keyDown(document.body, { key: "n" })
-  const dialog = await screen.findByRole("dialog")
+  const dialog = await pressNForNewTicket()
   expect(within(dialog).getByText(/The team sees it on the board and picks it up/)).toBeTruthy()
   expect(within(dialog).queryByLabelText("Labels")).toBeNull()
   expect(within(dialog).queryByText("Assignee")).toBeNull()

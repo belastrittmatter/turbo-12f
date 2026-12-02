@@ -1,4 +1,4 @@
-import { Eye, FolderSimple, Gauge, GearSix, Monitor, Moon, NotePencil, PlugsConnected, SquaresFour, Sun } from "@phosphor-icons/react"
+import { Bug, ChatCircleDots, Eye, FolderSimple, Gauge, GearSix, Monitor, Moon, NotePencil, PlugsConnected, SquaresFour, Sun } from "@phosphor-icons/react"
 import { useEffect, type ReactNode } from "react"
 import { useLocation, useNavigate } from "react-router"
 
@@ -13,6 +13,7 @@ import {
 } from "@/components/optics/command"
 import { TitleTip } from "@/components/title-tip"
 import { ensureFreshHome } from "@/lib/home"
+import { useFeedbackDialog } from "@/lib/feedback-dialog"
 import { useLanding } from "@/lib/landing"
 import { parseNavPath } from "@/lib/nav-context"
 import { conversationLinks, conversationPath, projectLinks, projectPath } from "@/lib/request-tabs"
@@ -142,8 +143,16 @@ export function CommandMenu({ user }: { user: SignedIn }) {
               Usage
             </Item>
           )}
+          {user.operator && (
+            <Item icon={<ChatCircleDots />} onSelect={() => go("/feedback")} value="Feedback reports problems triage">
+              Feedback
+            </Item>
+          )}
           <Item icon={<PlugsConnected />} onSelect={() => go("/connections")} value="Connections GitHub agy omp OAuth API key credentials">
             Connections
+          </Item>
+          <Item icon={<Bug />} onSelect={() => pick(() => useFeedbackDialog.getState().show())} value="Report a problem feedback bug something went wrong">
+            Report a problem
           </Item>
         </CommandGroup>
         <CommandGroup heading="Theme">

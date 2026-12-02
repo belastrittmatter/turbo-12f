@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/chatdb"
+	"github.com/huyle-gradion/turbo-12f/internal/feedbackdb"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
@@ -25,14 +27,16 @@ var offlineRoute = regexp.MustCompile(`^/api/[cr]/([A-Za-z0-9][A-Za-z0-9_-]*)/(c
 const maxOfflineBody = 1 << 20
 
 type offlineChat struct {
-	chat *chatdb.Store
-	log  io.Writer
+	chat     *chatdb.Store
+	feedback *feedbackdb.Store
+	log      io.Writer
 }
 
 // ChatOnly serves what the chat database can serve alone, for a process that cannot reach the factory database at
-// all; everything it cannot serve is a 503.
-func ChatOnly(chat *chatdb.Store, log io.Writer) http.Handler {
-	off := &offlineChat{chat: chat, log: log}
+// all; everything it cannot serve is a 503. With a feedback database of its own (feedback, may be nil) a signed-in
+// person can still send a report: the Feedback button is how they tell us the factory is down.
+func ChatOnly(chat *chatdb.Store, feedback *feedbackdb.Store, log io.Writer) http.Handler {
+	off := &offlineChat{chat: chat, feedback: feedback, log: log}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !off.serve(w, r) {
 			deny(w, http.StatusServiceUnavailable, "the factory's database is not reachable, so this page is unavailable until it is back")
@@ -43,6 +47,9 @@ func ChatOnly(chat *chatdb.Store, log io.Writer) http.Handler {
 func (o *offlineChat) serve(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method == http.MethodGet && r.URL.Path == "/api/session" {
 		return o.session(w, r)
+	}
+	if r.Method == http.MethodPost && r.URL.Path == "/api/feedback" && o.feedback.Separate() {
+		return o.report(w, r)
 	}
 	m := offlineRoute.FindStringSubmatch(r.URL.Path)
 	switch {
@@ -75,6 +82,19 @@ func (o *offlineChat) session(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	writeJSON(w, http.StatusOK, signedInSession{SignedIn: true, Email: g.Email, Operator: g.Operator, ProfileReady: true, DisplayName: g.Email, CSRF: csrf(cookie)})
+	return true
+}
+
+func (o *offlineChat) report(w http.ResponseWriter, r *http.Request) bool {
+	g, cookie, ok := o.grant(r, "")
+	if !ok {
+		return false
+	}
+	if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-CSRF-Token")), []byte(csrf(cookie))) != 1 {
+		deny(w, http.StatusForbidden, "this page is out of date; reload it")
+		return true
+	}
+	receiveFeedback(w, r, o.feedback, g.Email, "", shortVersion(os.Getenv("VERCEL_GIT_COMMIT_SHA")), o.log)
 	return true
 }
 
