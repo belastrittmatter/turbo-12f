@@ -181,6 +181,12 @@ jobs:
           # results to the same database. Both secrets must exist on this repository (see docs/cloud-hosting.md).
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           T12_PROJECT_ENV_KEY: ${{ secrets.T12_PROJECT_ENV_KEY }}
+          # Stored files (pictures, transcripts) go to the Cloudflare R2 bucket, which charges nothing for reads, instead
+          # of Neon, whose free plan allows 5 GB of transfer a month. Unset, they stay in the database.
+          T12_R2_ACCOUNT_ID: ${{ vars.T12_R2_ACCOUNT_ID || '' }}
+          T12_R2_BUCKET: ${{ vars.T12_R2_BUCKET || '' }}
+          T12_R2_ACCESS_KEY_ID: ${{ secrets.T12_R2_ACCESS_KEY_ID }}
+          T12_R2_SECRET_ACCESS_KEY: ${{ secrets.T12_R2_SECRET_ACCESS_KEY }}
           T12_OSV_CACHE: /tmp/t12-osv
           # Verification runs in the project's Docker cage, as on macOS. Landlock (the Linux default) denies every
           # TCP bind, so a web project's E2E server (wrangler dev on 127.0.0.1:8787) cannot start under it.

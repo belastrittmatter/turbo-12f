@@ -83,6 +83,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Added
 
+- Stored files can live in Cloudflare R2 (`T12_R2_*`, migration 0019): only their row stays in Neon, whose 5 GB month
+  they ate; `t12 db move-blobs` moves the older ones; a caged `t12` reaches the bucket through its broker.
 - Each cloud run's summary shows its database transfer by statement (`T12_DB_TRACE` names the trace file), so a run
   that eats Neon's 5 GB month says which query does it.
 - Connect your own Cloudflare or Vercel account under Your connections: the release's production step then deploys

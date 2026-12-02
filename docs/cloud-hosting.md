@@ -30,6 +30,13 @@ Run `turbo-12f` with zero local machine limits:
    Requests for access happen only per team; admins see the check code on the team page. See
    [hosting.md](hosting.md#who-can-sign-up).
 7. Optional, **Sign in with GitHub**: set `T12_GITHUB_CLIENT_ID` and `T12_GITHUB_CLIENT_SECRET` (and `T12_PUBLIC_URL` to the address people open) on each Vercel environment. The GitHub App settings are in [hosting.md](hosting.md#sign-in-with-github).
+8. Recommended, **stored files in Cloudflare R2**: Neon's free plan allows 5 GB of network transfer a month, and pictures
+   and transcripts read back from the database were about 40% of it. R2 charges nothing for reads. Create a bucket and an
+   R2 API token (Object Read & Write on that bucket), then set the same four values on Vercel (every environment) and on
+   `T12_WORKFLOW_REPO` (variables `T12_R2_ACCOUNT_ID` and `T12_R2_BUCKET`, secrets `T12_R2_ACCESS_KEY_ID` and
+   `T12_R2_SECRET_ACCESS_KEY`). New files then go to the bucket and only their row stays in Neon; run
+   `t12 db move-blobs` once (with the same variables and `DATABASE_URL`) to move the files stored before, then
+   `VACUUM blob_chunks`. Without the secret, files stay in the database as before.
 
 ## Trade-offs & Notes
 

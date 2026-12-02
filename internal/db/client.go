@@ -19,9 +19,6 @@ import (
 	"time"
 )
 
-// traceEnv names a file every process appends one line to per database response: its bytes, the command that read it
-// and the statement. Unset, nothing is traced. It answers "which statement spends Neon's transfer" for one run or one
-// test, across every process it spawns.
 const traceEnv = "T12_DB_TRACE"
 
 var trace = sync.OnceValue(func() *os.File {
@@ -37,7 +34,6 @@ var trace = sync.OnceValue(func() *os.File {
 	return f
 })
 
-// traceProc is the command a trace line is for: the binary and its first word ("t12 run", "t12-ui").
 var traceProc = sync.OnceValue(func() string {
 	p := filepath.Base(os.Args[0])
 	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
@@ -46,23 +42,16 @@ var traceProc = sync.OnceValue(func() string {
 	return p
 })
 
-// Stmt is one SQL statement with its parameters ($1, $2, ...).
 type Stmt struct {
-	SQL  string
-	Args []any
-	// Idempotent says applying the statement twice leaves the same state as applying it once (an upsert,
-	// a delete by key, a read), so a transient failure may be retried even though the first attempt may
-	// have committed.
+	SQL        string
+	Args       []any
 	Idempotent bool
 }
 
-// S is a statement that is never retried.
 func S(sql string, args ...any) Stmt { return Stmt{SQL: sql, Args: args} }
 
-// Idem is a statement that is safe to retry.
 func Idem(sql string, args ...any) Stmt { return Stmt{SQL: sql, Args: args, Idempotent: true} }
 
-// Client talks to Neon's HTTPS SQL endpoint. It is safe for concurrent use.
 type Client struct {
 	cfg   Config
 	http  *http.Client
@@ -71,8 +60,6 @@ type Client struct {
 	memo  *sync.Map
 }
 
-// Memo returns the value this Client keeps under key, making it with mk the first time. A cache that is only valid for
-// one database (and one schema) lives here, so it is dropped with the Client and cannot leak between them.
 func (c *Client) Memo(key string, mk func() any) any {
 	if v, ok := c.memo.Load(key); ok {
 		return v
@@ -81,8 +68,6 @@ func (c *Client) Memo(key string, mk func() any) any {
 	return v
 }
 
-// Calls is how many HTTPS requests this Client has started (a retry is not counted again). Tests use it to hold a page
-// to a bounded number of round trips.
 func (c *Client) Calls() int64 { return c.calls.Load() }
 
 // Bytes is how many response body bytes this Client has read from the database, every attempt of every call, errors
@@ -90,7 +75,6 @@ func (c *Client) Calls() int64 { return c.calls.Load() }
 // Client.
 func (c *Client) Bytes() int64 { return c.bytes.Load() }
 
-// New builds a Client from cfg. It does not contact the database.
 func New(cfg Config) (*Client, error) {
 	cfg, err := cfg.withDefaults()
 	if err != nil {
@@ -99,17 +83,23 @@ func New(cfg Config) (*Client, error) {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.MaxIdleConns = 64
 	tr.MaxIdleConnsPerHost = 32
+	hc := &http.Client{Transport: tr}
 	if sock, ok := strings.CutPrefix(cfg.Endpoint, "unix://"); ok {
-		// A broker on the host (broker.go) answers on a unix socket.
 		tr.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
 		}
 		cfg.Endpoint = "http://" + brokerHost + "/sql"
 	}
-	return &Client{cfg: cfg, http: &http.Client{Transport: tr}, calls: new(atomic.Int64), bytes: new(atomic.Int64), memo: new(sync.Map)}, nil
+	return &Client{cfg: cfg, http: hc, calls: new(atomic.Int64), bytes: new(atomic.Int64), memo: new(sync.Map)}, nil
 }
 
-// WithSchema returns a Client that shares this one's transport and scopes every request to schema.
+// WithObjects is this Client with new blobs going to o (nil: blob_chunks). It shares the counters and the caches.
+func (c *Client) WithObjects(o ObjectStore) *Client {
+	cp := *c
+	cp.cfg.Objects = o
+	return &cp
+}
+
 func (c *Client) WithSchema(schema string) (*Client, error) {
 	cfg := c.cfg
 	cfg.Schema = schema
@@ -120,16 +110,12 @@ func (c *Client) WithSchema(schema string) (*Client, error) {
 	return &Client{cfg: cfg, http: c.http, calls: c.calls, bytes: c.bytes, memo: new(sync.Map)}, nil
 }
 
-// Schema is the schema this Client is scoped to, or "" for the connection's default.
 func (c *Client) Schema() string { return c.cfg.Schema }
 
-// Query runs a read and returns its rows. It retries transient failures, so it must not carry a write
-// that is not idempotent: use Exec for that.
 func (c *Client) Query(ctx context.Context, sql string, args ...any) (*Result, error) {
 	return c.Do(ctx, Idem(sql, args...))
 }
 
-// QueryRow runs a read and returns its first row, or ErrNotFound.
 func (c *Client) QueryRow(ctx context.Context, sql string, args ...any) (Row, error) {
 	res, err := c.Query(ctx, sql, args...)
 	if err != nil {
@@ -141,17 +127,14 @@ func (c *Client) QueryRow(ctx context.Context, sql string, args ...any) (Row, er
 	return res.Row(0), nil
 }
 
-// Exec runs a write once; a transient failure is returned, never retried.
 func (c *Client) Exec(ctx context.Context, sql string, args ...any) (*Result, error) {
 	return c.Do(ctx, S(sql, args...))
 }
 
-// ExecIdem runs a write that is safe to repeat (an upsert, a delete by key), retrying transient failures.
 func (c *Client) ExecIdem(ctx context.Context, sql string, args ...any) (*Result, error) {
 	return c.Do(ctx, Idem(sql, args...))
 }
 
-// Do runs one statement, retrying only if it is Idempotent.
 func (c *Client) Do(ctx context.Context, st Stmt) (*Result, error) {
 	res, err := c.run(ctx, []Stmt{st}, BatchOptions{}, false)
 	if err != nil {
@@ -160,20 +143,15 @@ func (c *Client) Do(ctx context.Context, st Stmt) (*Result, error) {
 	return res[0], nil
 }
 
-// BatchOptions tunes a transaction.
 type BatchOptions struct {
-	// Isolation is "ReadUncommitted", "ReadCommitted", "RepeatableRead" or "Serializable"; empty is the server default.
 	Isolation string
 	ReadOnly  bool
 }
 
-// Batch runs stmts as one transaction: all take effect or none do. It is retried, as a whole, only when every
-// statement is Idempotent. Results are in statement order.
 func (c *Client) Batch(ctx context.Context, stmts ...Stmt) ([]*Result, error) {
 	return c.BatchWith(ctx, BatchOptions{}, stmts...)
 }
 
-// BatchWith is Batch with transaction options.
 func (c *Client) BatchWith(ctx context.Context, opts BatchOptions, stmts ...Stmt) ([]*Result, error) {
 	if len(stmts) == 0 {
 		return nil, nil

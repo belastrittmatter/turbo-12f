@@ -21,7 +21,7 @@ import (
 )
 
 func init() {
-	commands["db"] = command{"migrate | status | compact [--batch N] [--vacuum-every N] [--full] | import --home DIR [--dry-run] [--only STEP,STEP]", cmdDB}
+	commands["db"] = command{"migrate | status | compact [--batch N] [--vacuum-every N] [--full] | move-blobs | import --home DIR [--dry-run] [--only STEP,STEP]", cmdDB}
 }
 
 // cmdDB manages the Neon database every other command depends on. DATABASE_URL is required.

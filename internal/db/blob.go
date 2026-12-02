@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 )
@@ -24,11 +25,6 @@ const (
 	blobReadBytes  = 16 << 20
 )
 
-// Chunks are stored gzip-compressed when that saves at least minSavingPercent of the chunk (text such as
-// transcripts shrinks ~13x; PNGs and other compressed media do not and stay as they are). The raw chunk is still
-// at most BlobChunkSize, so a compressed chunk is smaller: rows are small, and the byte budgets above count
-// the stored (compressed) size on writes and the raw size on reads, which is the conservative direction both ways.
-// The sha256 of a blob is always over the raw bytes.
 const (
 	EncodingIdentity = "identity"
 	EncodingGzip     = "gzip"
@@ -36,7 +32,6 @@ const (
 	minSavingPercent = 10
 )
 
-// packChunk returns the form a chunk is stored in and its encoding.
 func packChunk(raw []byte) ([]byte, string) {
 	if len(raw) < 64 {
 		return raw, EncodingIdentity
@@ -50,9 +45,6 @@ func packChunk(raw []byte) ([]byte, string) {
 	return buf.Bytes(), EncodingGzip
 }
 
-// UnpackChunk is packChunk's inverse: it decodes one stored blob_chunks row (data, encoding). A raw chunk never
-// exceeds BlobChunkSize, so a gzip stream that expands past it is corrupt (or hostile) and is refused. Code that
-// reads blob_chunks directly instead of through GetBlob must decode every chunk with it.
 func UnpackChunk(stored []byte, encoding string) ([]byte, error) {
 	switch encoding {
 	case EncodingIdentity:
@@ -74,19 +66,25 @@ func UnpackChunk(stored []byte, encoding string) ([]byte, error) {
 	return nil, fmt.Errorf("unknown chunk encoding %q", encoding)
 }
 
-// BlobHash is the key a blob is stored under: the lower-case hex sha256 of its content.
 func BlobHash(data []byte) string {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }
 
-// PutBlob stores data under its sha256 and returns the hash. Storing content that is already there is a
-// no-op, so the call is idempotent and is retried on a transient failure. A blob appears (table blobs) only
-// when all its chunks are in; chunks of a half-written blob are orphans that blob GC removes.
 func (c *Client) PutBlob(ctx context.Context, data []byte) (string, error) {
 	sum := BlobHash(data)
 	if ok, err := c.HasBlob(ctx, sum); err != nil || ok {
 		return sum, err
+	}
+	if o := c.cfg.Objects; o != nil {
+		if err := o.Put(ctx, blobObjectKey(sum), data); err != nil {
+			return "", err
+		}
+		_, err := c.ExecIdem(ctx, `INSERT INTO blobs (sha256, size, chunks, store) VALUES ($1, $2, 0, 'r2') ON CONFLICT (sha256) DO NOTHING`, sum, int64(len(data)))
+		if err != nil {
+			return "", err
+		}
+		return sum, nil
 	}
 	chunks := (len(data) + BlobChunkSize - 1) / BlobChunkSize
 	insertBlob := Idem(`
@@ -128,7 +126,6 @@ ON CONFLICT (sha256) DO NOTHING`, sum, int64(len(data)), chunks)
 	return sum, nil
 }
 
-// HasBlob reports whether a complete blob with this hash is stored.
 func (c *Client) HasBlob(ctx context.Context, sha string) (bool, error) {
 	res, err := c.Query(ctx, `SELECT 1 FROM blobs WHERE sha256 = $1`, sha)
 	if err != nil {
@@ -137,21 +134,58 @@ func (c *Client) HasBlob(ctx context.Context, sha string) (bool, error) {
 	return res.Len() > 0, nil
 }
 
-// GetBlob reads a blob back and checks its content against its hash; ErrNotFound if it is not stored. The bytes may
-// be shared with other readers (see blobCache): do not modify them.
 func (c *Client) GetBlob(ctx context.Context, sha string) ([]byte, error) {
 	if data, ok := c.blobs().get(sha); ok {
 		return data, nil
 	}
-	row, err := c.QueryRow(ctx, `SELECT size, chunks FROM blobs WHERE sha256 = $1`, sha)
-	if err != nil {
-		return nil, err
-	}
 	var size int64
-	var chunks int
-	if err := row.Scan(&size, &chunks); err != nil {
-		return nil, err
+	var data []byte
+	for attempt := 0; ; attempt++ {
+		row, err := c.QueryRow(ctx, `SELECT size, chunks, store FROM blobs WHERE sha256 = $1`, sha)
+		if err != nil {
+			return nil, err
+		}
+		var chunks int
+		var store string
+		if err := row.Scan(&size, &chunks, &store); err != nil {
+			return nil, err
+		}
+		if store == storeR2 {
+			data, err = c.objectBlob(ctx, sha)
+		} else {
+			data, err = c.chunkBlob(ctx, sha, size, chunks)
+			// `t12 db move-blobs` may have moved it to the bucket between the two reads.
+			if errors.Is(err, errChunksGone) && attempt == 0 {
+				continue
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+		break
 	}
+	if int64(len(data)) != size || BlobHash(data) != sha {
+		return nil, fmt.Errorf("db: blob %s does not match its hash", sha)
+	}
+	c.blobs().put(sha, data)
+	return data, nil
+}
+
+func (c *Client) objectBlob(ctx context.Context, sha string) ([]byte, error) {
+	if c.cfg.Objects == nil {
+		return nil, fmt.Errorf("db: blob %s is in the R2 bucket and this process has none configured (%s and the rest)", sha, EnvR2Bucket)
+	}
+	data, err := c.cfg.Objects.Get(ctx, blobObjectKey(sha))
+	if errors.Is(err, ErrNotFound) {
+		return nil, fmt.Errorf("db: blob %s is recorded in the R2 bucket but is not there", sha)
+	}
+	return data, err
+}
+
+var errChunksGone = errors.New("db: blob chunks are missing")
+
+// chunkBlob reads a blob kept in blob_chunks.
+func (c *Client) chunkBlob(ctx context.Context, sha string, size int64, chunks int) ([]byte, error) {
 	data := make([]byte, 0, size)
 	per := max(1, blobReadBytes/BlobChunkSize)
 	for from := 0; from < chunks; from += per {
@@ -161,7 +195,7 @@ func (c *Client) GetBlob(ctx context.Context, sha string) ([]byte, error) {
 			return nil, err
 		}
 		if res.Len() != min(per, chunks-from) {
-			return nil, fmt.Errorf("db: blob %s has %d of its chunks at %d", sha, res.Len(), from)
+			return nil, fmt.Errorf("%w: blob %s has %d of its chunks at %d", errChunksGone, sha, res.Len(), from)
 		}
 		for i := range res.Len() {
 			var b64, enc string
@@ -179,9 +213,48 @@ func (c *Client) GetBlob(ctx context.Context, sha string) ([]byte, error) {
 			data = append(data, part...)
 		}
 	}
-	if int64(len(data)) != size || BlobHash(data) != sha {
-		return nil, fmt.Errorf("db: blob %s does not match its hash", sha)
-	}
-	c.blobs().put(sha, data)
 	return data, nil
+}
+
+// MoveBlobs moves every blob still kept in blob_chunks to the bucket and deletes its chunks, a blob at a time, so it
+// can stop anywhere and be run again. progress, when set, hears after each blob. Neon reuses the freed space after
+// VACUUM.
+func (c *Client) MoveBlobs(ctx context.Context, progress func(moved int, bytes int64)) (moved int, bytes int64, err error) {
+	if c.cfg.Objects == nil {
+		return 0, 0, fmt.Errorf("db: no R2 bucket is configured (%s and the rest)", EnvR2Bucket)
+	}
+	for {
+		res, err := c.Query(ctx, `SELECT sha256, size, chunks FROM blobs WHERE store = 'db' ORDER BY sha256 LIMIT 100`)
+		if err != nil || res.Len() == 0 {
+			return moved, bytes, err
+		}
+		for i := range res.Len() {
+			var sha string
+			var size int64
+			var chunks int
+			if err := res.Row(i).Scan(&sha, &size, &chunks); err != nil {
+				return moved, bytes, err
+			}
+			data, err := c.chunkBlob(ctx, sha, size, chunks)
+			if err != nil {
+				return moved, bytes, err
+			}
+			if int64(len(data)) != size || BlobHash(data) != sha {
+				return moved, bytes, fmt.Errorf("db: blob %s does not match its hash; left where it is", sha)
+			}
+			if err := c.cfg.Objects.Put(ctx, blobObjectKey(sha), data); err != nil {
+				return moved, bytes, err
+			}
+			if _, err := c.Batch(ctx,
+				Idem(`UPDATE blobs SET store = 'r2', chunks = 0 WHERE sha256 = $1 AND store = 'db'`, sha),
+				Idem(`DELETE FROM blob_chunks WHERE sha256 = $1`, sha)); err != nil {
+				return moved, bytes, err
+			}
+			moved++
+			bytes += size
+			if progress != nil {
+				progress(moved, bytes)
+			}
+		}
+	}
 }

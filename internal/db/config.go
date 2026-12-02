@@ -7,36 +7,27 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 )
 
-// EnvURL names the variable holding the pooled Neon connection string every process uses.
 const EnvURL = "DATABASE_URL"
 
-// ErrNoDatabaseURL is returned when the connection string is not configured. The factory has no local
-// fallback, so a process that cannot reach the database must stop at startup.
 var ErrNoDatabaseURL = errors.New("DATABASE_URL is not set: the factory keeps all state in Neon Postgres and has no local mode; set DATABASE_URL to the pooled Neon connection string")
 
-// Config configures a Client. The zero value of every field but URL is a sensible default.
 type Config struct {
-	// URL is a postgres:// connection string for a Neon endpoint. Required.
-	URL string
-	// Endpoint overrides the HTTPS SQL endpoint (default https://<host>/sql). Tests and proxies only.
+	URL      string
 	Endpoint string
-	// Schema, when set, scopes every request to that Postgres schema (SET LOCAL search_path). Tests use it
-	// to isolate themselves; production leaves it empty.
-	Schema string
-	// Timeout bounds one HTTP attempt (default 30s). The caller's context bounds the whole call.
-	Timeout time.Duration
-	// Retries is how many times a transient failure of an idempotent call is retried (default 3).
-	Retries int
-	// Backoff is the first retry delay, doubled each retry with jitter (default 100ms).
-	Backoff time.Duration
-	// Logger receives one Debug record per call (SQL text and timing, never parameters) and Warn on retry.
-	// Default: slog.Default().
-	Logger *slog.Logger
+	Schema   string
+	Timeout  time.Duration
+	Retries  int
+	Backoff  time.Duration
+	Logger   *slog.Logger
+	// Objects is the bucket new blobs go to (objects.go); nil keeps them in blob_chunks. A unix:// endpoint (a
+	// broker) always gets the broker's.
+	Objects ObjectStore
 }
 
 var schemaName = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
@@ -75,8 +66,6 @@ func (c Config) withDefaults() (Config, error) {
 	return c, nil
 }
 
-// checkEndpoint refuses an endpoint override that would send the connection string, which carries the password,
-// over plain HTTP to another machine: it must be https, a unix:// socket, or http to a loopback host.
 func checkEndpoint(endpoint string) error {
 	if p, ok := strings.CutPrefix(endpoint, "unix://"); ok {
 		if p == "" {
@@ -101,13 +90,8 @@ func checkEndpoint(endpoint string) error {
 	return fmt.Errorf("db: endpoint %q has scheme %q: want https, http to loopback, or unix", endpoint, u.Scheme)
 }
 
-// EnvEndpoint names the variable that points a process at a different SQL endpoint than the one DATABASE_URL's host
-// serves: the local Neon shim (cmd/t12-neon-local) that tests run against, e.g. http://127.0.0.1:54329/sql. It is
-// honoured only when it is set, and then only for https or for http to a loopback host (checkEndpoint). Production
-// never sets it.
 const EnvEndpoint = "T12_DB_ENDPOINT"
 
-// EndpointFromEnv returns T12_DB_ENDPOINT, or "" when it is unset. A value without a path gets /sql.
 func EndpointFromEnv() (string, error) {
 	raw := strings.TrimSpace(os.Getenv(EnvEndpoint))
 	if raw == "" {
@@ -125,20 +109,25 @@ func EndpointFromEnv() (string, error) {
 	return raw, nil
 }
 
-// EnvTestSchema scopes every request of a process to one schema, so a test can start t12 as a child process on its
-// own freshly migrated schema (dbtest) instead of the public one. Production leaves it unset.
 const EnvTestSchema = "T12_TEST_DB_SCHEMA"
 
-// FromEnv opens a Client on DATABASE_URL (scoped to T12_TEST_DB_SCHEMA when that is set, sent to T12_DB_ENDPOINT
-// when that is set). A process that has no network (t12 in t12-container) has T12_DB_BROKER instead: a unix socket
-// where its host forwards the requests. A missing URL is ErrNoDatabaseURL.
 func FromEnv() (*Client, error) {
 	if sock := os.Getenv(EnvBroker); sock != "" {
-		return New(Config{URL: brokerURL, Endpoint: "unix://" + sock, Schema: os.Getenv(EnvTestSchema)})
+		c, err := New(Config{URL: brokerURL, Endpoint: "unix://" + sock, Schema: os.Getenv(EnvTestSchema)})
+		if err == nil {
+			if _, serr := os.Stat(filepath.Join(filepath.Dir(sock), brokerBlobsMarker)); serr == nil {
+				c = c.WithObjects(brokerObjects{http: c.http})
+			}
+		}
+		return c, err
 	}
 	endpoint, err := EndpointFromEnv()
 	if err != nil {
 		return nil, err
 	}
-	return New(Config{URL: os.Getenv(EnvURL), Endpoint: endpoint, Schema: os.Getenv(EnvTestSchema)})
+	objects, err := ObjectsFromEnv()
+	if err != nil {
+		return nil, err
+	}
+	return New(Config{URL: os.Getenv(EnvURL), Endpoint: endpoint, Schema: os.Getenv(EnvTestSchema), Objects: objects})
 }
