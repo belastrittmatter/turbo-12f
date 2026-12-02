@@ -57,7 +57,7 @@ export const factoryArchitectureDiagram: DiagramSpec = {
       subtitle: 'sandbox · cage · *rpc · readonlysession · eval',
       badge: 'Layer 3',
       codeRef: 'internal/cage',
-      description: 'Landlock and Docker cages, revert guards, harness RPCs, Context7 socket, skill checks, role evals, and bench grading.',
+      description: 'Landlock and Docker cages, revert guards, harness RPCs, Context7 socket, skill checks, and role evals.',
     },
     {
       id: 'layer-record',
@@ -93,7 +93,7 @@ export const factoryArchitectureDiagram: DiagramSpec = {
       title: 'Process split',
       subtitle: 'net/http on bounds',
       tone: 'warning',
-      description: 't12-cage and t12-container link net/http only through internal/db; t12 also links it through docs, connections, and adapter helpers. t12-ui, t12-adapter, t12-cloud-worker, and v1 drivers hold direct or transitive HTTP code.',
+      description: 't12, t12-cage, and t12-container link net/http only through internal/db. t12-ui, t12-adapter, t12-cloud-worker, and v1 drivers hold direct or transitive HTTP code.',
     },
     {
       id: 'rule-views',

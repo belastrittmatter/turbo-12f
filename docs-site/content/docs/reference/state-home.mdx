@@ -87,7 +87,7 @@ Neon Postgres is the only durable store ([ADR 0005](https://github.com/cone-labs
 | `worktrees/` | `orchestrator`, `strategist`, `t12 preview`, `t12 run` | Git worktrees for lanes (`@<lane>`), `@release`, `@strategist`, and `preview-<project>-<port>`. |
 | `merge-scratch/` | `internal/mergequeue` | Scratch worktree (`<request-id>-<lane>`) for rebasing onto `staging`. |
 | `checkouts/` | `devops`, `sandbox`, `t12-ui` | Detached checkouts (`<request-id>/<step>`) plus `MountScratch` dirs (`engineer-*`, `ui-base-*`, `gitleaks-*`, `job-checkout-*`); `24h` sweep on `MountScratch`/`t12-ui` start. |
-| `artifacts/<project>/<tree>/dist` | `internal/roles/devops` | Rebuildable copy of a staging build. Its record is an `artifact` document; `t12 promote` refuses with `promote.no-build` when `dist/` is gone. |
+| `artifacts/<project>/<tree>/dist` | `internal/roles/devops` | Rebuildable copy of a staging build. Its record is an `artifact` document. When `dist/` is gone, `t12 promote` refuses with `promote.no-build` (a connected hosting account) or `promote.no-account` (none); `t12 release merge` rebuilds it first when a hosting account is connected. |
 
 </Tab>
 
@@ -109,7 +109,7 @@ Neon Postgres is the only durable store ([ADR 0005](https://github.com/cone-labs
 | --- | --- | --- |
 | `verify-home/` | `internal/sandbox` | Isolated `HOME` (`0700`) and XDG directories for verification commands. |
 | `staged/` | `t12-ui` | Payloads (`*.issue.json`, `*.issues.json`) that wait for the `t12` command that reads them by path. |
-| `credentials/<run>/` | `internal/connections` | Per-run credential home with the requesting person's sign-in files; removed when the run ends. |
+| `credentials/<run>/` | `internal/connections` | Per-run credential home with the requesting person's sign-in files; removed when the run ends. A cloud worker uses `credentials/` itself. |
 | `approvals/` | `internal/approvals` | Spool for sandboxed guard hooks: asks, decisions, and `mode.json`. A per-session bridge copies them to and from the `approvals` table. |
 | `admin.sock` | `t12-ui` | Unix socket for `t12 ui --status`, `--drain`, and `--shutdown` (`T12_ADMIN_SOCKET`). |
 
@@ -142,6 +142,7 @@ Each table or document kind replaces a file the factory once kept under `<home>`
 | Request event log (hash-chained) | `events`, stream `request:<id>`; a trigger refuses updates and deletes. |
 | `v1` run event log | `events`, stream `run:<name>`. |
 | Evidence, reports, decisions, lane files | `blobs` + `blob_chunks` (1 MiB chunks) named in `files` (scope `request:<id>`, `run:<id>`, `job:<id>`, `context:<id>`); structured copies in `role_reports` and `decisions`. |
+| Read caches (rebuildable) | `documents` kinds `log-snapshot` and `log-blobs` (a log's events and the blobs of one event type, so a cold process reads only what came after), `rollup-derived` and `ui-gate-facts` (values derived from a log, stamped with its position and the build). |
 | Conversation index (title, phase, `last_seq`) | `conversations`; the person's own title, pin, and archive flags live in its `doc`. |
 | Role-context state | `documents` kind `context-state`, key `<id>`. |
 | Standalone Context creator (`t12-cc`) | `documents` kind `context-creator`; streams `context:<id>:transcript` and `context:<id>:events` in `log_entries`. |
@@ -157,7 +158,7 @@ Each table or document kind replaces a file the factory once kept under `<home>`
 | Teams, members, project access | `workspaces`, `workspace_members` (owner, member, viewer, client), `workspace_projects`, `team_members`, `testers`. |
 | Access requests to join a team | `team_access_requests` (check code, 7 days). |
 | GitHub sign-in handshakes | `github_oauth_states`. |
-| Per-person connections and run references | `user_connections` (sealed), `run_credentials`. |
+| Per-person connections and run references | `user_connections` (sealed; kinds `github`, `agy`, `omp`, `cloudflare`, `vercel`), `run_credentials`. |
 | Notifications, profiles, agent choice | `documents` kinds `notifications`, `user-profile`, `ui-agent`, `inbox-sent`, `user-prefs`. |
 | Access audit log | `log_entries`, stream `access`. |
 | Approval mode and asks | `documents` kind `approval-mode`; `approvals`. |
@@ -171,6 +172,7 @@ Each table or document kind replaces a file the factory once kept under `<home>`
 | Connected projects | `projects`; GitHub snapshots in `project_snapshots`. |
 | Project variables | `project_env_vars`, sealed with `T12_PROJECT_ENV_KEY` (the key is never in the database). |
 | Cloud jobs and queued tasks | `cloud_jobs`, `cloud_tasks`; job logs in `log_entries` streams `job-log:<key>`. |
+| Free test sites | `try_sites`, one row per publish attempt (`building`, `live`, `refused`, `failed`) with the limits read from its few rows; a row is dropped a month after it was deleted or refused. |
 | Locks | `leases`, see below. |
 
 </Tab>
@@ -185,6 +187,7 @@ Each table or document kind replaces a file the factory once kept under `<home>`
 | SRE fingerprints, Deslop stats, limits | `documents` kinds `sre-fingerprints`, `deslop-stats`, `limits`. |
 | Pending config, rule, and guardrail changes | `documents` kind `proposal`. |
 | Home page summaries (cache) | `documents` kind `ui-home-summary`; safe to delete, off with `T12_UI_SUMMARY_STORE=off`. |
+| Page change counters | `changes`, one revision per scope, bumped by database triggers; a page poll reads it instead of the data. |
 
 </Tab>
 
@@ -193,7 +196,8 @@ Each table or document kind replaces a file the factory once kept under `<home>`
 | Data | Where |
 | --- | --- |
 | Agent spans, human waits, sloppiness samples | `agent_spans`, `human_waits`, `sloppiness_samples`; each row has a stable key, so recording is an idempotent upsert. |
-| Board cards | `board_issues` (backlog, implement, verify, done); sync state in `board_sync`. |
+| Board cards | `board_issues` (backlog, implement, verify, done); sync state in `board_sync`; ticket images and comments in `documents` kinds `board-images` and `board-comments`. |
+| Database transfer | `db_usage`, bytes and calls per day and source (`ui`, `worker`), summed by the Usage page against the plan's 5 GB. |
 
 </Tab>
 

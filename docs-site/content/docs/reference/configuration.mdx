@@ -38,7 +38,7 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 | `repository` | `text` | No | `owner/repo` slug (`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`) | No | Connected GitHub repository for adopted/linked projects. |
 | `cage_image` | `text` | No | Non-empty (`golang:1.27`, `t12-web-blog:2`, or `project.Detect` stack image) | No | Docker image for caged commands and installs. |
 | `branches.staging` | `text` | No | `"staging"` (or `"t12-staging"` on adopted repos) | No | Branch where verified lanes merge first. |
-| `branches.main` | `text` | No | `"main"` (or `"master"` / `"staging"` on adopted repos) | No | Release branch merged only after human sign-off. |
+| `branches.main` | `text` | No | `"main"` (on an adopted repo: its current branch, else `main` or `master`) | No | Release branch merged only after human sign-off. |
 | `delivery.target` | `choice` | No | `"cloudflare-workers"` | No | Deployment target identifier. |
 | `commands.install` | `command` | Yes | Non-empty argv list | No | Installs dependencies (runs with network access). |
 | `commands.build` | `command` | Yes | Non-empty argv list | No | Builds the project. |
@@ -79,7 +79,7 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 | `roles.<group>.harness` | `choice` | Unset (inherits `roles.default`) | No | Per-group harness override (`review`, `judge`, `explorer`, `observer`). |
 | `roles.<group>.model` | `text` | Unset (inherits `roles.default`) | No | Per-group model override (`review`, `judge`, `explorer`, `observer`). |
 | `roles.<group>.thinking` | `choice` | Unset (`"default"` or harness levels) | No | Per-group reasoning effort override (`review`, `judge`, `explorer`, `observer`). |
-| `budgets.retry_tokens_per_task` | `number` | `2` (`0..5`) | Yes | Pooled retry tokens per task when Strategist reroutes findings. |
+| `budgets.retry_tokens_per_task` | `number` | `2` (`0..5`) | Yes | Pooled retry tokens per task when a blocking finding sends a lane back to the Analyzer step (the Strategist agent decides only in the `classic` flow). |
 | `budgets.fix_attempts_per_lane` | `number` | `3` (`1..5`) | Yes | Mechanical fix attempts given to Engineer within one lane. |
 | `budgets.diff_cap_lines` | `number` | `800` (`T12_DIFF_CAP_LINES`, `0..10000`) | No | Max added source lines per candidate before splitting (`0` disables). |
 | `budgets.wait_hours` | `number` | `0` (`-1..720`; `0` is 24 hours, `-1` never) | No | Hours a conversation may wait on a person before it is paused (stops costing resources until someone acts). |
@@ -98,7 +98,7 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 | `merge_policy.rules` | `list` | `["data-loss", "auth", "licence", "delivery"]` | Yes | Active merge policy rule names. |
 | `merge_policy.approvers` | `list` | `[]` | Yes | Emails/usernames allowed to approve Operator-scoped matches. |
 | `autonomy.level` | `choice` | `"default"` (`review`, `default`, `auto`, `turbo`) | Yes | Sets budget floors, automatic retries, auto-answers, and waits. |
-| `strategist.rules` | `list` | `[]` (`STEP/SEVERITY=ROUTE`) | Yes | Project routing overrides (`t12 rules approve`, Operator-only). |
+| `strategist.rules` | `list` | `[]` (`STEP/SEVERITY=ROUTE`) | Yes | Project routing overrides (`t12 rules approve`, Operator-only). Both flows apply them; the `team` flow routes failures by rules alone. |
 | `tools.docs` | `choice` | Unset (`"context7"` or `"off"`) | No | Enables Context7 docs proxy for Analyzer, Engineer, Code review. |
 | `qc.explorer` | `choice` | `false` (`false`, `true`) | No | Enables release-level Explorer agent against the running app. |
 | `context.max_issue_inputs` | `number` | `5` (`T12_MAX_ISSUE_INPUTS`, `1..20`) | No | Max GitHub issues attached to a single request. |
@@ -259,7 +259,9 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 | `ASANA_TOKEN` | Empty | `t12-adapter` | Bearer token for Asana delivery/intake adapters. |
 | `SENTRY_TOKEN`, `SONAR_TOKEN` | Empty | `t12-adapter` | API tokens for Sentry and SonarQube trunk jobs. |
 | `CONTEXT7_API_KEY` | Empty | `t12-adapter context7` | Upstream API key forwarded over Context7 Unix socket proxy. |
-| `CLOUDFLARE_API_TOKEN` | Empty | `internal/roles/devops` | Checked on deploy target selection (current builds execute `DryRunOnly`). |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Empty | `internal/roles/devops`, `internal/hosting` | The Cloudflare account production deploys to (wrangler's own names); both must be set. A run holds them only when the person connected Cloudflare and the run is a release's production step. |
+| `VERCEL_TOKEN`, `VERCEL_TEAM` | Empty | `internal/roles/devops`, `internal/hosting` | The Vercel account production deploys to; the team slug or id is optional. Used when no Cloudflare account is held, and only for projects that need no Worker (Vercel serves static files). With neither account, production stays a dry run. |
+| `T12_WRANGLER` | `npx --yes wrangler@4` | `internal/hosting` | Command line (split on spaces) that runs wrangler for a Cloudflare deploy. |
 
 </Tab>
 
@@ -275,12 +277,19 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 | `T12_AGY_OAUTH` | Off | Vercel function | `1` tells the function that the worker has `agy` sign-in tokens. |
 | `T12_CLOUD_LLM_PROVIDER`, `T12_CLOUD_LLM_MODEL` | Inferred from `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` | `internal/cloud/llm` | Provider (`anthropic` or `gemini`) and model for direct-API turns. |
 | `T12_DECISION_ASSIGNEES` | Empty | `t12-cloud-worker` | Comma-separated GitHub handles assigned to `need-decision` issues. |
+| `T12_BIN` | `bin/t12` | `t12-cloud-worker` | Path of the `t12` binary the worker runs for each action. |
+| `T12_GITHUB_APP_SLUG` | Empty | Vercel function | The GitHub App's slug, used to link the install page when a person sees no installation yet. |
+| `T12_TRY_CLOUDFLARE_TOKEN`, `T12_TRY_CLOUDFLARE_ACCOUNT` | Empty | `t12 try`, `t12-cloud-worker` | The factory's own Cloudflare account for free test sites (both required). The worker workflow passes them only to the `try-publish` action and the sweep step. |
+| `T12_TRY_VERCEL_TOKEN`, `T12_TRY_VERCEL_TEAM` | Empty | `t12 try`, `t12-cloud-worker` | The factory's own Vercel account for test sites (the team is optional). Cloudflare is tried first, because it can run a project's Worker. |
+| `T12_TRY_DOMAIN` | Empty | `t12 try` | Base domain test sites are served under (`<project>.<domain>`); empty uses the provider's own address. |
+| `T12_TRY_TTL` | `2h` | `internal/trysite` | How long a test site lives (a Go duration of at least `1m`). |
+| `T12_TRY_MAX_LIVE`, `T12_TRY_PER_PROJECT_DAY` | `3`, `3` | `internal/trysite` | Most test sites live at once across the factory, and most one project may publish in 24 hours (whole numbers of at least `1`). |
 
 </Tab>
 
 </Tabs>
 
-Internal runtime variables (`T12_TASK_ID`, `T12_ROLE`, `T12_ROLE_KIND`, `T12_SESSION`, `T12_WORKTREE`, `T12_GUARD_POLICY`, `T12_CAGE_EXEC`, `T12_DOCS`, `T12_PROBE_SECRET`) are managed by the factory and should not be set manually.
+Internal runtime variables (`T12_TASK_ID`, `T12_ROLE`, `T12_ROLE_KIND`, `T12_SESSION`, `T12_WORKTREE`, `T12_GUARD_POLICY`, `T12_CAGE_EXEC`, `T12_DOCS`, `T12_PROBE_SECRET`, `T12_UI_PROGRESS`, `T12_GH_TOKEN`) and the worker workflow's `T12_INPUT_*` inputs are managed by the factory and should not be set manually.
 
 ### Stripped variables (`sandbox.IsForbiddenEnvKey`)
 

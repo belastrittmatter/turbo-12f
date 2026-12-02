@@ -1,8 +1,8 @@
 export const links = {
-  app: "https://app.cone-orgs.ggff.net",
-  signIn: "https://app.cone-orgs.ggff.net/api/signin/github",
-  docs: "https://docs.cone-orgs.ggff.net",
-  llms: "https://docs.cone-orgs.ggff.net/llms.txt",
+  app: "https://app.turbo-12f.ggff.net",
+  signIn: "https://app.turbo-12f.ggff.net/api/signin/github",
+  docs: "https://docs.turbo-12f.ggff.net",
+  llms: "https://docs.turbo-12f.ggff.net/llms.txt",
   design: "https://design.turbo-12f.ggff.net",
   github: "https://github.com/cone-labs/turbo-12f",
   issues: "https://github.com/cone-labs/turbo-12f/issues",

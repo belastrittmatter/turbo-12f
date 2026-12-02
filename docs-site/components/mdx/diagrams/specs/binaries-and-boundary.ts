@@ -42,7 +42,7 @@ export const binariesAndBoundaryDiagram: DiagramSpec = {
       badge: 'Core',
       tone: 'info',
       codeRef: 'cmd/t12',
-      description: 'Owns request state in Postgres, lane execution, evidence hashes, and spawns local harnesses and subprocess adapters. It also links net/http through internal/docs, connections, and adapter helpers.',
+      description: 'Owns request state in Postgres, lane execution, evidence hashes, and spawns local harnesses and subprocess adapters. It links net/http only through internal/db.',
     },
     {
       id: 'cage-bins',

@@ -256,8 +256,14 @@ func TestBoardCreateAppearsInBacklogAndOnGitHubAndMoveStartsTheFactory(t *testin
 		t.Fatalf("toggle: %d %s", rec.Code, rec.Body.String())
 	}
 	page = decode[boardPayload](t, a.get(path, op))
-	if au := page.Columns[0].Automations[1]; au.Key != "plan" || !au.Enabled {
-		t.Fatalf("plan automation = %+v", au)
+	planOn := false
+	for _, au := range page.Columns[0].Automations {
+		if au.Key == "plan" {
+			planOn = au.Enabled
+		}
+	}
+	if !planOn {
+		t.Fatalf("the plan automation must be on after the toggle: %+v", page.Columns[0].Automations)
 	}
 	if rec := a.get("/api/p/florist/board", viewer); rec.Code != http.StatusNotFound {
 		t.Fatalf("a board of a project the viewer cannot see: %d", rec.Code)

@@ -57,7 +57,7 @@ answer with `t12 ask --home ~/t12/home --conversation <id> --answer "..."`
 <Callout type="info" title="Existing repos, mockups, or GitHub issues">
 
 - **Existing GitHub repo:** Pass `--repo <owner>/<repo>` instead of running `t12 repo init`.
-- **Mockups & issues:** Attach images via `--image <path>` or up to 5 GitHub issues via `--issue` (editable with `t12 conversation issues`).
+- **Mockups & issues:** Attach images via `--image <path>` or GitHub issues via `--issue` (up to 5 by default; editable with `t12 conversation issues`).
 - **Web UI equivalent:** Open `http://127.0.0.1:8790`, sign up, connect your own accounts, and run chat, confirmation, live build activity, preview, and release inside `/c/:id`. See [Host and share the web app](/docs/getting-started/hosting-ui).
 
 </Callout>
@@ -75,7 +75,7 @@ bin/t12 ask --conversation <id> \
   --answer "The goal is a blog that shows off today's bakes. Local customers read it; I (Lan, the owner) write and manage posts. Pages: a public post list, post detail pages, and an author sign-in editor. Main journey: I sign in, write a post about today's fresh bake with a tag, publish it, and a customer opens the home page and reads it. Look: warm editorial typography on a clean paper background. Leave out online ordering, reader comments, and customer accounts."
 ```
 
-Each turn updates the draft and lists any remaining gaps under `still needed:`. If secondary questions remain, answer them directly or pass `--answer "You decide."` to accept conservative defaults.
+Each turn updates the draft and lists any remaining gaps after `still needed from the person:`. If secondary questions remain, answer them directly or pass `--answer "You decide."` to accept conservative defaults.
 
 <Checkpoint status="pass" title="When the plan is ready">
   Continue until `t12 ask` prints:
@@ -129,7 +129,13 @@ Launch the orchestrator from your terminal, or click **Build it** inside `/c/:id
 bin/t12 run --conversation <id>
 ```
 
-Each lane prints `[<lane>] <role>: <verdict>` as it moves through analysis, test-first coding, QC, UI screenshot comparison, hygiene, security replay, code review, and merge into `staging`.
+The run first prints the flow the conversation uses and records it for the rest of the build:
+
+```text
+flow: team (analyze, engineer, qa, merge-policy, merge, deploy-dry-run)
+```
+
+Each lane then prints `[<lane>] <step>: <verdict>` lines as it moves through the six steps of the `team` flow: the Tech Lead's analysis and plan (`analyzer`), the Developer's test-first coding (`engineer`), QA's single step (the tests as `qc`, the screenshot comparison as `ui check`, then one `code review`, stopping at the first that fails), and DevOps' `merge policy`, `merge` into `staging`, and `deploy dry-run`. The security replay runs in the release checks after the lanes merge. A project that sets the `flow` preference to `classic` runs eleven steps per lane instead, with QC, UI check, Deslop, Red team, Code review and SRE each as its own step.
 
 In a second terminal, monitor progress or inspect findings at any time:
 
@@ -153,7 +159,7 @@ Under the default `rules` merge mode, changes touching `data-loss`, `auth`, `lic
   `t12 run` exits with status `1` and lists the waiting lane:
 
   ```text
-  ... waiting for approval
+  waiting for approval: <n> lane(s) wait for a person's OK
   - lane <lane>: <reason>
   after the OK, run `t12 run --home ~/t12/home --conversation <id>` again
   ```
@@ -166,7 +172,7 @@ bin/t12 approve --conversation <id> --lane <lane> --by Lan
 bin/t12 approve --conversation <id> --lane <lane> --by "$USER"
 ```
 
-Pass `--send-back "<why>"` instead if you want the Analyzer to rethink the lane. Once waiting rules clear, resume the build:
+Pass `--send-back "<why>"` instead if you want the Analyzer step (the Tech Lead's plan in the `team` flow) to rethink the lane. Once waiting rules clear, resume the build:
 
 ```sh
 bin/t12 run --conversation <id>
@@ -206,14 +212,14 @@ bin/t12 release gate --conversation <id>
 
 ### Release, verify evidence, and preview
 
-Merge `staging` into `main` with a `--no-ff` release commit, then verify the hash-chained event log and every saved artifact:
+Merge `staging` into `main` with a `--no-ff` release commit (and push `main` to GitHub when the project is linked to a repository), then verify the hash-chained event log and every saved artifact:
 
 ```sh
 bin/t12 release merge --conversation <id> --by Lan
 bin/t12 conversation verify --conversation <id>
 ```
 
-You should see `conversation <id>: event chain and every blob verified`. Now preview the released `main` build inside Docker on port `8800`:
+You should see `merged staging into main; production: <outcome> (<deployer>)`, then `conversation <id>: event chain and every blob verified`. Production uploads only to a Cloudflare or Vercel account the person has connected; with none, nothing is uploaded. Now preview the released `main` build inside Docker on port `8800`:
 
 ```sh
 bin/t12 preview --conversation <id>

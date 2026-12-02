@@ -391,16 +391,16 @@ say so, with the App's install link, when the person's own account has no such i
 
 The callback address is `<public address>/api/signin/github/callback`. The public address is `T12_PUBLIC_URL`, else
 the Vercel URLs, else `--url`. GitHub accepts only a callback URL registered on the App, so set `T12_PUBLIC_URL` on
-each Vercel environment to the address people open (`https://app.cone-orgs.ggff.net` in production,
-`https://staging.cone-orgs.ggff.net` in staging).
+each Vercel environment to the address people open (`https://app.turbo-12f.ggff.net` in production,
+`https://staging.turbo-12f.ggff.net` in staging).
 
 Create the App at github.com/organizations/cone-labs/settings/apps/new with these settings and nothing else:
 
 | Setting | Value |
 | --- | --- |
 | GitHub App name | any, for example `Turbo 12F Sign-in` |
-| Homepage URL | `https://app.cone-orgs.ggff.net` |
-| Callback URL (add all three) | `https://app.cone-orgs.ggff.net/api/signin/github/callback`<br>`https://staging.cone-orgs.ggff.net/api/signin/github/callback`<br>`http://127.0.0.1:8790/api/signin/github/callback` (a local `t12 ui`; add the exact address and port of yours) |
+| Homepage URL | `https://app.turbo-12f.ggff.net` |
+| Callback URL (add all three) | `https://app.turbo-12f.ggff.net/api/signin/github/callback`<br>`https://staging.turbo-12f.ggff.net/api/signin/github/callback`<br>`http://127.0.0.1:8790/api/signin/github/callback` (a local `t12 ui`; add the exact address and port of yours) |
 | Expire user authorization tokens | **on** (the default); the factory stores the refresh token sealed and renews the token itself |
 | Request user authorization (OAuth) during installation | off |
 | Webhook → Active | off (no webhook is needed) |

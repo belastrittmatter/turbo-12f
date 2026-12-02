@@ -438,6 +438,8 @@ export type TrySite = {
   remainingSeconds?: number
   reason?: string
   provider?: string
+  /** When the latest attempt was made. */
+  at?: string
   busy: boolean
   canPublish: boolean
   ttlMinutes: number

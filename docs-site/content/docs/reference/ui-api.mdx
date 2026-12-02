@@ -135,6 +135,10 @@ Kinds are `github`, `agy`, and `omp`. Credentials are sealed with `T12_PROJECT_E
 In the Vercel function every `POST /api/setup/*` except `/test` answers `400`: credentials live in Vercel variables and GitHub Actions secrets. The `GET /api/c/{id}/stream` SSE sends one `graph` event and closes.
 </Callout>
 
+<Callout type="info" title="Paused conversations (waitPaused)">
+A conversation that waits on a person (an unanswered question, a part that needs an OK, a sign-off) with no new event for longer than its project's `budgets.wait_hours` (default 24 hours, `-1` never) is paused. It is derived on every read, nothing is written, and any new event ends it. `GET /api/home`, `GET /api/p/{project}`, the conversation pages, and board card `run` objects then carry `waitPaused: true` and a `now` line ("No answer in 1 day, so the factory stopped."); it leaves the inbox and mail unless a job runs or a person paused or stopped it. Pages stop polling it.
+</Callout>
+
 ## Workspace, observer, and metrics
 
 <Tabs items={['Home & projects', 'Mode, approvals & Observer', 'Metrics & docs chat']}>
@@ -143,7 +147,7 @@ In the Vercel function every `POST /api/setup/*` except `/test` answers `400`: c
 
 | Method and path | Guard | Parameters and behavior |
 | --- | --- | --- |
-| `GET /api/home` | `signedIn` | Returns `requests`, `projects`, `projectRepos`, `projectTeams`, `projectMaxIssues`, `maxIssues`, `seen`, `teams`, `projectStats`, `inbox`, `notifications`, `testing`, and archived projects and requests. |
+| `GET /api/home` | `signedIn` | Returns `requests` (a row may carry `waitPaused`), `projects`, `projectRepos`, `projectTeams`, `projectMaxIssues`, `maxIssues`, `seen`, `teams`, `projectStats`, `inbox`, `notifications`, `testing`, and archived projects and requests. |
 | `POST /api/notifications/state` | `signedIn` | Form `action` (`read`, `unread`, `remove`, `read-all`, `clear-all`), `id` or `ids`. Persists per-user notification state. |
 | `GET /api/projects` | `signedIn` | Returns the sorted project names the caller can see: `{"seen": [...]}`. |
 | `POST /api/projects` | `signedIn` | Form `repo` (connect a GitHub repo) or `name` and `type` (new starter repo), optional `team` the caller owns or belongs to (`403`). `409` without their own GitHub. |
@@ -309,7 +313,7 @@ Anyone signed in can ask to join a team they are not on. Admins compare a 6-char
 
 | Method and path | Guard | Parameters and behavior |
 | --- | --- | --- |
-| `GET /api/p/{project}` | `signedIn` + project visible | Rollup: `requests`, `inbox`, `approvals`, `preview`, `release`, `spend`, `models`, `teamRoles`, `contributors`, `catchRate`, `level`, `role`, `canStart`, `canManageAccess`. |
+| `GET /api/p/{project}` | `signedIn` + project visible | Rollup: `requests` (a row may carry `waitPaused`), `inbox`, `approvals`, `preview`, `release`, `spend`, `models`, `teamRoles`, `contributors`, `catchRate`, `level`, `role`, `canStart`, `canManageAccess`. |
 | `POST /api/p/{project}/release` | `signedIn` + project visible | Form `verb` (`signoff`, `hold`, `merge`), optional `request`, `why`. Acts on the named or primary staged conversation; needs `Acceptor` there. |
 | `GET /api/p/{project}/deployments` | `signedIn` + project visible | Promotion history, the `live` one, `preview`, and `releases`. Open to clients. |
 | `GET /api/p/{project}/ci` | `signedIn` + `teamOnly` | Gate `candidates` and recent GitHub Actions `workflows` runs. |
@@ -388,8 +392,8 @@ Routes live in `internal/ui/web/src/app.tsx`. `/signin`, `/link`, and `/onboardi
 | --- | --- | --- |
 | `/signin`, `/link` | Public | `SignInPage` (`?github=<code>` shows the GitHub outcome) and `LinkPage` (`?t=` and `?b=1` bootstrap). |
 | `/onboarding` | Signed in | `OnboardingPage`: the person's own connections, then three optional Observer questions. |
-| `/` | Protected | `HomePage`: the AI chat entry with `PromptBar` and `ModeMenu`, inbox, and conversations. |
-| `/projects` | Protected | `ProjectsPageView`. |
+| `/` | Protected | `HomePage`: the AI chat entry with `PromptBar` (project, agent, and the `ModeMenu` mode switch) and the connect-or-create project dialog. |
+| `/projects` | Protected | `ProjectsPageView` ("All projects"): what needs you, what the factory is working on, and where each project of the current team stands. |
 | `/welcome/team` | Protected | `TeamSetupPageView`. Redirects to `/` once the person is on a team. |
 | `/t/:team`, `/t/:team/people` | Protected | `TeamDetailPageView`: overview with the team heat map, and the people tab with access requests. |
 | `/teams`, `/access` | Protected | Redirect to the current team's page or its `/people` tab, else `/welcome/team`. |
@@ -410,8 +414,8 @@ Routes live in `internal/ui/web/src/app.tsx`. `/signin`, `/link`, and `/onboardi
 | `/p/:project/deployments`, `/ci`, `/logs` | Protected | `ProjectDeploymentsPage`, `ProjectCIPage`, `ProjectLogsPage`. |
 | `/p/:project/analytics` | Protected | `ProjectAnalyticsPage`. |
 | `/p/:project/env`, `/storage`, `/usage` | Protected | `ProjectEnvPage`, `ProjectStoragePage`, `ProjectUsagePage`. |
-| `/p/:project/settings` | Protected | `ProjectSettingsPage` (about, how the factory works, who has access, danger zone). `?tab=general\|preferences\|access\|danger` or a `#` section scrolls to it. |
-| `/p/:project/preferences` | Protected | Redirect to `/p/:project/settings?tab=preferences`. |
+| `/p/:project/settings`, `/p/:project/settings/:section` | Protected | `ProjectSettingsPage`, one page per section: `general`, `preferences`, `access`, and `danger` (Operators only). The bare path, and an old `?tab=` or `#` section, redirect to the section's page; `?view=detailed` carries over. |
+| `/p/:project/preferences` | Protected | Redirect to `/p/:project/settings/preferences`. |
 
 Clients see overview, board, deployments, and conversations; the other project pages show the "this page is for the team" state.
 

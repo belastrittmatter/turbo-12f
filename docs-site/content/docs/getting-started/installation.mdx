@@ -25,7 +25,7 @@ Install `turbo-12f`, compile the factory binaries, point them at a Neon database
   - **macOS (26 or later):** Install Xcode Command Line Tools when prompted, plus Colima with `docker` CLI (`auto`, or `T12_CONTAINER_ENGINE=colima` and `T12_COLIMA_PROFILE=t12`) or Docker Desktop (no Homebrew needed).
   - **Linux (`x86_64` or `arm64`):** Have `git`, `curl`, and a reachable Docker daemon (`sudo systemctl enable --now docker` and `sudo usermod -aG docker "$USER"`, then re-login).
   - **Database:** A Neon Postgres project. The factory keeps all of its state there and has no local mode.
-  - **Access:** GitHub access to the private `All-Chat-Bridge-for-CRM/ConvoRelay` repository.
+  - **Access:** GitHub access to the `cone-labs/turbo-12f` repository.
 </Callout>
 
 ## Install the factory
@@ -36,11 +36,11 @@ Install `turbo-12f`, compile the factory binaries, point them at a Neon database
 
 ### Clone the repository
 
-Clone the repository with the GitHub CLI and change into the checkout directory.
+Clone the repository with the GitHub CLI and change into the checkout directory. `setup.sh` also works from a checkout you cloned another way.
 
 ```sh
-gh repo clone All-Chat-Bridge-for-CRM/ConvoRelay
-cd ConvoRelay
+gh repo clone cone-labs/turbo-12f
+cd turbo-12f
 ```
 
 </Step>
@@ -61,6 +61,8 @@ When setup finishes, it prints:
 ```text
 Done. The factory is in <DIR> (branch <BRANCH>), binaries in bin.
 ```
+
+If a unit test failed, setup still prints `Done.` after warning `some unit tests failed`, then exits with status `1`.
 </Checkpoint>
 
 <Accordions>
@@ -101,7 +103,7 @@ bin/t12 db migrate
 ```
 
 <Checkpoint status="pass" title="Database ready">
-  `t12 db migrate` prints `db: applied migrations [...]` the first time and `db: schema is current (version N)` afterwards. `bin/t12 db status` prints the schema version it found.
+  `t12 db migrate` prints `db: applied migrations [...]; schema is at version N` the first time and `db: schema is current (version N)` afterwards. `bin/t12 db status` prints `db: schema version X of N`, where X is the version it found and N the latest.
 </Checkpoint>
 
 <Callout type="warn" title="Keep the key safe and the databases apart">

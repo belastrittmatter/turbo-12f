@@ -77,7 +77,7 @@ export default function HomePage() {
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
               <a
-                href="https://www.cone-orgs.ggff.net"
+                href="https://app.turbo-12f.ggff.net"
                 target="_blank"
                 rel="noreferrer"
                 className="font-medium text-fd-muted-foreground transition-colors hover:text-fd-primary"
@@ -85,7 +85,7 @@ export default function HomePage() {
                 Factory App
               </a>
               <a
-                href="https://staging.cone-orgs.ggff.net"
+                href="https://staging.turbo-12f.ggff.net"
                 target="_blank"
                 rel="noreferrer"
                 className="font-medium text-fd-muted-foreground transition-colors hover:text-fd-primary"

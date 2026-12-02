@@ -1,6 +1,6 @@
 ---
 title: Troubleshoot host and run issues
-description: Diagnose and fix missing DATABASE_URL, a spent Neon quota, held leases, broken event chains, missing AI or GitHub connections (409), agy sign-in files, macOS and Colima cage problems, approvals, mail, and Operator lockout.
+description: Diagnose and fix missing DATABASE_URL, a spent Neon quota, held leases, broken event chains, missing AI or GitHub connections (409), GitHub App permission errors, agy sign-in files, macOS and Colima cage problems, approvals, paused conversations, production dry runs, mail, and Operator lockout.
 mode: how-to
 ---
 
@@ -141,9 +141,16 @@ bin/t12 run --home <HOME> --conversation <ID>
 ```
 
 </Accordion>
+<Accordion id="conversation-paused" title="A conversation says No answer in 1 day, so the factory stopped">
+
+- **Symptom:** A conversation that waited on a person shows `No answer in <limit>, so the factory stopped.` and no longer counts as waiting on you.
+- **Cause:** The conversation had no event for longer than the project's `budgets.wait_hours` (default `24`) while it waited on an unanswered question, a part that needs an OK, or a sign-off. Nothing is written to pause it: the page derives it from the last event, the clock and the limit.
+- **Fix:** Answer, press **Resume** or **Try again**, or sign off; any new event ends the pause. Set `budgets.wait_hours` higher (up to `720`) to wait longer, or to a negative number to never pause.
+
+</Accordion>
 <Accordion id="ui-check-unpredicted" title="The UI check fails with unpredicted shots">
 
-- **Symptom:** `ui-check` fails with `ui-unpredicted` blocking findings across pages or viewports.
+- **Symptom:** `ui-check` fails with `ui-unpredicted` blocking findings across pages or viewports. In the default `team` flow the screens are checked inside the `qa` step, so the `qa` step fails with these findings once the tests have passed.
 - **Cause:** A shared layout or CSS change altered screens missing from `Predicted` (`internal/roles/uicheck/uicheck.go`).
 - **Fix:** Compare the before/after screenshot pairs on the Sign-off page in `t12 ui`. Add affected screen IDs to the plan if intentional, or revert the side effect.
 
@@ -186,6 +193,21 @@ bin/t12 run --home <HOME> --conversation <ID>
 - **Symptom:** Creating a project fails with HTTP `409` and `Connect GitHub under Your connections to create the project.` or `Sign in with GitHub again under Your connections to create the project.`
 - **Cause:** The repository is created in the requester's own GitHub account, so the server needs their GitHub connection. The second message means the stored user token expired.
 - **Fix:** Connect GitHub, or sign in with GitHub again, under **Your connections**, then retry.
+
+</Accordion>
+
+<Accordion id="github-app-permission" title="A GitHub request fails with Resource not accessible by integration">
+
+- **Symptom:** Creating a project, pushing, or opening an issue or pull request fails with `Resource not accessible by integration (the GitHub App needs: <permissions>)`.
+- **Cause:** Runs act with the person's GitHub App user token, and the App lacks a repository permission the endpoint needs. GitHub names the accepted permissions in the message. Creating a repository needs both **Administration** and **Repository creation**.
+- **Fix:** Grant the permissions the message names on the GitHub App (the full list is in `docs/hosting.md`), then have each person accept the new permissions the next time they sign in with GitHub.
+
+</Accordion>
+<Accordion id="production-dry-run" title="Production stays a dry run and nothing goes live">
+
+- **Symptom:** The release gate says nothing is connected to deploy to, or a promotion is refused with `Nothing is connected to deploy to: production stays a dry run.`
+- **Cause:** The release's production step deploys to the requesting person's own Cloudflare or Vercel account. With neither connected, `devops.Promote` uses `DryRunOnly` and refuses production. A Cloudflare token without its account id counts as not connected. A project that needs its Worker is refused when only Vercel is connected, because Vercel serves static pages only.
+- **Fix:** Connect Cloudflare (API token and account id) or Vercel (token, and the team for a team account) under **Your connections**, then release again. Cloudflare takes precedence when both are connected.
 
 </Accordion>
 <Accordion id="smtp-mail-missing" title="SMTP sign-in or invite mail does not arrive">

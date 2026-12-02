@@ -24,23 +24,28 @@ mode: explanation
 | Gate | When it runs | What it blocks |
 | --- | --- | --- |
 | **Spec gate** | Before you can confirm a request | Missing user quotes, unresolved open points, vague words, or OpenSpec lint failures |
-| **Project gate** | On `t12 confirm` | Dirty git branches, invalid settings, tampered skill bundles, or broken base builds and tests |
-| **Release gate** | Before merging `staging` to `main` | Failing staging checks, requests not signed off by the person who accepts them, held requests, or open high-severity bug-bash bugs |
+| **Project gate** | On `t12 confirm` | Missing `staging` or `main` branches, invalid settings, tampered skill bundles, or a base commit whose install, build, or tests are red |
+| **Release gate** | Before merging `staging` to `main` | Failing or missing staging checks, requests not signed off by the person who accepts them (or whose sign-off lapsed because a scenario fails or a later merge changed one of their screens), held requests, or open high-severity bug-bash bugs |
 
 ## What checks every lane
 
-Before any lane merges into `staging`, it passes six automated layers inside offline verification cages:
+Before any lane merges into `staging`, it passes automated checks inside offline verification cages. In the default `team` flow the `qa` step runs three of them in order and stops at the first that fails; the `classic` flow runs each as its own step:
 
 - **Test-first proof:** New tests must fail on the base branch and pass on the candidate commit.
 - **Build, lint, unit & mutation:** Compiles the app, enforces clean diffs with zero stray comments, runs unit tests, and checks that new tests kill code mutants.
 - **Browser E2E & visual baselines:** Runs real browser scenarios and compares settled screenshots byte-for-byte against `staging` baselines to catch layout drift or horizontal overflow.
-- **Hygiene (Deslop):** Flags placeholder stubs, swallowed errors, duplicate clones, and AI narration filler on changed lines.
-- **Security (Red team):** Scans commits for leaked secrets, checks dependencies against an offline vulnerability database, verifies write routes, and replays any live security finding before blocking.
-- **Code review:** Blocks unrequested file edits or unlisted dependencies, then checks the diff against language and security rule packs.
+- **Code review:** Blocks unrequested file edits or unlisted dependencies, then checks the diff against language and security rule packs. The team flow runs one review session per part.
+
+Two more layers run per lane only in the `classic` flow. The team flow leaves them to the release checks, which both flows share:
+
+- **Hygiene (Deslop):** Flags placeholder stubs, swallowed errors, duplicate clones, and AI narration filler on changed lines. Classic only; at release it checks the release pull request text.
+- **Security (Red team):** Scans commits for leaked secrets, checks dependencies against an offline vulnerability database, verifies write routes, and replays any live security finding before blocking. Runs on every lane in `classic`, and on the whole app at release in both flows.
+
+A project picks its flow with the `flow` preference. A conversation records its flow before its first part starts and keeps it, and no step of that flow can be switched off.
 
 ## Offline cages and merge policy
 
-Agent coding and verification commands run inside **Landlock cages on Linux** or **network-disabled Docker containers**. Secrets, API tokens, and git override environment variables are stripped before any child process starts. A run uses the credentials of the person who asked for it, never another person's. A Docker cage reaches the database only through a unix socket on the host, so no connection string enters it.
+Agent coding and verification commands run inside **Landlock cages on Linux** or **network-disabled Docker containers**, and an agent session that has no lane cage refuses to start. Secrets, API tokens, and git override environment variables are stripped before any child process starts. A run uses the credentials of the person who asked for it, never another person's. A Docker cage reaches the database only through a unix socket on the host, so no connection string enters it.
 
 Even after all automated checks pass, **merge policy** inspects the patch for four sensitive areas:
 

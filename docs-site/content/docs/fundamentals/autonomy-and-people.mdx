@@ -41,6 +41,10 @@ Set **Conversation permission** in the `t12 ui` prompt composer, or configure `a
   - **Safety-group settings** (such as retry budgets, autonomy levels, and merge rules) require an Operator; when a host has two or more Operators, an Operator cannot approve their own safety change.
 </Callout>
 
+### When nobody answers
+
+A conversation that waits on a person (an unanswered question, a part that needs an OK, a sign-off) for longer than `budgets.wait_hours` is paused in the web UI. It leaves everyone's inbox, is not mailed, and stops costing resources until someone acts. `0` means 24 hours and `-1` never pauses; the most is `720`. Nothing is written to pause it: the last event, the clock, and the limit say so, and any new event (an answer, Resume, Try again, a sign-off) ends the pause.
+
 ## The Observer assistant
 
 When an Operator enables the **Observer** for at least one scoped project or conversation, a read-only background loop checks every 10 seconds for waiting items such as pending commands, parked lanes, open questions, or ready sign-offs. It runs inside `t12 ui` on your own host, not on the cloud function.

@@ -40,7 +40,7 @@ export const releaseAndSreDiagram: DiagramSpec = {
       subtitle: 'checks by tree hash',
       tone: 'info',
       codeRef: 'internal/roles/release',
-      description: 'Runs release checks once across all merged lanes, saves them as a release-checks document per tree, and compiles PR evidence.',
+      description: 'Runs release checks once across all merged lanes, saves them as a release-checks document per tree, and compiles PR evidence. A cached pass is reused for the tree; a cached failure only by the same factory build.',
     },
     {
       id: 're-bash',
@@ -73,9 +73,9 @@ export const releaseAndSreDiagram: DiagramSpec = {
       width: 156,
       height: 64,
       title: '6. Promote',
-      subtitle: 'dry-run · 3x retry',
+      subtitle: 'deploy · 3x retry',
       tone: 'success',
-      description: 'Promotes the approved tree and appends promotion rows to the promotions:<project> log.',
+      description: 'Promotes the approved tree and appends promotion rows to the promotions:<project> log. It deploys to the releasing person\'s own Cloudflare or Vercel account, then checks the site answers; with none connected, production is refused as a dry run.',
     },
     {
       id: 're-watch',

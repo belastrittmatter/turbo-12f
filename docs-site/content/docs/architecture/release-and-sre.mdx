@@ -4,7 +4,7 @@ description: How lanes enter staging through the lease-serialized merge queue, c
 mode: explanation
 ---
 
-Merging feature work into `staging`, validating the combined tree, promoting to `main`, and watching live traffic all run through deterministic leases, patch-bound approvals, and bounded triage loops. The release ledger, checks, artifacts, and promotions are database streams and documents, not files in the state home.
+Merging feature work into `staging`, validating the combined tree, promoting to `main`, and watching live traffic all run through deterministic leases, patch-bound approvals, and bounded triage loops. The release ledger, checks, artifacts, and promotions are database streams and documents, not files in the state home. Both flows share all of it: in the `team` flow DevOps owns each lane's `merge-policy`, `merge` and `deploy-dry-run` steps, and the release checks are identical in `classic`.
 
 <StageStrip cols={4}>
   <StageItem step="Step 1" title="Merge policy">
@@ -32,7 +32,7 @@ Merging feature work into `staging`, validating the combined tree, promoting to 
 
 ## Merge policy and patch-bound approvals
 
-Before entering the merge queue, `merge-policy` ([mergepolicy.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/mergepolicy/mergepolicy.go)) evaluates four diff rules plus the synthetic `review` check:
+Before entering the merge queue, `merge-policy` ([mergepolicy.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/mergepolicy/mergepolicy.go)), the lane step before `merge` in both flows, evaluates four diff rules plus the synthetic `review` check:
 
 | Rule | Trigger or scope | Approver and autonomy behavior |
 | --- | --- | --- |
@@ -50,14 +50,17 @@ Every approval written by `t12 approve` binds to `git patch-id --stable`. If `En
 
 ## Release checks, bisection, and the release gate
 
-Once all active lanes merge onto `staging`, the request-level `release` lane runs in [factory.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/cli/factory.go) and [gatefor.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/release/gatefor.go):
+Once all active lanes merge onto `staging`, the request-level `release` lane runs `stepRelease` in [run_release.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/cli/run_release.go) and reads the gate in [gatefor.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/release/gatefor.go):
 
 | Stage | Functions | Behavior |
 | --- | --- | --- |
-| **Staging checks** | `releaseChecks` | Runs `qc`, `uicheck`, `redteam`, `deploy-dry-run`, and optional `qc.explorer` against `staging^{tree}`, saving a `release-checks` document keyed `<project>/<tree>` through `Ledger.SaveChecks`. |
-| **Bisect & fix** | `Bisect`, `fixRelease` | Locates the culprit merge between `main` and `staging` on failure, adds `<culprit>-rf<N>` via `release.AddFixLane`, and retries `pass < 3`. |
+| **Staging checks** | `releaseChecks` | After a dependency install, runs `qc` (full E2E and the build), `uicheck`, `redteam`, `deploy-dry-run` (only when no kept artifact has built files on this host), and optional `qc.explorer` against `staging^{tree}`, saving a `release-checks` document keyed `<project>/<tree>` through `Ledger.SaveChecks`. A passing result is reused for the tree; a failed one is reused only by the same factory build (`Checks.Factory`), so a newer build re-runs it. |
+| **Bisect & fix** | `Bisect`, `fixRelease` | Locates the culprit merge between `main` and `staging` on failure, adds `<culprit>-rf<N>` via `release.AddFixLane`, and re-runs the factory up to `3` extra passes (`pass < 3` in `factory.go`). |
 | **Four-part gate** | `release.Gate`, `GateFor` | Requires passing `staging^{tree}` checks, surfacing `CheckCoverage` `noop-true`/`skipped` warnings, carried sign-offs from the ledger, no holds, zero lapsed sign-offs, and zero `Sev-1`/`Sev-2` bugs. |
-| **Main promotion** | `t12 release merge` | Checks `staging^{tree}` stability, merges `--no-ff` to `main`, runs `RecordOutcomesFor` and `devops.Promote` (`DryRunOnly{}`, `H10`), appends a promotion row, and appends `EvDelivered`. |
+| **Release pull request** | `ClosingIssues`, `RenderPRBody` | The body carries the gate, the checks, the plain and detailed reports, and one `Closes #n` line for every plan, feature, lane, and need-decision issue named in the records of the release's conversations, so GitHub closes them when the pull request merges. |
+| **Main promotion** | `t12 release merge` | Checks `staging^{tree}` stability, merges `--no-ff` to `main`, pushes `main` to GitHub with networked git when the project is bound to a repository, then runs `RecordOutcomesFor` and `devops.Promote` with the deployer for the connected hosting account (`devops.AccountFromEnv`), appends a promotion row, and appends `EvDelivered`. |
+
+With no Cloudflare or Vercel account connected, the deployer is `DryRunOnly{}` and `devops.Promote` refuses production (`promote.no-account`, `NoAccountAdvice`): the merge to `main` still lands and each request is delivered, but nothing goes live. With an account, `Promote` deploys to the person's Cloudflare account (preferred) or, for a static project, Vercel, rebuilds the tree's files first when a worker job starts without them (`ensureBuilt`), checks that the new address answers, rolls back to the previous promoted tree if it does not (a failure when none exists), and records the live `url` on the promotion row. A project that needs its Worker and has only Vercel connected is refused before anything uploads (`promote.unservable`). After a release delivers, the cloud worker closes any of those issues GitHub did not and labels them `status:done`.
 
 <Accordions>
 <Accordion id="release-ledger-storage" title="Where the release ledger and promotions live">
@@ -67,21 +70,21 @@ Once all active lanes merge onto `staging`, the request-level `release` lane run
 | Sign-offs and holds | `log_entries` streams `release:<project>:signoffs` and `release:<project>:holds`, appended by `Ledger.SignOff` and `Ledger.Hold` | `release/<project>/signoffs.jsonl`, `holds.jsonl` |
 | Release checks | `documents` kind `release-checks`, key `<project>/<tree>` | `release/<project>/checks/<tree>.json` |
 | Kept artifact | `documents` kind `artifact`, key `<project>/<tree>`; the built `dist/` is a host-local cache | `artifacts/<project>/<tree>/` |
-| Promotions | `log_entries` stream `promotions:<project>` | `artifacts/<project>/promotions.jsonl` |
+| Promotions | `log_entries` stream `promotions:<project>`; a real deploy's row carries the live `url` | `artifacts/<project>/promotions.jsonl` |
 | SRE fingerprints | `documents` kind `sre-fingerprints`, key `<project>` | `sre/<project>/fingerprints.json` |
 
-`devops.Promote` refuses a tree whose built files are not on this host (`promote.no-build`): run the staging dry-run for that tree here, then promote again.
+`devops.Promote` refuses a tree whose built files are not on this host (`promote.no-build`; `promote.no-account` when no hosting account is connected): run the staging dry-run for that tree here, then promote again. `t12 release merge` rebuilds the tree itself first when a real deploy is about to upload it.
 
 </Accordion>
 </Accordions>
 
 ## SRE watch, triage, and rollback
 
-Post-release checks run through `sre` ([sre.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/sre/sre.go), [triage.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/sre/triage.go), [cli/sre.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/cli/sre.go)) via `t12-adapter sre probe --url`:
+Post-release checks run through `sre` ([sre.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/sre/sre.go), [triage.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/sre/triage.go), [cli/sre.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/cli/sre.go)) via `t12-adapter sre probe --url`. The watch and triage commands (`t12 sre`) are the same in both flows; only the `classic` flow also ends each lane with an `sre` step.
 
 - **Fingerprints (`Fingerprint`):** Normalizes hex strings (`<hex>`), ports (`:<port>`), and integers (`<n>`) before hashing with `SHA-256[:16]` so duplicate errors collapse to one ID.
 - **Thresholds:** Marks endpoints down after `DownAfter` (`3`) failures, logs responses over `SlowAfter` (`2s`) as `should-fix`, and flags gaps wider than `2 * every` as `Unwatched`.
-- **Triage & rollback (`t12 sre triage`):** Classifies failing windows into `ProjectDefect` (files `"Incident found by SRE: ..."` via `cmdAsk`), `PlatformOutage` (alerts Operators at zero retry tokens), or `noise`. `--rollback` calls `devops.RollBack` inside the `24h` `RollBackWindow`.
+- **Triage & rollback (`t12 sre triage`):** With `--rollback`, first calls `devops.RollBack` through the connected hosting account's deployer, inside the `24h` `RollBackWindow`. It then classifies the failing window as `ProjectDefect` (files `"Incident found by SRE: ..."` via `cmdAsk`), `PlatformOutage` (printed for the Operators, no retry token spent), or `noise` (closed).
 
 <Takeaway>
 No change reaches `main` unverified: every lane rebases through a single merge lease, approvals bind to exact patch IDs, and failing staging trees bisect automatically before a human merges.

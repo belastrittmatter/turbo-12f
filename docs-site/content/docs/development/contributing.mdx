@@ -137,7 +137,7 @@ go run ./cmd/t12-mutate new-tests -base origin/main
 </Steps>
 
 <Callout type="info" title="CI workflows">
-`.github/workflows/` holds one workflow, `t12-worker.yml`, which runs the cloud worker on GitHub Actions. It does not run tests. `CONTRIBUTING.md` names `new-tests-kill` as the pull request check for `t12-mutate new-tests`, but no workflow in this tree defines that job, so run the command yourself.
+`.github/workflows/` holds two workflows, and neither runs tests. `t12-worker.yml` runs the cloud worker on GitHub Actions. `deploy-sites.yml` deploys `docs-site/` and `site/` to Vercel production only when a push to `main` touches their files, so check docs changes yourself with `bun run types:check`, `bun run verify:diagrams` and `bun run check:llms` in `docs-site/`. `CONTRIBUTING.md` names `new-tests-kill` as the pull request check for `t12-mutate new-tests`, but no workflow in this tree defines that job, so run the command yourself.
 </Callout>
 
 ## Author Go tests
@@ -179,7 +179,7 @@ go run ./cmd/t12-mutate new-tests -base origin/main
   />
   <Card
     title="Architecture decisions and status"
-    description="Review ADRs 0001–0005 and open cutover items."
+    description="Review ADRs 0001–0006 and open cutover items."
     href="/docs/development/adrs"
   />
 </Cards>

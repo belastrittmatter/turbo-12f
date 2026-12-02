@@ -87,4 +87,4 @@ git worktree add /tmp/t12-main origin/main && mkdir -p /tmp/t12-main/.vercel && 
 (cd /tmp/t12-main && vercel deploy --prod --scope cone-labs --yes); git worktree remove --force /tmp/t12-main
 ```
 
-Then sign in on `https://app.cone-orgs.ggff.net` and run the same tile screenshots on the conversation in question.
+Then sign in on `https://app.turbo-12f.ggff.net` and run the same tile screenshots on the conversation in question.
