@@ -368,7 +368,8 @@ func TestGateFailsWhenAUnitTestIsRedOnBase(t *testing.T) {
 	needNode(t)
 	home, req := newHome(t)
 	dir, boot := bakery(t, home, req)
-	if err := os.WriteFile(filepath.Join(dir, "test", "red.test.ts"), []byte("import { it, expect } from 'vitest';\nit('is red', () => { expect(1).toBe(2); });\n"), 0o644); err != nil {
+	// The starter's vitest projects only collect test/worker/** and test/ui/**.
+	if err := os.WriteFile(filepath.Join(dir, "test", "worker", "red.test.ts"), []byte("import { it, expect } from 'vitest';\nit('is red', () => { expect(1).toBe(2); });\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := gitio.Run(dir, "add", "-A"); err != nil {

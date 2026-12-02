@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
@@ -446,7 +447,7 @@ func jsonTagName(sf reflect.StructField) (name string, omitempty, skip bool) {
 	parts := strings.Split(tag, ",")
 	name = parts[0]
 	for _, opt := range parts[1:] {
-		if opt == "omitempty" {
+		if opt == "omitempty" || opt == "omitzero" {
 			omitempty = true
 		}
 	}
@@ -527,6 +528,13 @@ func compareGoAndTS(t *testing.T, ctx string, goTyp reflect.Type, ts *tsSchema) 
 	t.Helper()
 	for goTyp.Kind() == reflect.Pointer {
 		goTyp = goTyp.Elem()
+	}
+	// time.Time marshals itself as an RFC 3339 string.
+	if goTyp == reflect.TypeFor[time.Time]() {
+		if !isTSPrimKind(ts, "string") {
+			t.Errorf("%s: Go time.Time mapped to non-string TS schema %+v", ctx, ts)
+		}
+		return
 	}
 	switch goTyp.Kind() {
 	case reflect.Struct:
