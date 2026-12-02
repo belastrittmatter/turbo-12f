@@ -32,17 +32,22 @@ jobs:
       site: ${{ steps.filter.outputs.site }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          # A push can carry several commits; the diff from github.event.before needs that commit present.
-          fetch-depth: 0
       - id: filter
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "docs=true" >> "$GITHUB_OUTPUT"; echo "site=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          changed=$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" 2>/dev/null || git diff --name-only HEAD~1 HEAD)
-          if echo "$changed" | grep -qE '^(docs-site/|AGENTS\.md$|README\.md$|llms\.txt$|\.github/workflows/deploy-sites\.yml$)'; then docs=true; else docs=false; fi
-          if echo "$changed" | grep -qE '^(site/|design/tokens/|\.github/workflows/deploy-sites\.yml$)'; then site=true; else site=false; fi
+          # A push can carry several commits: diff against where main was before it, fetching only that commit.
+          # If it can't be fetched (first push, force push), deploy both rather than guess from one commit.
+          if git fetch --quiet --depth=1 origin "$BEFORE" && changed=$(git diff --name-only "$BEFORE" HEAD); then
+            if echo "$changed" | grep -qE '^(docs-site/|AGENTS\.md$|README\.md$|llms\.txt$|\.github/workflows/deploy-sites\.yml$)'; then docs=true; else docs=false; fi
+            if echo "$changed" | grep -qE '^(site/|design/tokens/|\.github/workflows/deploy-sites\.yml$)'; then site=true; else site=false; fi
+          else
+            echo "::warning::Could not diff against $BEFORE; deploying docs and site"
+            docs=true; site=true
+          fi
           echo "docs=$docs" >> "$GITHUB_OUTPUT"; echo "site=$site" >> "$GITHUB_OUTPUT"
 
   deploy:
