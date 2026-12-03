@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -154,11 +155,17 @@ func ScoreViewFor(h record.Home, window time.Duration, now time.Time, only map[s
 	byProject := map[string]*ProjectUsageRow{}
 	var allCoverageReports []record.RoleReport
 	var allWindowReports []record.RoleReport
+	if only != nil {
+		filtered := make([]string, 0, len(ids))
+		for _, id := range ids {
+			if only[id] {
+				filtered = append(filtered, id)
+			}
+		}
+		ids = filtered
+	}
 	pricing := PricingOf(h, ids)
 	for _, id := range ids {
-		if only != nil && !only[id] {
-			continue
-		}
 		events, err := h.Events(id)
 		if err != nil {
 			return sc, err
@@ -342,43 +349,6 @@ func ScoreViewFor(h record.Home, window time.Duration, now time.Time, only map[s
 		sc.AvgTokensPerReq = sc.Tokens / n
 		sc.AvgUSDPerReq = sc.USD / float64(n)
 	}
-	keys := make([]string, 0, len(latestOutcome))
-	for k := range latestOutcome {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	counts, bads := map[string]int{}, map[string][]string{}
-	for _, k := range keys {
-		o := latestOutcome[k]
-		counts[o.Kind]++
-		for _, t := range Thresholds {
-			if t.Kind == o.Kind && slices.Contains(t.Bad, o.Value) {
-				bads[o.Kind] = append(bads[o.Kind], o.Request+"/"+o.Decision)
-				sc.Outcomes = append(sc.Outcomes, o)
-			}
-		}
-	}
-	day := sc.From.UTC().Format("2006-01-02")
-	for _, t := range Thresholds {
-		n, bad := counts[t.Kind], len(bads[t.Kind])
-		if n >= t.Min && float64(bad)/float64(n) > t.Ratio {
-			sc.Proposals = append(sc.Proposals, Proposal{Kind: t.Kind, Window: day, Count: n, Bad: bad, Ratio: float64(bad) / float64(n),
-				Propose: t.Propose, Status: "proposed", Written: now, EvidenceIDs: bads[t.Kind]})
-		}
-	}
-	rulesSeen := make([]string, 0, len(approved))
-	for r := range approved {
-		rulesSeen = append(rulesSeen, r)
-	}
-	slices.Sort(rulesSeen)
-	for _, rule := range rulesSeen {
-		n := approved[rule] + sentBack[rule]
-		if n >= MergePolicyMin && float64(approved[rule])/float64(n) > MergePolicyApproved {
-			sc.Proposals = append(sc.Proposals, Proposal{Kind: "merge-policy-" + rule, Window: day, Count: n, Bad: approved[rule],
-				Ratio: float64(approved[rule]) / float64(n), Status: "proposed", Written: now,
-				Propose: fmt.Sprintf("Let the %s rule merge without waiting: people approved it unchanged %d of %d times.", rule, approved[rule], n)})
-		}
-	}
 	if n := sc.FoundDefects + sc.EscapedDefects; n > 0 {
 		rate := float64(sc.FoundDefects) / float64(n)
 		sc.CatchRate = &rate
@@ -387,49 +357,140 @@ func ScoreViewFor(h record.Home, window time.Duration, now time.Time, only map[s
 	if gReadErr != nil && len(gErrs) == 0 {
 		gErrs = append(gErrs, gReadErr.Error())
 	}
-	for _, ge := range gErrs {
-		if !slices.Contains(sc.ProposalErrors, ge) {
-			sc.ProposalErrors = append(sc.ProposalErrors, ge)
+	proposals, outcomes, propErrs := buildProposals(proposalInputs{
+		day:                 sc.From.UTC().Format("2006-01-02"),
+		now:                 now,
+		requestCount:        len(sc.Requests),
+		latestOutcome:       latestOutcome,
+		approved:            approved,
+		sentBack:            sentBack,
+		escapedCauses:       escapedCauses,
+		gProps:              gProps,
+		gErrs:               gErrs,
+		only:                only,
+		includeGlobalErrors: only == nil,
+	})
+	sc.Outcomes = outcomes
+	sc.Proposals = proposals
+	for _, pe := range propErrs {
+		if !slices.Contains(sc.ProposalErrors, pe) {
+			sc.ProposalErrors = append(sc.ProposalErrors, pe)
 		}
 	}
-	gNames := make([]string, 0, len(gProps))
-	for name := range gProps {
+	sc.CheckCoverage, sc.CoverageWarnings = summarizeCheckCoverage(allCoverageReports)
+	sc.TeamRoles = AggregateTeamRoles(allWindowReports)
+	sc.Contributors = AggregateContributors(h, sc.Requests)
+	return sc, nil
+}
+
+type proposalInputs struct {
+	day                 string
+	now                 time.Time
+	requestCount        int
+	latestOutcome       map[string]Outcome
+	approved            map[string]int
+	sentBack            map[string]int
+	escapedCauses       map[string][]Escaped
+	gProps              map[string]deslop.GuardrailProposal
+	gErrs               []string
+	only                map[string]bool
+	includeGlobalErrors bool
+}
+
+func buildProposals(in proposalInputs) ([]Proposal, []Outcome, []string) {
+	keys := make([]string, 0, len(in.latestOutcome))
+	for k := range in.latestOutcome {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	counts, bads := map[string]int{}, map[string][]string{}
+	var outcomes []Outcome
+	for _, k := range keys {
+		o := in.latestOutcome[k]
+		counts[o.Kind]++
+		for _, t := range Thresholds {
+			if t.Kind == o.Kind && slices.Contains(t.Bad, o.Value) {
+				bads[o.Kind] = append(bads[o.Kind], o.Request+"/"+o.Decision)
+				outcomes = append(outcomes, o)
+			}
+		}
+	}
+	var proposals []Proposal
+	for _, t := range Thresholds {
+		n, bad := counts[t.Kind], len(bads[t.Kind])
+		if n >= t.Min && float64(bad)/float64(n) > t.Ratio {
+			proposals = append(proposals, Proposal{Kind: t.Kind, Window: in.day, Count: n, Bad: bad, Ratio: float64(bad) / float64(n),
+				Propose: t.Propose, Status: "proposed", Written: in.now, EvidenceIDs: bads[t.Kind]})
+		}
+	}
+	rulesSeen := make([]string, 0, len(in.approved))
+	for r := range in.approved {
+		rulesSeen = append(rulesSeen, r)
+	}
+	slices.Sort(rulesSeen)
+	for _, rule := range rulesSeen {
+		n := in.approved[rule] + in.sentBack[rule]
+		if n >= MergePolicyMin && float64(in.approved[rule])/float64(n) > MergePolicyApproved {
+			proposals = append(proposals, Proposal{Kind: "merge-policy-" + rule, Window: in.day, Count: n, Bad: in.approved[rule],
+				Ratio: float64(in.approved[rule]) / float64(n), Status: "proposed", Written: in.now,
+				Propose: fmt.Sprintf("Let the %s rule merge without waiting: people approved it unchanged %d of %d times.", rule, in.approved[rule], n)})
+		}
+	}
+	var propErrs []string
+	if in.includeGlobalErrors {
+		for _, ge := range in.gErrs {
+			if !slices.Contains(propErrs, ge) {
+				propErrs = append(propErrs, ge)
+			}
+		}
+	}
+	gNames := make([]string, 0, len(in.gProps))
+	for name := range in.gProps {
 		gNames = append(gNames, name)
 	}
 	slices.Sort(gNames)
 	seenGuardrail := map[string]bool{}
 	for _, name := range gNames {
-		gp := gProps[name]
-		if !evidenceMatchesScope(gp.Evidence, only) {
+		gp := in.gProps[name]
+		seenGuardrail[gp.Name] = true
+		scopedEvidence := filterEvidenceScope(gp.Evidence, in.only)
+		if in.only != nil && len(scopedEvidence) == 0 {
 			continue
 		}
-		seenGuardrail[gp.Name] = true
+		propose := gp.Propose
+		count := gp.Runs
+		if in.only != nil {
+			propose = redactForeignRequests(propose, in.only)
+			if len(scopedEvidence) < len(gp.Evidence) && count > len(scopedEvidence) {
+				count = len(scopedEvidence)
+			}
+		}
 		ratio := 0.0
-		if gp.Runs > 0 {
+		if count > 0 {
 			ratio = 1.0
 		}
-		sc.Proposals = append(sc.Proposals, Proposal{
+		proposals = append(proposals, Proposal{
 			Kind:        gp.Kind,
 			Window:      gp.Written.UTC().Format("2006-01-02"),
-			Count:       gp.Runs,
+			Count:       count,
 			Bad:         gp.Hits,
 			Ratio:       ratio,
-			Propose:     gp.Propose,
+			Propose:     propose,
 			Status:      gp.Status,
 			Written:     gp.Written,
-			EvidenceIDs: gp.Evidence,
+			EvidenceIDs: scopedEvidence,
 			Name:        gp.Name,
 			Rule:        gp.Rule,
 			Manifesto:   gp.Manifesto,
 		})
 	}
-	escKeys := make([]string, 0, len(escapedCauses))
-	for k := range escapedCauses {
+	escKeys := make([]string, 0, len(in.escapedCauses))
+	for k := range in.escapedCauses {
 		escKeys = append(escKeys, k)
 	}
 	slices.Sort(escKeys)
 	for _, causeKey := range escKeys {
-		list := escapedCauses[causeKey]
+		list := in.escapedCauses[causeKey]
 		reqSet := map[string]bool{}
 		var reqIDs []string
 		for _, esc := range list {
@@ -446,15 +507,15 @@ func ScoreViewFor(h record.Home, window time.Duration, now time.Time, only map[s
 		if seenGuardrail[name] {
 			continue
 		}
-		sc.Proposals = append(sc.Proposals, Proposal{
+		proposals = append(proposals, Proposal{
 			Kind:        "guardrail-escaped-defect",
-			Window:      day,
-			Count:       max(len(sc.Requests), len(reqIDs)),
+			Window:      in.day,
+			Count:       max(in.requestCount, len(reqIDs)),
 			Bad:         len(list),
-			Ratio:       float64(len(reqIDs)) / float64(max(len(sc.Requests), 1)),
+			Ratio:       float64(len(reqIDs)) / float64(max(in.requestCount, 1)),
 			Propose:     fmt.Sprintf("Add a pre-merge guardrail for escaped defect class %q (%d bug(s) across %s)", causeKey, len(list), strings.Join(reqIDs, ", ")),
 			Status:      deslop.StatusProposed,
-			Written:     now,
+			Written:     in.now,
 			EvidenceIDs: reqIDs,
 			Name:        name,
 			Rule:        "escaped:" + causeKey,
@@ -462,25 +523,147 @@ func ScoreViewFor(h record.Home, window time.Duration, now time.Time, only map[s
 			Preview:     true,
 		})
 	}
-	sc.CheckCoverage, sc.CoverageWarnings = summarizeCheckCoverage(allCoverageReports)
-	sc.TeamRoles = AggregateTeamRoles(allWindowReports)
-	sc.Contributors = AggregateContributors(h, sc.Requests)
-	return sc, nil
+	return proposals, outcomes, propErrs
 }
 
-func evidenceMatchesScope(evidence []string, only map[string]bool) bool {
+// ProjectProposals returns rule proposals scoped to a project's request IDs
+// without running the full scorecard (pricing, reports, contributors, coverage).
+func ProjectProposals(h record.Home, window time.Duration, now time.Time, ids []string, includeGlobalErrors bool) ([]ProposalRow, []string) {
+	if len(ids) == 0 {
+		return []ProposalRow{}, nil
+	}
+	from := now.Add(-window)
+	only := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		only[id] = true
+	}
+	latestOutcome := map[string]Outcome{}
+	approved, sentBack := map[string]int{}, map[string]int{}
+	escapedCauses := map[string][]Escaped{}
+	seenEscaped := map[string]bool{}
+	inWindow := 0
+	for _, id := range ids {
+		events, err := h.Events(id)
+		if err != nil {
+			return []ProposalRow{}, []string{err.Error()}
+		}
+		if len(events) == 0 || time.Unix(int64(events[0].TS), 0).Before(from) {
+			continue
+		}
+		inWindow++
+		var reqQ Quality
+		if err := reqQ.addEvents(h, id, events); err == nil {
+			for _, esc := range reqQ.Escaped {
+				key := esc.Request + "|" + esc.Task + "|" + esc.Title
+				if !seenEscaped[key] {
+					seenEscaped[key] = true
+					causeKey := cmp.Or(strings.TrimSpace(esc.CauseClass), "escaped-defect")
+					escapedCauses[causeKey] = append(escapedCauses[causeKey], esc)
+				}
+			}
+		}
+		rules := map[[2]string][]string{}
+		for _, e := range events {
+			switch {
+			case e.Type == mergepolicy.EvMatch:
+				rule, _ := e.Detail["rule"].(string)
+				key := [2]string{e.Lane, cmp.Or(e.Step, orchestrator.Policy)}
+				rules[key] = append(rules[key], rule)
+			case e.Type == mergepolicy.EvApproval:
+				rule, _ := e.Detail["rule"].(string)
+				approved[rule]++
+			case e.Type == orchestrator.EvSendBack:
+				fromStep, _ := e.Detail["from"].(string)
+				hash, _ := e.Detail["hash"].(string)
+				if fromStep == orchestrator.Policy || (fromStep == orchestrator.Engineer && strings.HasPrefix(hash, "approval-")) {
+					for _, rule := range rules[[2]string{e.Lane, fromStep}] {
+						sentBack[rule]++
+					}
+				}
+			case e.Type == EvOutcome:
+				dec, _ := e.Detail["decision"].(string)
+				o := Outcome{Request: id, Lane: e.Lane, Decision: dec}
+				o.Kind, _ = e.Detail["kind"].(string)
+				o.Value, _ = e.Detail["value"].(string)
+				o.Why, _ = e.Detail["why"].(string)
+				latestOutcome[id+"/"+dec] = o
+			}
+		}
+	}
+	gProps, gErrs, gReadErr := deslop.GuardrailProposals(h)
+	if gReadErr != nil && len(gErrs) == 0 {
+		gErrs = append(gErrs, gReadErr.Error())
+	}
+	proposals, _, propErrs := buildProposals(proposalInputs{
+		day:                 from.UTC().Format("2006-01-02"),
+		now:                 now,
+		requestCount:        inWindow,
+		latestOutcome:       latestOutcome,
+		approved:            approved,
+		sentBack:            sentBack,
+		escapedCauses:       escapedCauses,
+		gProps:              gProps,
+		gErrs:               gErrs,
+		only:                only,
+		includeGlobalErrors: includeGlobalErrors,
+	})
+	rows := make([]ProposalRow, 0, len(proposals))
+	for _, p := range proposals {
+		rows = append(rows, ProposalRow{
+			Kind:      p.Kind,
+			Window:    p.Window,
+			Count:     p.Count,
+			Bad:       p.Bad,
+			Ratio:     p.Ratio,
+			Propose:   p.Propose,
+			Status:    p.Status,
+			Name:      p.Name,
+			Rule:      p.Rule,
+			Manifesto: p.Manifesto,
+			Preview:   p.Preview,
+		})
+	}
+	return rows, propErrs
+}
+
+func filterEvidenceScope(evidence []string, only map[string]bool) []string {
 	if only == nil {
-		return true
+		return evidence
 	}
+	var out []string
 	for _, ev := range evidence {
-		if only[ev] {
-			return true
-		}
-		if reqID, _, ok := strings.Cut(ev, "/"); ok && only[reqID] {
-			return true
+		reqID, _, _ := strings.Cut(ev, "/")
+		if only[ev] || only[reqID] {
+			out = append(out, ev)
 		}
 	}
-	return false
+	return out
+}
+
+var requestTokenRe = regexp.MustCompile(`\br-[A-Za-z0-9][A-Za-z0-9-]*(?:/[A-Za-z0-9._-]+)?\b`)
+
+func redactForeignRequests(text string, only map[string]bool) string {
+	if only == nil || text == "" {
+		return text
+	}
+	const sentinel = "\x00FOREIGN_REQ\x00"
+	replaced := requestTokenRe.ReplaceAllStringFunc(text, func(tok string) string {
+		reqID, _, _ := strings.Cut(tok, "/")
+		if only[tok] || only[reqID] {
+			return tok
+		}
+		return sentinel
+	})
+	if !strings.Contains(replaced, sentinel) {
+		return text
+	}
+	for strings.Contains(replaced, ", "+sentinel) {
+		replaced = strings.ReplaceAll(replaced, ", "+sentinel, "")
+	}
+	for strings.Contains(replaced, sentinel+", ") {
+		replaced = strings.ReplaceAll(replaced, sentinel+", ", "")
+	}
+	return strings.ReplaceAll(replaced, sentinel, "another project")
 }
 
 func saveEscapedGuardrailIfMissing(h record.Home, p Proposal) error {

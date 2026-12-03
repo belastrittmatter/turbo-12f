@@ -101,14 +101,6 @@ func ScoreDataOf(h record.Home, window time.Duration, now time.Time) (ScoreData,
 	return ScoreDataFor(h, window, now, nil)
 }
 
-func ProposalsFor(h record.Home, window time.Duration, now time.Time, only map[string]bool) ([]ProposalRow, []string) {
-	sc, err := ScoreDataFor(h, window, now, only)
-	if err != nil {
-		return []ProposalRow{}, []string{err.Error()}
-	}
-	return sc.Proposals, sc.ProposalErrors
-}
-
 func ScoreDataFor(h record.Home, window time.Duration, now time.Time, only map[string]bool) (ScoreData, error) {
 	sc, err := ScoreViewFor(h, window, now, only)
 	if err != nil {

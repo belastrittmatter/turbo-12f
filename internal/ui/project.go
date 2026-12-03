@@ -641,8 +641,8 @@ func (s *Server) projectRollupPage(w http.ResponseWriter, r *http.Request, v vie
 	role := st.RoleIn(v.User, name)
 	proposals := []rollup.ProposalRow{}
 	var proposalErrors []string
-	if role != access.TeamClient {
-		proposals, proposalErrors = rollup.ProposalsFor(s.Home, 30*24*time.Hour, time.Now(), idsSet)
+	if v.User.Operator || (role != "" && role != access.TeamClient) {
+		proposals, proposalErrors = rollup.ProjectProposals(s.Home, 30*24*time.Hour, time.Now(), ids, v.User.Operator)
 	}
 
 	page := projectPage{

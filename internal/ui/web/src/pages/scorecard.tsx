@@ -2,11 +2,11 @@ import { useState } from "react"
 import { useSearchParams } from "react-router"
 
 import type { ScorecardPage } from "@/api/types"
-import { Daily, DatabaseUsage, DetailedTables, Models, Projects, RuleSuggestions, Runs, UsageWindow } from "@/components/account/usage-sections"
+import { Daily, DatabaseUsage, DetailedTables, Models, Projects, Runs, UsageWindow } from "@/components/account/usage-sections"
 import { TopBarActions } from "@/components/app-shell"
 import type { DayKey } from "@/components/charts"
 import { Loaded, PageBody, PageHeader, PageSkeleton } from "@/components/page"
-import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
+import { RuleSuggestionErrors, RuleSuggestions } from "@/components/rule-suggestions"
 import { SloppinessMonitor } from "@/components/sloppiness-monitor"
 import { WindowSwitch } from "@/components/telemetry/window-switch"
 import { ContributorsTile, TeamRolesTile } from "@/components/team-metrics"
@@ -39,18 +39,7 @@ export function ScorecardPageView() {
           const waiting = d.proposals.some((p) => p.status === "proposed")
           return (
             <div className="grid gap-4">
-              {d.proposalErrors && d.proposalErrors.length > 0 && (
-                <Alert variant="destructive">
-                  <AlertTitle>Rule suggestions could not be fully loaded or saved</AlertTitle>
-                  <AlertDescription>
-                    <ul className="list-disc space-y-0.5 pl-4 text-xs">
-                      {d.proposalErrors.map((e) => (
-                        <li key={e}>{e}</li>
-                      ))}
-                    </ul>
-                  </AlertDescription>
-                </Alert>
-              )}
+              <RuleSuggestionErrors errors={d.proposalErrors} />
               <UsageWindow d={d} days={days} />
               <DatabaseUsage d={d} />
               <Daily d={d} metric={metric} setMetric={setMetric} />
@@ -59,7 +48,7 @@ export function ScorecardPageView() {
                 <Runs d={d} />
               </div>
               <Projects d={d} detailed={detailed} detailedHref={`/usage?${new URLSearchParams({ days: String(days), view: "detailed" })}`} />
-              {(detailed || waiting) && <RuleSuggestions d={d} scope="All projects" />}
+              {(detailed || waiting) && <RuleSuggestions d={d} id="usage-rules" scope="All projects" />}
               {detailed && (
                 <>
                   <DetailedTables d={d} />

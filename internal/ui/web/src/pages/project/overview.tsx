@@ -4,7 +4,6 @@ import { Link } from "react-router"
 
 import { api } from "@/api/client"
 import type { ProjectPage } from "@/api/types"
-import { RuleSuggestions } from "@/components/account/usage-sections"
 import type { SelectedIssue } from "@/components/issue-picker"
 import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
 import { Button } from "@/components/optics/button"
@@ -19,6 +18,7 @@ import { InProgress } from "@/components/project/in-progress"
 import { NeedsYou } from "@/components/project/needs-you"
 import { ChecksHealth, LatestRelease } from "@/components/project/pit-rail"
 import { DotWord } from "@/components/project/standing"
+import { RuleSuggestionErrors, RuleSuggestions } from "@/components/rule-suggestions"
 import { MilestonesTile } from "@/components/team-metrics"
 import { FactoryProjectPanels } from "@/components/views/factory-project"
 import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
@@ -155,20 +155,8 @@ function ProjectBody({ project, d, refetch }: { project: string; d: ProjectPage;
             <LatestRelease project={project} release={d.release} />
             <ChecksHealth project={project} release={d.release} showChecks={!client} />
           </section>
-          {proposalErrors.length > 0 && (
-            <Alert variant="destructive">
-              <WarningCircle aria-hidden />
-              <AlertTitle>Rule suggestions could not be fully loaded or saved</AlertTitle>
-              <AlertDescription>
-                <ul className="list-disc space-y-0.5 pl-4 text-xs">
-                  {proposalErrors.map((e) => (
-                    <li key={e}>{e}</li>
-                  ))}
-                </ul>
-              </AlertDescription>
-            </Alert>
-          )}
-          {showRules && <RuleSuggestions d={{ proposals }} />}
+          <RuleSuggestionErrors errors={proposalErrors} />
+          {showRules && <RuleSuggestions d={{ proposals }} id="project-rules" />}
         </div>
 
         {detailed && (
