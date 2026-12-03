@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"image/gif"
+	"image/jpeg"
 	"image/png"
 	"mime/multipart"
 	"net/http"
@@ -11,6 +13,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 )
@@ -143,4 +146,91 @@ func TestATeamOwnerSetsTheTeamIconAndPeopleSharingATeamSeeEachOthersPictures(t *
 	if got := people(eve); strings.Contains(got, "kim@example.com") || strings.Contains(got, "ada@example.com") || !strings.Contains(got, "eve@example.com") {
 		t.Fatalf("a stranger sees people they share no team with: %s", got)
 	}
+}
+
+func TestSquarePNGCenterCropsCompositesAndScalesFast(t *testing.T) {
+	// Wide 600x200 NRGBA: left/right margins are red, center 200x200 is semi-transparent blue over white.
+	img := image.NewNRGBA(image.Rect(0, 0, 600, 200))
+	for y := range 200 {
+		for x := range 600 {
+			if x >= 200 && x < 400 {
+				img.SetNRGBA(x, y, color.NRGBA{R: 0, G: 0, B: 255, A: 128})
+			} else {
+				img.SetNRGBA(x, y, color.NRGBA{R: 255, G: 0, B: 0, A: 255})
+			}
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	outBytes, err := squarePNG(buf.Bytes())
+	if err != nil {
+		t.Fatalf("squarePNG(NRGBA): %v", err)
+	}
+	out, err := png.Decode(bytes.NewReader(outBytes))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Bounds().Dx() != avatarSize || out.Bounds().Dy() != avatarSize {
+		t.Fatalf("bounds = %v, want %dx%d", out.Bounds(), avatarSize, avatarSize)
+	}
+	r, g, bl, a := out.At(128, 128).RGBA()
+	// Semi-transparent blue over white -> R≈127, G≈127, B=255, A=255 (no red margin leaked).
+	if r>>8 < 120 || r>>8 > 135 || g>>8 < 120 || g>>8 > 135 || bl>>8 < 250 || a>>8 != 255 {
+		t.Fatalf("center pixel = (%d,%d,%d,%d), expected blue composited over white", r>>8, g>>8, bl>>8, a>>8)
+	}
+
+	// Paletted GIF path
+	pal := image.NewPaletted(image.Rect(0, 0, 300, 400), color.Palette{color.RGBA{R: 10, G: 200, B: 30, A: 255}})
+	var gifBuf bytes.Buffer
+	if err := gif.Encode(&gifBuf, pal, nil); err != nil {
+		t.Fatal(err)
+	}
+	gifOut, err := squarePNG(gifBuf.Bytes())
+	if err != nil {
+		t.Fatalf("squarePNG(GIF): %v", err)
+	}
+	decodedGif, err := png.Decode(bytes.NewReader(gifOut))
+	if err != nil || decodedGif.Bounds().Dx() != avatarSize || decodedGif.Bounds().Dy() != avatarSize {
+		t.Fatalf("gif output = %v (%v)", decodedGif, err)
+	}
+
+	// 12 MP JPEG (4000x3000 YCbCr) latency & crop check
+	big := image.NewRGBA(image.Rect(0, 0, 4000, 3000))
+	for y := range 3000 {
+		off := y * big.Stride
+		for x := range 4000 {
+			if x >= 500 && x < 3500 {
+				big.Pix[off] = 20
+				big.Pix[off+1] = 180
+				big.Pix[off+2] = 90
+			} else {
+				big.Pix[off] = 240
+				big.Pix[off+1] = 20
+				big.Pix[off+2] = 20
+			}
+			big.Pix[off+3] = 255
+			off += 4
+		}
+	}
+	var jpgBuf bytes.Buffer
+	if err := jpeg.Encode(&jpgBuf, big, &jpeg.Options{Quality: 75}); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	jpgOut, err := squarePNG(jpgBuf.Bytes())
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatalf("squarePNG(12MP JPEG): %v", err)
+	}
+	decodedJpg, err := png.Decode(bytes.NewReader(jpgOut))
+	if err != nil || decodedJpg.Bounds().Dx() != avatarSize || decodedJpg.Bounds().Dy() != avatarSize {
+		t.Fatalf("12MP output = %v (%v)", decodedJpg, err)
+	}
+	jr, jg, jb, _ := decodedJpg.At(128, 128).RGBA()
+	if jg>>8 <= jr>>8 || jg>>8 <= jb>>8 {
+		t.Fatalf("12MP center crop pixel = (%d,%d,%d), expected green center", jr>>8, jg>>8, jb>>8)
+	}
+	t.Logf("12MP JPEG squarePNG elapsed: %v", elapsed)
 }

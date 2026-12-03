@@ -5,7 +5,6 @@ import (
 	"errors"
 	"image"
 	"image/color"
-	"image/draw"
 	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
@@ -42,11 +41,223 @@ func squarePNG(data []byte) ([]byte, error) {
 	b := src.Bounds()
 	side := min(b.Dx(), b.Dy())
 	x0, y0 := b.Min.X+(b.Dx()-side)/2, b.Min.Y+(b.Dy()-side)/2
+	dst := downscaleSquare(src, x0, y0, side)
+	var out bytes.Buffer
+	if err := png.Encode(&out, dst); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+// downscaleSquare box-averages the centered side×side crop of src into an opaque avatarSize×avatarSize NRGBA
+// composited over white. Direct buffer paths avoid per-pixel color.Color interface boxing on multi-megapixel uploads.
+func downscaleSquare(src image.Image, x0, y0, side int) *image.NRGBA {
 	dst := image.NewNRGBA(image.Rect(0, 0, avatarSize, avatarSize))
-	draw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	switch im := src.(type) {
+	case *image.NRGBA:
+		downscaleNRGBA(im, dst, x0, y0, side)
+	case *image.RGBA:
+		downscaleRGBA(im, dst, x0, y0, side)
+	case *image.YCbCr:
+		downscaleYCbCr(im, dst, x0, y0, side)
+	case *image.Paletted:
+		downscalePaletted(im, dst, x0, y0, side)
+	case *image.Gray:
+		downscaleGray(im, dst, x0, y0, side)
+	default:
+		downscaleGeneric(src, dst, x0, y0, side)
+	}
+	return dst
+}
+
+func downscaleNRGBA(src, dst *image.NRGBA, x0, y0, side int) {
+	minX, minY, stride, pix := src.Rect.Min.X, src.Rect.Min.Y, src.Stride, src.Pix
 	for y := range avatarSize {
 		sy0, sy1 := y0+y*side/avatarSize, y0+(y+1)*side/avatarSize
 		sy1 = max(sy1, sy0+1)
+		dRow := y * dst.Stride
+		for x := range avatarSize {
+			sx0, sx1 := x0+x*side/avatarSize, x0+(x+1)*side/avatarSize
+			sx1 = max(sx1, sx0+1)
+			var r, g, bl, a uint64
+			n := uint64((sy1 - sy0) * (sx1 - sx0))
+			for sy := sy0; sy < sy1; sy++ {
+				rowOff := (sy-minY)*stride + (sx0-minX)*4
+				for sx := sx0; sx < sx1; sx++ {
+					pa := uint64(pix[rowOff+3])
+					r += uint64(pix[rowOff]) * pa
+					g += uint64(pix[rowOff+1]) * pa
+					bl += uint64(pix[rowOff+2]) * pa
+					a += pa
+					rowOff += 4
+				}
+			}
+			denom := 255 * n
+			white := 255 * (denom - a)
+			di := dRow + x*4
+			dst.Pix[di] = uint8((r + white) / denom)
+			dst.Pix[di+1] = uint8((g + white) / denom)
+			dst.Pix[di+2] = uint8((bl + white) / denom)
+			dst.Pix[di+3] = 255
+		}
+	}
+}
+
+func downscaleRGBA(src *image.RGBA, dst *image.NRGBA, x0, y0, side int) {
+	minX, minY, stride, pix := src.Rect.Min.X, src.Rect.Min.Y, src.Stride, src.Pix
+	for y := range avatarSize {
+		sy0, sy1 := y0+y*side/avatarSize, y0+(y+1)*side/avatarSize
+		sy1 = max(sy1, sy0+1)
+		dRow := y * dst.Stride
+		for x := range avatarSize {
+			sx0, sx1 := x0+x*side/avatarSize, x0+(x+1)*side/avatarSize
+			sx1 = max(sx1, sx0+1)
+			var r, g, bl, a uint64
+			n := uint64((sy1 - sy0) * (sx1 - sx0))
+			for sy := sy0; sy < sy1; sy++ {
+				rowOff := (sy-minY)*stride + (sx0-minX)*4
+				for sx := sx0; sx < sx1; sx++ {
+					r += uint64(pix[rowOff])
+					g += uint64(pix[rowOff+1])
+					bl += uint64(pix[rowOff+2])
+					a += uint64(pix[rowOff+3])
+					rowOff += 4
+				}
+			}
+			white := 255*n - a
+			di := dRow + x*4
+			dst.Pix[di] = uint8((r + white) / n)
+			dst.Pix[di+1] = uint8((g + white) / n)
+			dst.Pix[di+2] = uint8((bl + white) / n)
+			dst.Pix[di+3] = 255
+		}
+	}
+}
+
+func downscaleYCbCr(src *image.YCbCr, dst *image.NRGBA, x0, y0, side int) {
+	minX, minY := src.Rect.Min.X, src.Rect.Min.Y
+	yPix, cbPix, crPix := src.Y, src.Cb, src.Cr
+	yStride, cStride := src.YStride, src.CStride
+	ratio := src.SubsampleRatio
+	for y := range avatarSize {
+		sy0, sy1 := y0+y*side/avatarSize, y0+(y+1)*side/avatarSize
+		sy1 = max(sy1, sy0+1)
+		dRow := y * dst.Stride
+		for x := range avatarSize {
+			sx0, sx1 := x0+x*side/avatarSize, x0+(x+1)*side/avatarSize
+			sx1 = max(sx1, sx0+1)
+			var r, g, bl uint64
+			n := uint64((sy1 - sy0) * (sx1 - sx0))
+			for sy := sy0; sy < sy1; sy++ {
+				yRow := (sy-minY)*yStride + (sx0 - minX)
+				var cRow int
+				switch ratio {
+				case image.YCbCrSubsampleRatio420, image.YCbCrSubsampleRatio440, image.YCbCrSubsampleRatio410:
+					cRow = (sy/2 - minY/2) * cStride
+				default:
+					cRow = (sy - minY) * cStride
+				}
+				for sx := sx0; sx < sx1; sx++ {
+					var ci int
+					switch ratio {
+					case image.YCbCrSubsampleRatio444, image.YCbCrSubsampleRatio440:
+						ci = cRow + (sx - minX)
+					case image.YCbCrSubsampleRatio422, image.YCbCrSubsampleRatio420:
+						ci = cRow + (sx/2 - minX/2)
+					case image.YCbCrSubsampleRatio411, image.YCbCrSubsampleRatio410:
+						ci = cRow + (sx/4 - minX/4)
+					default:
+						ci = src.COffset(sx, sy)
+					}
+					pr, pg, pb := color.YCbCrToRGB(yPix[yRow], cbPix[ci], crPix[ci])
+					r += uint64(pr)
+					g += uint64(pg)
+					bl += uint64(pb)
+					yRow++
+				}
+			}
+			di := dRow + x*4
+			dst.Pix[di] = uint8(r / n)
+			dst.Pix[di+1] = uint8(g / n)
+			dst.Pix[di+2] = uint8(bl / n)
+			dst.Pix[di+3] = 255
+		}
+	}
+}
+
+func downscalePaletted(src *image.Paletted, dst *image.NRGBA, x0, y0, side int) {
+	var lut [256][4]uint64
+	for i, c := range src.Palette {
+		if i >= len(lut) {
+			break
+		}
+		pr, pg, pb, pa := c.RGBA()
+		lut[i] = [4]uint64{uint64(pr), uint64(pg), uint64(pb), uint64(pa)}
+	}
+	minX, minY, stride, pix := src.Rect.Min.X, src.Rect.Min.Y, src.Stride, src.Pix
+	for y := range avatarSize {
+		sy0, sy1 := y0+y*side/avatarSize, y0+(y+1)*side/avatarSize
+		sy1 = max(sy1, sy0+1)
+		dRow := y * dst.Stride
+		for x := range avatarSize {
+			sx0, sx1 := x0+x*side/avatarSize, x0+(x+1)*side/avatarSize
+			sx1 = max(sx1, sx0+1)
+			var r, g, bl, a uint64
+			n := uint64((sy1 - sy0) * (sx1 - sx0))
+			for sy := sy0; sy < sy1; sy++ {
+				rowOff := (sy-minY)*stride + (sx0 - minX)
+				for sx := sx0; sx < sx1; sx++ {
+					entry := lut[pix[rowOff]]
+					r += entry[0]
+					g += entry[1]
+					bl += entry[2]
+					a += entry[3]
+					rowOff++
+				}
+			}
+			white := 0xffff - a/n
+			di := dRow + x*4
+			dst.Pix[di] = uint8((r/n + white) >> 8)
+			dst.Pix[di+1] = uint8((g/n + white) >> 8)
+			dst.Pix[di+2] = uint8((bl/n + white) >> 8)
+			dst.Pix[di+3] = 255
+		}
+	}
+}
+
+func downscaleGray(src *image.Gray, dst *image.NRGBA, x0, y0, side int) {
+	minX, minY, stride, pix := src.Rect.Min.X, src.Rect.Min.Y, src.Stride, src.Pix
+	for y := range avatarSize {
+		sy0, sy1 := y0+y*side/avatarSize, y0+(y+1)*side/avatarSize
+		sy1 = max(sy1, sy0+1)
+		dRow := y * dst.Stride
+		for x := range avatarSize {
+			sx0, sx1 := x0+x*side/avatarSize, x0+(x+1)*side/avatarSize
+			sx1 = max(sx1, sx0+1)
+			var sum uint64
+			n := uint64((sy1 - sy0) * (sx1 - sx0))
+			for sy := sy0; sy < sy1; sy++ {
+				rowOff := (sy-minY)*stride + (sx0 - minX)
+				for sx := sx0; sx < sx1; sx++ {
+					sum += uint64(pix[rowOff])
+					rowOff++
+				}
+			}
+			v := uint8(sum / n)
+			di := dRow + x*4
+			dst.Pix[di] = v
+			dst.Pix[di+1] = v
+			dst.Pix[di+2] = v
+			dst.Pix[di+3] = 255
+		}
+	}
+}
+
+func downscaleGeneric(src image.Image, dst *image.NRGBA, x0, y0, side int) {
+	for y := range avatarSize {
+		sy0, sy1 := y0+y*side/avatarSize, y0+(y+1)*side/avatarSize
+		sy1 = max(sy1, sy0+1)
+		dRow := y * dst.Stride
 		for x := range avatarSize {
 			sx0, sx1 := x0+x*side/avatarSize, x0+(x+1)*side/avatarSize
 			sx1 = max(sx1, sx0+1)
@@ -57,18 +268,14 @@ func squarePNG(data []byte) ([]byte, error) {
 					r, g, bl, a, n = r+uint64(pr), g+uint64(pg), bl+uint64(pb), a+uint64(pa), n+1
 				}
 			}
-			alpha := a / n
-			white := 0xffff - alpha
-			dst.SetNRGBA(x, y, color.NRGBA{
-				R: uint8((r/n + white) >> 8), G: uint8((g/n + white) >> 8), B: uint8((bl/n + white) >> 8), A: 255,
-			})
+			white := 0xffff - a/n
+			di := dRow + x*4
+			dst.Pix[di] = uint8((r/n + white) >> 8)
+			dst.Pix[di+1] = uint8((g/n + white) >> 8)
+			dst.Pix[di+2] = uint8((bl/n + white) >> 8)
+			dst.Pix[di+3] = 255
 		}
 	}
-	var out bytes.Buffer
-	if err := png.Encode(&out, dst); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), nil
 }
 
 func (s *Server) pictureChoice(w http.ResponseWriter, r *http.Request) (string, bool) {
