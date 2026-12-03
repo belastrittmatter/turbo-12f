@@ -474,11 +474,9 @@
 }
 
 @utility chequered {
-  background-image: conic-gradient(
-    color-mix(in oklab, var(--foreground) 7%, transparent) 25%,
-    transparent 0 50%,
-    color-mix(in oklab, var(--foreground) 7%, transparent) 0 75%,
-    transparent 0
+  background-image: repeating-conic-gradient(
+    color-mix(in oklab, var(--foreground) 18%, transparent) 0 25%,
+    transparent 0 50%
   );
   background-size: 10px 10px;
 }

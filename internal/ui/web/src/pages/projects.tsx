@@ -73,7 +73,7 @@ export function ProjectsPageView() {
                       <p className="text-muted-foreground text-sm text-pretty">Nothing is waiting on you and nothing is running. Start a conversation to change that.</p>
                     )}
                   </div>
-                  <div className="min-w-0 space-y-9">
+                  <div className="min-w-0 space-y-9 @5xl/main:border-l @5xl/main:border-border @5xl/main:pl-10">
                     <ProjectStatusList rows={rows} drafts={drafts} />
                     <ArchivedProjects />
                   </div>

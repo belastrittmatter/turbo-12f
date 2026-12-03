@@ -62,6 +62,7 @@ test("you group saves name and handle through /api/account/general", async () =>
   expect(await screen.findByLabelText("Email")).toBeTruthy()
   expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe("lan@example.com")
   expect(screen.getByRole("link", { name: "Open connections" })).toBeTruthy()
+  expect(screen.queryByRole("link", { name: "Open Observer" })).toBeNull()
   expect(screen.queryByRole("link", { name: /People/ })).toBeNull()
 
   const save = screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement

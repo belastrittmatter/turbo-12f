@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { useEffect, useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from "react"
 
 import type { ActivityKind, ActivityPage } from "@/api/types"
 import { actionsLabel, buildWeeks, formatLong, formatShort, kindCount, kindOrder, monthLabels, neighbour, type HeatCell } from "@/lib/heat-map"
@@ -50,7 +50,7 @@ export function HeatMap({ page, selected, onSelect, label }: { page: ActivityPag
     if (scroller.current) scroller.current.scrollLeft = page.year === 0 ? scroller.current.scrollWidth : 0
   }, [home, page.year, page.start])
 
-  const move = (e: KeyboardEvent<HTMLButtonElement>, date: string) => {
+  const move = (e: KeyboardEvent<HTMLElement>, date: string) => {
     const next = neighbour(date, e.key, page)
     if (e.key === "Escape") {
       setTip(null)
@@ -59,7 +59,7 @@ export function HeatMap({ page, selected, onSelect, label }: { page: ActivityPag
     if (!next) return
     e.preventDefault()
     setStop(next)
-    root.current?.querySelector<HTMLButtonElement>(`[data-date="${next}"]`)?.focus()
+    root.current?.querySelector<HTMLElement>(`[data-date="${next}"]`)?.focus()
   }
 
   const show = (cell: HeatCell, el: HTMLElement) => {
@@ -93,31 +93,38 @@ export function HeatMap({ page, selected, onSelect, label }: { page: ActivityPag
                 {weeks.map((week, col) => {
                   const cell = week[row]
                   if (!cell) return <span key={col} role="presentation" />
+                  const cellClassName = cn(
+                    "aspect-square w-full rounded-[3px] outline-none",
+                    "focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2",
+                    onSelect && "aria-selected:outline-foreground aria-selected:outline-2 aria-selected:outline-offset-1",
+                    shades[cell.level],
+                  )
+                  const sharedProps = {
+                    role: "gridcell" as const,
+                    "data-date": cell.date,
+                    "data-level": cell.level,
+                    tabIndex: stop === cell.date ? 0 : -1,
+                    "aria-label": cellLabel(cell),
+                    onKeyDown: (e: KeyboardEvent<HTMLElement>) => move(e, cell.date),
+                    onFocus: (e: FocusEvent<HTMLElement>) => {
+                      setStop(cell.date)
+                      show(cell, e.currentTarget)
+                    },
+                    onBlur: () => setTip(null),
+                    onMouseEnter: (e: MouseEvent<HTMLElement>) => show(cell, e.currentTarget),
+                    onMouseLeave: () => setTip(null),
+                    className: cellClassName,
+                  }
+                  if (!onSelect) {
+                    return <div key={col} data-slot="tooltip-trigger" {...sharedProps} />
+                  }
                   return (
                     <button
                       key={col}
                       type="button"
-                      role="gridcell"
-                      data-date={cell.date}
-                      data-level={cell.level}
-                      tabIndex={stop === cell.date ? 0 : -1}
-                      aria-label={cellLabel(cell)}
                       aria-selected={selected === cell.date}
-                      onClick={() => onSelect?.(selected === cell.date ? null : cell.date)}
-                      onKeyDown={(e) => move(e, cell.date)}
-                      onFocus={(e) => {
-                        setStop(cell.date)
-                        show(cell, e.currentTarget)
-                      }}
-                      onBlur={() => setTip(null)}
-                      onMouseEnter={(e) => show(cell, e.currentTarget)}
-                      onMouseLeave={() => setTip(null)}
-                      className={cn(
-                        "aspect-square w-full rounded-[3px] outline-none",
-                        "focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2",
-                        "aria-selected:outline-foreground aria-selected:outline-2 aria-selected:outline-offset-1",
-                        shades[cell.level],
-                      )}
+                      onClick={() => onSelect(selected === cell.date ? null : cell.date)}
+                      {...sharedProps}
                     />
                   )
                 })}

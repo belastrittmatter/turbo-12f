@@ -25,14 +25,6 @@ export function OperatorTools() {
             </Button>
           }
         />
-        <SettingsRow
-          title="Observer"
-          action={
-            <Button render={<Link to="/observer" />} variant="outline" size="sm" aria-label="Open Observer">
-              Open
-            </Button>
-          }
-        />
       </SettingsRows>
       <div className="mt-6">
         <FactoryAccounts />
