@@ -487,6 +487,7 @@ function Conversation({
               {!d.job && workControls}
               {showFailures && (
                 <FailedBanner
+                  conversationId={id}
                   failed={d.failed}
                   phase={failedPhase}
                   details={d.activity?.lines}
@@ -497,6 +498,7 @@ function Conversation({
               )}
               {showFailures && d.buildFailed !== d.failed && (
                 <FailedBanner
+                  conversationId={id}
                   failed={d.buildFailed ?? ""}
                   lead="The build stopped with an error"
                   phase="build"
@@ -574,6 +576,7 @@ function Conversation({
                   )}
                   <LiveActivityCard d={d}>{d.job && workControls}</LiveActivityCard>
                   <FailedBanner
+                    conversationId={id}
                     failed={d.failed}
                     phase={d.plain ? "confirm" : "ask"}
                     details={d.activity?.lines}

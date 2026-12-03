@@ -1,7 +1,8 @@
-import { ArrowClockwise, Check, Copy, WarningCircle } from "@phosphor-icons/react"
-import { useState, type ReactNode } from "react"
+import { ArrowClockwise, ChatCircleDots, Check, Copy, WarningCircle } from "@phosphor-icons/react"
+import { useId, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 
+import { ExplainChat } from "@/components/conversation/explain-chat"
 import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
 import { Button } from "@/components/optics/button"
 import { Spinner } from "@/components/optics/spinner"
@@ -21,6 +22,7 @@ export function FailedBanner({
   failed,
   lead,
   phase,
+  conversationId,
   onRetry,
   retryLabel = "Try again",
   retryDisabled = false,
@@ -29,6 +31,7 @@ export function FailedBanner({
   failed: string
   lead?: string
   phase?: ErrorPhase
+  conversationId?: string
   onRetry?: () => void
   retryLabel?: string
   retryDisabled?: boolean
@@ -36,8 +39,12 @@ export function FailedBanner({
 }) {
   const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
   const [copied, setCopied] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const explainPanelId = useId()
   if (!failed) return null
   const guidance = classifyError(failed, { phase, isOperator: operator })
+  const title = lead ?? guidance.title
+  const canAskWhy = Boolean(conversationId)
   const rawBlock = details && details.length > 0 ? `${failed}\n\nRecent output:\n${details.slice(-12).join("\n")}` : failed
 
   const copyDetails = () => {
@@ -53,7 +60,7 @@ export function FailedBanner({
   return (
     <Alert variant="destructive" className="mb-4">
       <WarningCircle aria-hidden />
-      <AlertTitle>{lead ?? guidance.title}</AlertTitle>
+      <AlertTitle>{title}</AlertTitle>
       <AlertDescription className="text-foreground/90 space-y-2.5">
         <p className="text-pretty">{guidance.summary}</p>
         {guidance.steps.length > 0 && (
@@ -68,11 +75,16 @@ export function FailedBanner({
             </ol>
           </div>
         )}
-        {(onRetry || guidance.suggestedLink || guidance.canReload) && (
+        {(onRetry || canAskWhy || guidance.suggestedLink || guidance.canReload) && (
           <div className="flex flex-wrap items-center gap-2 pt-0.5">
             {onRetry && (
               <Button type="button" size="sm" variant="outline" disabled={retryDisabled} onClick={onRetry}>
                 <ArrowClockwise aria-hidden /> {retryLabel}
+              </Button>
+            )}
+            {canAskWhy && (
+              <Button type="button" size="sm" variant="outline" aria-expanded={asking} aria-controls={explainPanelId} onClick={() => setAsking((v) => !v)}>
+                <ChatCircleDots aria-hidden /> Ask why
               </Button>
             )}
             {guidance.suggestedLink && (
@@ -85,6 +97,11 @@ export function FailedBanner({
                 Reload page
               </Button>
             )}
+          </div>
+        )}
+        {asking && conversationId && (
+          <div id={explainPanelId}>
+            <ExplainChat id={conversationId} lane="" laneTitle={title} />
           </div>
         )}
         <details className="text-muted-foreground text-xs">

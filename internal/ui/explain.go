@@ -43,6 +43,7 @@ const (
 	explainMaxFactsBytes    = 24 << 10
 	explainMaxFindings      = 40
 	explainMaxEvents        = 10
+	explainMaxJobLines      = 40
 	explainRateLimit        = 12
 	explainRateWindow       = time.Minute
 	explainMaxConcurrent    = 3
@@ -51,7 +52,7 @@ const (
 
 const reasonExplainNeedsKey = "In the cloud, Ask why runs on your own Anthropic or Gemini API key. Add one under Your connections (agy or omp)."
 
-const explainSystem = `You explain why one part of a software project stopped. An automated factory is building the project; a person owns it and asks you what happened. They may not be a developer.
+const explainSystem = `You explain why a factory action failed or one part of a software project stopped. An automated factory is building the project; a person owns it and asks you what happened. They may not be a developer.
 
 Rules:
 - Answer only from the facts in <facts>. When the facts do not say, say you cannot tell from the record. Never invent a file, a screen, a rule or a cause.
@@ -176,11 +177,37 @@ var explainClosingTag = regexp.MustCompile(`(?i)</(facts|history|question|turn)\
 
 func explainEscape(s string) string { return explainClosingTag.ReplaceAllString(s, "&lt;/$1") }
 
+type explainJobFailure struct {
+	Action string
+	Error  string
+	Lines  []string
+}
+
 // explainFacts is what the agent may know: the lane's state and reason, each step's report with every finding
-// (rule, place, full message), what was sent back, and the last events that stopped or restarted the lane. lane ""
-// takes every part that has a reason or an open finding.
-func explainFacts(digests []rollup.LaneDigest, events []record.Event, lane string) string {
+// (rule, place, full message), what was sent back, failed job error/output lines, and the last events that stopped
+// or restarted the lane. lane "" takes every part that has a reason or an open finding.
+func explainFacts(digests []rollup.LaneDigest, events []record.Event, lane string, failedJobs ...explainJobFailure) string {
 	var b strings.Builder
+	for _, jf := range failedJobs {
+		if jf.Error == "" && len(jf.Lines) == 0 {
+			continue
+		}
+		fmt.Fprintf(&b, "Failed job (%s)\n", cmp.Or(jf.Action, "action"))
+		if jf.Error != "" {
+			fmt.Fprintf(&b, "error: %s\n", truncateRunes(strings.TrimSpace(jf.Error), 1200))
+		}
+		if len(jf.Lines) > 0 {
+			lines := jf.Lines
+			if len(lines) > explainMaxJobLines {
+				lines = lines[len(lines)-explainMaxJobLines:]
+			}
+			b.WriteString("output lines (tail):\n")
+			for _, line := range lines {
+				b.WriteString("  " + truncateRunes(line, 300) + "\n")
+			}
+		}
+		b.WriteString("\n")
+	}
 	findings := 0
 	for _, d := range digests {
 		if lane == "" && d.Reason == "" && len(d.OpenFindings) == 0 {
@@ -259,6 +286,43 @@ func explainRecent(events []record.Event, lane string) []string {
 	return out
 }
 
+func (s *Server) failedJobsFor(a reqAccess) []explainJobFailure {
+	run, act := s.cloudJob(runJob(a.ID)), s.cloudJob(a.ID)
+	ordered := []struct {
+		fallback string
+		jb       job
+	}{
+		{fallback: "run", jb: run},
+		{fallback: "action", jb: act},
+	}
+	if act.startedAt > run.startedAt {
+		ordered[0], ordered[1] = ordered[1], ordered[0]
+	}
+	var out []explainJobFailure
+	for _, c := range ordered {
+		if c.jb.running || c.jb.failed == "" {
+			continue
+		}
+		lines, _ := c.jb.live.snapshot()
+		out = append(out, explainJobFailure{
+			Action: cmp.Or(c.jb.kind, c.fallback),
+			Error:  c.jb.failed,
+			Lines:  lines,
+		})
+	}
+	if s.Cloud == nil && a.Project != "" {
+		if pv := s.jobs.get(previewKey); !pv.running && pv.note == a.Project && pv.failed != "" {
+			lines, _ := pv.live.snapshot()
+			out = append(out, explainJobFailure{
+				Action: "preview",
+				Error:  pv.failed,
+				Lines:  lines,
+			})
+		}
+	}
+	return out
+}
+
 func explainPrompt(facts string, history []explainTurn, question string) string {
 	var b strings.Builder
 	b.WriteString("<facts>\n" + explainEscape(facts) + "\n</facts>\n\n")
@@ -312,7 +376,11 @@ func (s *Server) explainBlocker(w http.ResponseWriter, r *http.Request, v viewer
 		return
 	}
 	defer release()
-	prompt := explainPrompt(explainFacts(digests, events, in.Lane), in.History, in.Question)
+	var failedJobs []explainJobFailure
+	if in.Lane == "" {
+		failedJobs = s.failedJobsFor(a)
+	}
+	prompt := explainPrompt(explainFacts(digests, events, in.Lane, failedJobs...), in.History, in.Question)
 	reply, err := s.runExplain(v.User.Email, a.ID, prompt)
 	if err != nil {
 		var ae *actionError

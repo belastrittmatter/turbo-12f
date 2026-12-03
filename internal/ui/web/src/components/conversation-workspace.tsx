@@ -222,6 +222,7 @@ export function DeliveryWorkspace({
         )}
 
         <FailedBanner
+          conversationId={id}
           failed={d.preview.failed}
           lead="The test site did not start"
           phase="preview"

@@ -2,8 +2,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, expect, test, vi } from "vite-plus/test"
 
-import { api } from "@/api/client"
+import { api, ApiError } from "@/api/client"
 import type { ConversationPage, QuestionEntry } from "@/api/types"
+import { FailedBanner } from "@/components/banners"
 import { ConversationTab } from "@/pages/conversation"
 
 afterEach(() => {
@@ -1041,4 +1042,57 @@ test("once parts exist, a failed run is the build that stopped, never a setup er
   expect(await screen.findByText("The build stopped with an error")).toBeTruthy()
   expect(screen.queryByText("Setup and confirmation could not finish")).toBeNull()
   expect(screen.getByText("The run stopped before it finished.")).toBeTruthy()
+})
+
+test("FailedBanner surfaces collapsed Ask why chat that posts to /api/c/{id}/explain and renders the explanation", async () => {
+  const post = vi.spyOn(api, "post").mockResolvedValue({ answer: "GitHub rejected the push because the token expired." } as never)
+  renderConversation({
+    ...conversation,
+    failed: "exit status 1",
+  })
+  await act(async () => {})
+
+  const trigger = await screen.findByRole("button", { name: "Ask why" })
+  expect(trigger.getAttribute("aria-expanded")).toBe("false")
+  fireEvent.click(trigger)
+  expect(trigger.getAttribute("aria-expanded")).toBe("true")
+
+  const starter = screen.getByRole("button", { name: "Why did this fail?" })
+  await act(async () => {
+    fireEvent.click(starter)
+  })
+  expect(post).toHaveBeenCalledWith("/api/c/r1/explain", {
+    lane: "",
+    question: "Why did this fail?",
+    history: "[]",
+  })
+  expect(await screen.findByText("GitHub rejected the push because the token expired.")).toBeTruthy()
+})
+
+test("FailedBanner Ask why shows Cloud connection guidance on 409 without crashing the banner", async () => {
+  vi.spyOn(api, "post").mockRejectedValue(
+    new ApiError(409, "In the cloud, Ask why runs on your own Anthropic or Gemini API key. Add one under Your connections (agy or omp)."),
+  )
+  renderConversation({
+    ...conversation,
+    failed: "confirm failed: exit status 1",
+  })
+  await act(async () => {})
+
+  fireEvent.click(await screen.findByRole("button", { name: "Ask why" }))
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Why did this fail?" }))
+  })
+  expect(await screen.findByText(/Add one under Your connections/)).toBeTruthy()
+  expect(screen.getByRole("link", { name: "Connect an AI" })).toBeTruthy()
+  expect(screen.getByText("Technical details")).toBeTruthy()
+})
+
+test("FailedBanner hides Ask why when no conversationId is provided", () => {
+  render(
+    <MemoryRouter>
+      <FailedBanner failed="Something broke" />
+    </MemoryRouter>,
+  )
+  expect(screen.queryByRole("button", { name: "Ask why" })).toBeNull()
 })

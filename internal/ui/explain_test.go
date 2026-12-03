@@ -97,6 +97,68 @@ func TestExplainFactsListEachFindingWithItsRuleAndPlace(t *testing.T) {
 	}
 }
 
+func TestExplainFactsIncludeFailedJobsAndTailOutputLines(t *testing.T) {
+	lines := make([]string, 0, 55)
+	for i := 1; i <= 55; i++ {
+		lines = append(lines, "job-log-line "+string(rune('a'+(i%26))))
+	}
+	lines[len(lines)-1] = "fatal: authentication required"
+
+	facts := explainFacts(nil, nil, "", explainJobFailure{
+		Action: "confirm",
+		Error:  "exit status 1",
+		Lines:  lines,
+	})
+	for _, want := range []string{"Failed job (confirm)", "error: exit status 1", "output lines (tail):", "fatal: authentication required"} {
+		if !strings.Contains(facts, want) {
+			t.Fatalf("facts lack %q:\n%s", want, facts)
+		}
+	}
+	if got := strings.Count(facts, "job-log-line") + strings.Count(facts, "fatal: authentication required"); got != explainMaxJobLines {
+		t.Fatalf("tailed line count = %d, want %d\n%s", got, explainMaxJobLines, facts)
+	}
+
+	emptyLogFacts := explainFacts(nil, nil, "", explainJobFailure{
+		Action: "ask",
+		Error:  "context deadline exceeded",
+	})
+	if !strings.Contains(emptyLogFacts, "Failed job (ask)") || !strings.Contains(emptyLogFacts, "error: context deadline exceeded") {
+		t.Fatalf("empty log facts missing error:\n%s", emptyLogFacts)
+	}
+	if strings.Contains(emptyLogFacts, "output lines (tail):") {
+		t.Fatalf("empty log facts should not include output lines header:\n%s", emptyLogFacts)
+	}
+}
+
+func TestFailedJobsForOrdersLatestAndIncludesPreview(t *testing.T) {
+	s := &Server{}
+	actLive := newLiveBuffer(80)
+	_, _ = actLive.Write([]byte("confirm stderr line\n"))
+	runLive := newLiveBuffer(80)
+	_, _ = runLive.Write([]byte("build stderr line\n"))
+	pvLive := newLiveBuffer(80)
+	_, _ = pvLive.Write([]byte("preview port in use\n"))
+	s.jobs.byID = map[string]*job{
+		explainReq:         {running: false, kind: "confirm", failed: "confirm failed", startedAt: 100, live: actLive},
+		runJob(explainReq): {running: false, kind: "run", failed: "build failed", startedAt: 200, live: runLive},
+		previewKey:         {running: false, note: "shop", failed: "preview failed", live: pvLive},
+	}
+
+	got := s.failedJobsFor(reqAccess{ID: explainReq, Project: "shop"})
+	if len(got) != 3 {
+		t.Fatalf("failedJobsFor len = %d, want 3: %+v", len(got), got)
+	}
+	if got[0].Action != "run" || got[0].Error != "build failed" || len(got[0].Lines) != 1 || got[0].Lines[0] != "build stderr line" {
+		t.Fatalf("got[0] = %+v", got[0])
+	}
+	if got[1].Action != "confirm" || got[1].Error != "confirm failed" {
+		t.Fatalf("got[1] = %+v", got[1])
+	}
+	if got[2].Action != "preview" || got[2].Error != "preview failed" {
+		t.Fatalf("got[2] = %+v", got[2])
+	}
+}
+
 func TestAskWhyIsRefusedForAPersonWhoCannotSeeTheConversation(t *testing.T) {
 	projectenvtest.UseKey(t)
 	t.Setenv(connections.SharedEnv, "")
@@ -150,5 +212,81 @@ func TestAskWhyRefusesAnOversizedQuestionAndTooManyQuestions(t *testing.T) {
 	}
 	if code, _ := askWhy(f, op, url.Values{"question": {"why?"}}); code != http.StatusTooManyRequests {
 		t.Fatalf("question over the limit = %d", code)
+	}
+}
+
+func TestAskWhyIncludesFailedJobErrorAndTailedLines(t *testing.T) {
+	projectenvtest.UseKey(t)
+	t.Setenv(connections.SharedEnv, "")
+	f := newAccountFixture(t)
+	appendAll(t, f.srv.Home, explainReq, record.Event{Type: record.EvQuestion, Detail: map[string]any{"question": "What should we build?"}})
+	connectAI(t, f, "op@example.com")
+
+	live := newLiveBuffer(80)
+	for i := 1; i <= 50; i++ {
+		_, _ = live.Write([]byte("line-" + string(rune('a'+(i%26))) + " step output\n"))
+	}
+	_, _ = live.Write([]byte("fatal: repository authentication failed\n"))
+	f.srv.jobs.mu.Lock()
+	if f.srv.jobs.byID == nil {
+		f.srv.jobs.byID = map[string]*job{}
+	}
+	f.srv.jobs.byID[explainReq] = &job{
+		running:   false,
+		kind:      "confirm",
+		failed:    "confirm failed: exit status 1",
+		startedAt: 100,
+		live:      live,
+	}
+	f.srv.jobs.mu.Unlock()
+
+	var seen omprpc.Spec
+	f.srv.explain.session = answeringWith("GitHub authentication failed while confirming the project.", &seen)
+
+	code, body := askWhy(f, viewer{User: f.op}, url.Values{"question": {"Why did this fail?"}})
+	if code != http.StatusOK {
+		t.Fatalf("ask = %d %s", code, body)
+	}
+	for _, want := range []string{"Failed job (confirm)", "error: confirm failed: exit status 1", "output lines (tail):", "fatal: repository authentication failed"} {
+		if !strings.Contains(seen.Prompt, want) {
+			t.Fatalf("prompt lacks %q:\n%s", want, seen.Prompt)
+		}
+	}
+	if strings.Count(seen.Prompt, "step output") > explainMaxJobLines {
+		t.Fatalf("expected tailed job output <= %d lines, got:\n%s", explainMaxJobLines, seen.Prompt)
+	}
+}
+
+func TestAskWhyHandlesFailedJobWithEmptyLogs(t *testing.T) {
+	projectenvtest.UseKey(t)
+	t.Setenv(connections.SharedEnv, "")
+	f := newAccountFixture(t)
+	appendAll(t, f.srv.Home, explainReq, record.Event{Type: record.EvQuestion, Detail: map[string]any{"question": "What should we build?"}})
+	connectAI(t, f, "op@example.com")
+
+	f.srv.jobs.mu.Lock()
+	if f.srv.jobs.byID == nil {
+		f.srv.jobs.byID = map[string]*job{}
+	}
+	f.srv.jobs.byID[explainReq] = &job{
+		running:   false,
+		kind:      "ask",
+		failed:    "context deadline exceeded",
+		startedAt: 200,
+	}
+	f.srv.jobs.mu.Unlock()
+
+	var seen omprpc.Spec
+	f.srv.explain.session = answeringWith("The request timed out before the agent replied.", &seen)
+
+	code, body := askWhy(f, viewer{User: f.op}, url.Values{"question": {"Why did this fail?"}})
+	if code != http.StatusOK {
+		t.Fatalf("ask = %d %s", code, body)
+	}
+	if !strings.Contains(seen.Prompt, "Failed job (ask)") || !strings.Contains(seen.Prompt, "error: context deadline exceeded") {
+		t.Fatalf("prompt lacks failed job error:\n%s", seen.Prompt)
+	}
+	if strings.Contains(seen.Prompt, "output lines (tail):") {
+		t.Fatalf("unexpected empty output lines header:\n%s", seen.Prompt)
 	}
 }

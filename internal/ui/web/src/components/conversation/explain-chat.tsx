@@ -1,5 +1,5 @@
 import { PaperPlaneRight } from "@phosphor-icons/react"
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 
 import { api, ApiError } from "@/api/client"
 import { ConnectGate, useCan } from "@/components/connect-gate"
@@ -11,21 +11,23 @@ import { cn } from "@/lib/utils"
 
 type Turn = { role: "user" | "assistant"; content: string }
 
-const starters = ["Why did it stop?", "What should I do?"]
+const laneStarters = ["Why did it stop?", "What should I do?"]
+const jobStarters = ["Why did this fail?", "What should I do?"]
 
 const maxQuestion = 2000
 
 const noAgent = "Connect agy or omp under Your connections to ask the factory why."
 
-/** "Ask why": questions about one stopped part, answered by the person's own agent from what the factory recorded. Read-only. */
+/** "Ask why": questions about a failed job or stopped part, answered by the person's own agent from what the factory recorded. Read-only. */
 export function ExplainChat({ id, lane, laneTitle }: { id: string; lane: string; laneTitle: string }) {
   const can = useCan().startConversation
   const [turns, setTurns] = useState<Turn[]>([])
   const [text, setText] = useState("")
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
-  const fieldId = `explain-${id}-${lane}`
+  const fieldId = useId()
   const end = useRef<HTMLDivElement>(null)
+  const starters = lane ? laneStarters : jobStarters
 
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: "nearest" })
@@ -68,9 +70,9 @@ export function ExplainChat({ id, lane, laneTitle }: { id: string; lane: string;
             </p>
           ))}
           {pending && (
-            <p className="text-muted-foreground flex items-center gap-2 text-xs">
-              <Spinner size="size-3.5" /> Reading what the factory recorded
-            </p>
+            <div className="text-muted-foreground flex items-center gap-2 text-xs">
+              <Spinner size="size-3.5" aria-hidden /> Reading what the factory recorded
+            </div>
           )}
           <div ref={end} />
         </div>
@@ -87,7 +89,7 @@ export function ExplainChat({ id, lane, laneTitle }: { id: string; lane: string;
       {error && (needsAgent ? <ConnectGate reason={error.message} action="Connect an AI" /> : <p role="alert" className="text-danger text-xs text-pretty">{error.message}</p>)}
       <form onSubmit={submit} className="grid gap-1.5">
         <Label htmlFor={fieldId} className="text-muted-foreground text-xs font-normal">
-          Ask about this part. Your agent only reads what the factory recorded; it changes nothing.
+          {lane ? "Ask about this part." : "Ask about this error."} Your agent only reads what the factory recorded; it changes nothing.
         </Label>
         <div className="flex items-end gap-2">
           <Textarea
