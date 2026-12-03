@@ -103,10 +103,10 @@ export function DaysChart({
   const tickStyle = compact ? { ...axis, fontSize: "0.6875rem" } : axis
   const common = { data, margin: compact ? { left: 0, right: 4, top: 4, bottom: 0 } : { left: 0, right: 8, top: 8 } }
   const xAxis = <XAxis dataKey="date" tickFormatter={formatDay} tick={tickStyle} stroke="var(--border)" minTickGap={compact ? 36 : 28} tickLine={false} />
-  const yAxis = <YAxis tick={tickStyle} stroke="none" width={compact ? 34 : 52} tickLine={false} tickFormatter={tick} tickCount={compact ? 3 : undefined} allowDecimals={metric === "usd"} />
+  const yAxis = <YAxis tick={tickStyle} stroke="none" width={compact ? 42 : 52} tickLine={false} tickFormatter={tick} tickCount={compact ? 3 : undefined} allowDecimals={metric === "usd"} />
   const tooltip = <Tooltip contentStyle={tip} cursor={{ stroke: "var(--border)" }} labelFormatter={(l) => formatDay(String(l))} formatter={(v) => [fmt(Number(v)), name]} />
   return (
-    <div role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true} className={cn("w-full", compact ? "h-16" : "h-56")}>
+    <div role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true} className={cn("w-full", compact ? "h-28" : "h-56")}>
       <ResponsiveContainer width="100%" height="100%">
         {chartType === "bar" ? (
           <BarChart {...common}>

@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/optics/skeleton"
 import { InfoTip } from "@/components/ui-kit"
 import { ReportProblemLink } from "@/components/feedback/feedback-dialog"
 import { classifyError, type ErrorGuidance } from "@/lib/error-guidance"
+import { useFeedbackDialog } from "@/lib/feedback-dialog"
 import { useApp } from "@/lib/store"
 import type { Page } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
@@ -142,6 +143,7 @@ function RefreshErrorBanner({
   className?: string
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const feedbackMounted = useFeedbackDialog((s) => s.mounted)
   const report = errorReport(error) || error.message
   const isNetwork = guidance.category === "network"
   const heading = isNetwork ? guidance.title : `${refreshLabel}: ${error.message}`
@@ -168,20 +170,20 @@ function RefreshErrorBanner({
             </Button>
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2 text-xs">
-          <button
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2">
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             aria-expanded={detailsOpen}
             onClick={() => setDetailsOpen((o) => !o)}
-            className="text-muted-foreground hover:text-foreground inline-flex min-h-6 items-center gap-1 rounded font-medium transition-colors"
+            className="text-muted-foreground hover:text-foreground -ml-2.5"
           >
             <CaretRight aria-hidden className={cn("size-3.5 transition-transform", detailsOpen && "rotate-90")} />
             Technical details
-          </button>
-          <ReportProblemLink
-            detail={report}
-            className="text-muted-foreground hover:text-foreground h-auto min-h-6 rounded-none border-y-0 border-r-0 border-l border-border pl-2.5 pr-1 py-0.5 text-xs"
-          />
+          </Button>
+          {feedbackMounted && <span aria-hidden className="h-3.5 w-px bg-border" />}
+          <ReportProblemLink detail={report} className="text-muted-foreground hover:text-foreground" />
         </div>
         {detailsOpen && (
           <pre className="bg-muted overflow-auto rounded-md p-2 font-mono text-[0.7rem] text-muted-foreground whitespace-pre-wrap break-words">
