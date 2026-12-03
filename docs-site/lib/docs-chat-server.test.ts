@@ -21,6 +21,7 @@ const ENV_KEYS = [
   "GOOGLE_API_KEY",
   "GITHUB_TOKEN",
   "T12_GH_TOKEN",
+  "T12_DOCS_DATABASE_URL",
   "DATABASE_URL",
   "T12_AGY_OAUTH",
   "T12_WORKFLOW_REPO",
@@ -76,6 +77,16 @@ describe("agy OAuth worker provider resolution & dispatch", () => {
 
     process.env.T12_AGY_OAUTH = "0";
     assert.equal(resolveProvider(process.env).provider, "docs-search");
+  });
+
+  test("prefers T12_DOCS_DATABASE_URL over DATABASE_URL when both are set", () => {
+    process.env.GITHUB_TOKEN = "ghp_test_token";
+    process.env.DATABASE_URL = "postgresql://user:pass@ep-factory.neon.tech/neondb";
+    process.env.T12_DOCS_DATABASE_URL = "postgresql://user:pass@ep-docs.neon.tech/neondb";
+
+    const cfg = resolveProvider(process.env);
+    assert.equal(cfg.provider, "agy");
+    assert.equal(cfg.agy?.databaseUrl, "postgresql://user:pass@ep-docs.neon.tech/neondb");
   });
 
   test("stores job in Neon, dispatches t12-worker.yml with action docs-chat, polls result, and verifies citations", async () => {

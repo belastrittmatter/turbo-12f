@@ -229,10 +229,10 @@ function runAgy(opts: {
 }
 
 async function main(): Promise<void> {
-  const dbUrl = process.env.DATABASE_URL?.trim() || '';
+  const dbUrl = process.env.T12_DOCS_DATABASE_URL?.trim() || process.env.DATABASE_URL?.trim() || '';
   const jobId = process.env.DOCS_CHAT_JOB_ID?.trim() || '';
   if (!dbUrl || !jobId) {
-    throw new Error('DATABASE_URL and DOCS_CHAT_JOB_ID are required');
+    throw new Error('T12_DOCS_DATABASE_URL (or DATABASE_URL) and DOCS_CHAT_JOB_ID are required');
   }
 
   let args: { model?: string; thinking?: string } = {};

@@ -380,7 +380,7 @@ export function resolveProvider(env: NodeJS.ProcessEnv = process.env): ProviderC
     env.DOCS_CHAT_THINKING?.trim() || env.T12_DOCS_CHAT_THINKING?.trim() || '';
 
   const ghToken = env.GITHUB_TOKEN?.trim() || env.T12_GH_TOKEN?.trim() || '';
-  const dbUrl = env.DATABASE_URL?.trim() || '';
+  const dbUrl = env.T12_DOCS_DATABASE_URL?.trim() || env.DATABASE_URL?.trim() || '';
   const agyFlag = (env.T12_AGY_OAUTH?.trim() || '').toLowerCase();
   const agyDisabled = agyFlag === '0' || agyFlag === 'false' || agyFlag === 'off' || agyFlag === 'no';
   if (ghToken && dbUrl && !agyDisabled) {
