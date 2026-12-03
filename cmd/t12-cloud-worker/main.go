@@ -731,20 +731,28 @@ func isBareExitStatus(msg string) bool {
 	return true
 }
 
+func truncateFailureLine(s string, maxRunes int) string {
+	if len(s) <= maxRunes {
+		return s
+	}
+	r := []rune(s)
+	if len(r) <= maxRunes {
+		return s
+	}
+	return string(r[:maxRunes])
+}
+
 func workerFailureMessage(lines []string, err error) string {
 	if err == nil {
 		return ""
 	}
 	raw := strings.TrimSpace(err.Error())
-	if !isBareExitStatus(raw) {
+	if isFactoryOutcome(err) || !isBareExitStatus(raw) {
 		return raw
 	}
 	for _, line := range lines {
 		if trimmed := strings.TrimSpace(line); strings.HasPrefix(trimmed, "panic:") {
-			if len(trimmed) > 400 {
-				return trimmed[:400]
-			}
-			return trimmed
+			return truncateFailureLine(trimmed, 400)
 		}
 	}
 	for i := len(lines) - 1; i >= 0; i-- {
@@ -752,10 +760,7 @@ func workerFailureMessage(lines []string, err error) string {
 		if trimmed == "" || strings.HasPrefix(trimmed, "Worker started:") || strings.HasPrefix(trimmed, "Credentials ready for ") {
 			continue
 		}
-		if len(trimmed) > 400 {
-			return trimmed[:400]
-		}
-		return trimmed
+		return truncateFailureLine(trimmed, 400)
 	}
 	return raw
 }
@@ -945,7 +950,7 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 			runRec.Lines = tail.snapshot()
 			if err != nil {
 				runRec.Conclusion = "failure"
-				runRec.Error = err.Error()
+				runRec.Error = workerFailureMessage(runRec.Lines, err)
 			} else {
 				runRec.Conclusion = "success"
 			}

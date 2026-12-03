@@ -83,8 +83,7 @@ func (s *Server) bugbashPage(w http.ResponseWriter, r *http.Request, v viewer) {
 	if !ok {
 		return
 	}
-	jb := s.cloudJob(a.ID)
-	page := bugbashPage{pageBase: s.baseOf(a, r), jobView: jobView{Busy: s.actionBusy(a.ID), Failed: jb.failed}, Tester: tester, CanTest: invited || a.Caps.Answer,
+	page := bugbashPage{pageBase: s.baseOf(a, r), jobView: s.jobViewOf(a.ID), Tester: tester, CanTest: invited || a.Caps.Answer,
 		Steps: []stepView{}, Backlog: []BugRow{}, Testers: []string{}}
 	if tester {
 		page.Now, page.State = "", ""

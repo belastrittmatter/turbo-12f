@@ -54,7 +54,7 @@ export function SettingsTab() {
           return (
             <div className="mx-auto max-w-4xl space-y-6">
               {working && <BusyBanner>The factory is working on this. This page refreshes by itself.</BusyBanner>}
-              <FailedBanner failed={d.failed} />
+              <FailedBanner failed={d.failed} details={d.failedLines} />
 
               {active === "general" && (
                 <section aria-labelledby="facts-title">

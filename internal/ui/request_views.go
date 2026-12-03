@@ -701,8 +701,7 @@ func (s *Server) decisionsPage(w http.ResponseWriter, r *http.Request, v viewer)
 	if !detailed(r) {
 		ds = slices.DeleteFunc(ds, func(d record.Decision) bool { return !d.DecidedForYou })
 	}
-	jb := s.jobs.get(a.ID)
-	page := decisionsPage{pageBase: s.baseOf(a, r), jobView: jobView{Busy: s.actionBusy(a.ID), Failed: jb.failed}, Decisions: []decisionView{}}
+	page := decisionsPage{pageBase: s.baseOf(a, r), jobView: s.jobViewOf(a.ID), Decisions: []decisionView{}}
 	for _, d := range ds {
 		page.Decisions = append(page.Decisions, decisionView{ID: d.ID, Question: d.Question, Options: nonNil(d.Options),
 			Choice: d.Choice, Reason: d.Reason, By: d.By, DecidedForYou: d.DecidedForYou, Changeable: d.Changeable})

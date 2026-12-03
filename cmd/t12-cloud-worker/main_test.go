@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/huyle-gradion/turbo-12f/internal/approvals"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/cloudstate"
@@ -471,4 +472,20 @@ func TestWorkerFailureMessage(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("preserves ExitOutcome bare exit status", func(t *testing.T) {
+		t.Parallel()
+		outcomeErr := exec.Command("sh", "-c", "exit "+strconv.Itoa(orchestrator.ExitOutcome)).Run()
+		if got := workerFailureMessage([]string{"lane t1 waiting for review"}, outcomeErr); got != outcomeErr.Error() {
+			t.Fatalf("workerFailureMessage(ExitOutcome) = %q, want %q", got, outcomeErr.Error())
+		}
+	})
+
+	t.Run("truncates multi-byte UTF-8 safely", func(t *testing.T) {
+		t.Parallel()
+		got := workerFailureMessage([]string{"error: " + strings.Repeat("é", 450)}, bare)
+		if !utf8.ValidString(got) || len([]rune(got)) != 400 {
+			t.Fatalf("got invalid or wrong-length UTF-8: valid=%v runes=%d", utf8.ValidString(got), len([]rune(got)))
+		}
+	})
 }

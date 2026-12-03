@@ -26,7 +26,7 @@ export function DecisionsTab() {
           return (
             <div className="space-y-4">
               {d.busy && <BusyBanner>The factory is working on your change. This page refreshes by itself.</BusyBanner>}
-              <FailedBanner failed={d.failed} />
+              <FailedBanner failed={d.failed} details={d.failedLines} />
               {detailed ? (
                 <DecisionsDetailed decisions={d.decisions} a={actions} me={me} />
               ) : (

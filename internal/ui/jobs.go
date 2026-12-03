@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
@@ -247,27 +248,40 @@ func (s *Server) startWithCallbacks(slot jobSlot, note string, blockedBy jobSlot
 	return nil
 }
 
+func truncateFailureRunes(s string, maxRunes int) string {
+	if len(s) <= maxRunes {
+		return s
+	}
+	r := []rune(s)
+	if len(r) <= maxRunes {
+		return s
+	}
+	return string(r[:maxRunes])
+}
+
+func isExitOutcome(err error) bool {
+	var exit *exec.ExitError
+	return errors.As(err, &exit) && exit.ExitCode() == orchestrator.ExitOutcome
+}
+
 func jobFailureMessage(stderr string, err error) string {
 	return jobFailureMessageWithLines(stderr, nil, err)
 }
 
 func jobFailureMessageWithLines(stderr string, lines []string, err error) string {
+	if isExitOutcome(err) {
+		return err.Error()
+	}
 	msg := strings.TrimSpace(stderr)
 	if msg == "" && len(lines) > 0 {
 		for _, raw := range lines {
 			if trimmed := strings.TrimSpace(raw); strings.HasPrefix(trimmed, "panic:") {
-				if len(trimmed) > 400 {
-					return trimmed[:400]
-				}
-				return trimmed
+				return truncateFailureRunes(trimmed, 400)
 			}
 		}
 		for i := len(lines) - 1; i >= 0; i-- {
 			if trimmed := strings.TrimSpace(lines[i]); trimmed != "" {
-				if len(trimmed) > 400 {
-					return trimmed[:400]
-				}
-				return trimmed
+				return truncateFailureRunes(trimmed, 400)
 			}
 		}
 	}
@@ -279,10 +293,7 @@ func jobFailureMessageWithLines(stderr string, lines []string, err error) string
 	}
 	for _, line := range strings.Split(msg, "\n") {
 		if trimmed := strings.TrimSpace(line); strings.HasPrefix(trimmed, "panic:") {
-			if len(trimmed) > 400 {
-				return trimmed[:400]
-			}
-			return trimmed
+			return truncateFailureRunes(trimmed, 400)
 		}
 	}
 	if i := strings.LastIndex(msg, "\n"); i >= 0 && len(msg) > 400 {
