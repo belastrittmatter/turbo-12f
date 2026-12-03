@@ -141,21 +141,44 @@ func TestFailedJobsForOrdersLatestAndIncludesPreview(t *testing.T) {
 	s.jobs.byID = map[string]*job{
 		explainReq:         {running: false, kind: "confirm", failed: "confirm failed", startedAt: 100, live: actLive},
 		runJob(explainReq): {running: false, kind: "run", failed: "build failed", startedAt: 200, live: runLive},
-		previewKey:         {running: false, note: "shop", failed: "preview failed", live: pvLive},
+		previewKey:         {running: false, note: "shop", failed: "preview failed", startedAt: 300, live: pvLive},
 	}
 
 	got := s.failedJobsFor(reqAccess{ID: explainReq, Project: "shop"})
 	if len(got) != 3 {
 		t.Fatalf("failedJobsFor len = %d, want 3: %+v", len(got), got)
 	}
-	if got[0].Action != "run" || got[0].Error != "build failed" || len(got[0].Lines) != 1 || got[0].Lines[0] != "build stderr line" {
-		t.Fatalf("got[0] = %+v", got[0])
+	if got[0].Action != "preview" || got[0].Error != "preview failed" {
+		t.Fatalf("got[0] = %+v, want newest preview failure first", got[0])
 	}
-	if got[1].Action != "confirm" || got[1].Error != "confirm failed" {
+	if got[1].Action != "run" || got[1].Error != "build failed" || len(got[1].Lines) != 1 || got[1].Lines[0] != "build stderr line" {
 		t.Fatalf("got[1] = %+v", got[1])
 	}
-	if got[2].Action != "preview" || got[2].Error != "preview failed" {
+	if got[2].Action != "confirm" || got[2].Error != "confirm failed" {
 		t.Fatalf("got[2] = %+v", got[2])
+	}
+
+	// Running jobs must be skipped.
+	s.jobs.byID[runJob(explainReq)].running = true
+	gotRunning := s.failedJobsFor(reqAccess{ID: explainReq, Project: "shop"})
+	if len(gotRunning) != 2 || gotRunning[1].Action != "confirm" {
+		t.Fatalf("running job should be excluded: %+v", gotRunning)
+	}
+
+	// Oversized job facts must be bounded so lane digests remain visible.
+	hugeLines := make([]string, explainMaxJobLines)
+	for i := range hugeLines {
+		hugeLines[i] = strings.Repeat("x", explainMaxJobLineRunes)
+	}
+	bounded := explainFacts(
+		[]rollup.LaneDigest{{Lane: "t1", Title: "Checkout", State: "Stuck", Reason: "test failed"}},
+		nil,
+		"",
+		explainJobFailure{Action: "run", Error: "failed", Lines: hugeLines},
+		explainJobFailure{Action: "confirm", Error: "failed", Lines: hugeLines},
+	)
+	if !strings.Contains(bounded, "[job output truncated]") || !strings.Contains(bounded, `Part "Checkout"`) {
+		t.Fatalf("expected job output truncation while keeping lane digests:\n%s", bounded)
 	}
 }
 

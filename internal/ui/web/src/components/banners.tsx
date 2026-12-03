@@ -39,12 +39,14 @@ export function FailedBanner({
 }) {
   const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
   const [copied, setCopied] = useState(false)
-  const [asking, setAsking] = useState(false)
+  const [openKey, setOpenKey] = useState<string | null>(null)
   const explainPanelId = useId()
   if (!failed) return null
   const guidance = classifyError(failed, { phase, isOperator: operator })
   const title = lead ?? guidance.title
-  const canAskWhy = Boolean(conversationId)
+  const currentKey = conversationId ? `${conversationId}:${failed}` : null
+  const canAskWhy = currentKey !== null
+  const asking = canAskWhy && openKey === currentKey
   const rawBlock = details && details.length > 0 ? `${failed}\n\nRecent output:\n${details.slice(-12).join("\n")}` : failed
 
   const copyDetails = () => {
@@ -83,7 +85,7 @@ export function FailedBanner({
               </Button>
             )}
             {canAskWhy && (
-              <Button type="button" size="sm" variant="outline" aria-expanded={asking} aria-controls={explainPanelId} onClick={() => setAsking((v) => !v)}>
+              <Button type="button" size="sm" variant="outline" aria-expanded={asking} aria-controls={explainPanelId} onClick={() => setOpenKey(asking ? null : currentKey)}>
                 <ChatCircleDots aria-hidden /> Ask why
               </Button>
             )}
@@ -99,9 +101,9 @@ export function FailedBanner({
             )}
           </div>
         )}
-        {asking && conversationId && (
-          <div id={explainPanelId}>
-            <ExplainChat id={conversationId} lane="" laneTitle={title} />
+        {asking && conversationId && currentKey && (
+          <div id={explainPanelId} className="text-foreground">
+            <ExplainChat key={currentKey} id={conversationId} lane="" laneTitle={title} />
           </div>
         )}
         <details className="text-muted-foreground text-xs">

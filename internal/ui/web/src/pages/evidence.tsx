@@ -22,7 +22,7 @@ export function QuestionsTab() {
         {(d) => (
           <div className="space-y-4">
             {d.busy && <BusyBanner>The factory is working on this. This page refreshes by itself.</BusyBanner>}
-            <FailedBanner failed={d.failed} />
+            <FailedBanner conversationId={id} failed={d.failed} />
             {detailed ? <QuestionsDetailed questions={d.questions} /> : <QuestionsSimple conversation={id} questions={d.questions} />}
           </div>
         )}
@@ -66,7 +66,7 @@ export function FactoryTab() {
         {(d) => (
           <div className="space-y-4">
             {(d.busy || d.building) && <BusyBanner>The factory is working on this. This page refreshes by itself.</BusyBanner>}
-            <FailedBanner failed={d.failed} />
+            <FailedBanner conversationId={id} failed={d.failed} />
             <FactoryView
               conversation={id}
               detailed={detailed}
