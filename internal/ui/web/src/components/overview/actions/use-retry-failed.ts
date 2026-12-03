@@ -1,12 +1,20 @@
 import type { Form } from "@/api/client"
 import type { ConversationPage } from "@/api/types"
+import type { ErrorPhase } from "@/lib/error-guidance"
 import type { RunAction } from "@/lib/use-actions"
 
 export type RetryFailed = { label: string; retry: () => void }
 
+export function failedPhaseOf(d: Pick<ConversationPage, "confirmed" | "lanes" | "plain" | "pending">): ErrorPhase {
+  if (d.confirmed && d.lanes.length > 0) return "build"
+  if (d.confirmed || (d.plain && !d.pending)) return "confirm"
+  return "ask"
+}
+
 export function retryFailed(d: ConversationPage, id: string, name: string, run: RunAction): RetryFailed | null {
-  const canRetryConfirm = Boolean(d.failed && !d.confirmed && d.plain && d.access.acceptor)
   const canRetryAnswer = Boolean(d.failed && !d.confirmed && d.pending && d.access.editor)
+  const canRetryConfirm = Boolean(d.failed && !d.confirmed && !d.pending && d.plain && d.access.acceptor)
+  if (canRetryAnswer) return { label: "Retry answer", retry: () => void run(`/api/c/${id}/resume`, {}, "Retrying your answer.") }
   if (canRetryConfirm) {
     return {
       label: "Retry confirm & setup",
@@ -21,6 +29,5 @@ export function retryFailed(d: ConversationPage, id: string, name: string, run: 
       },
     }
   }
-  if (canRetryAnswer) return { label: "Retry answer", retry: () => void run(`/api/c/${id}/resume`, {}, "Retrying your answer.") }
   return null
 }

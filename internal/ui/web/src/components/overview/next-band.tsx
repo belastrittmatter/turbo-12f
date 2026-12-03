@@ -9,7 +9,7 @@ import { laneQuestion, NeedsFrame, PartNeeds, useLaneQuestions, useNeeds } from 
 import { Button } from "@/components/optics/button"
 import { AskPanel } from "@/components/overview/actions/ask-panel"
 import { ConfirmPanel, mockComesFirst } from "@/components/overview/actions/confirm-panel"
-import { retryFailed } from "@/components/overview/actions/use-retry-failed"
+import { failedPhaseOf, retryFailed } from "@/components/overview/actions/use-retry-failed"
 import { STUCK, type Need, type Reading } from "@/components/overview/stage"
 import { ReleaseButtons } from "@/components/signoff/verdict-card"
 import { toneClasses, type Tone } from "@/components/status"
@@ -52,7 +52,8 @@ function describe(need: Need, ctx: Ctx, here: number): { icon: Icon; tone: Tone;
         ? { icon: SealCheck, tone: "neutral", title: "Look at the mock, then confirm the plan", detail: "Approve the screens as drawn, or send what should change. Nothing is built until you confirm." }
         : { icon: SealCheck, tone: "neutral", title: "Check the plan and confirm it", detail: ctx.conv?.plan?.summary || "Nothing is built until you confirm." }
     case "failed": {
-      const guidance = classifyError(need.message, { phase: phases[Math.min(here, 3)], isOperator: ctx.operator })
+      const phase = here < 2 && ctx.conv ? failedPhaseOf(ctx.conv) : phases[Math.min(here, 3)]
+      const guidance = classifyError(need.message, { phase, isOperator: ctx.operator })
       return { icon: WarningOctagon, tone: "danger", title: guidance.title, detail: guidance.summary }
     }
     case "build":

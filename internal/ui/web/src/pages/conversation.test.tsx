@@ -1042,3 +1042,79 @@ test("once parts exist, a failed run is the build that stopped, never a setup er
   expect(screen.queryByText("Setup and confirmation could not finish")).toBeNull()
   expect(screen.getByText("The run stopped before it finished.")).toBeTruthy()
 })
+
+test("retry after a failed edit on a drafted plan retries the answer via /resume and never calls /confirm", async () => {
+  const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  renderConversation({
+    ...conversation,
+    plain: "## Summary\n\nBuild the basket page.",
+    pending: true,
+    failed: "exit status 1",
+    access: { editor: true, acceptor: true, run: true, signOff: true, manage: true },
+  })
+  await act(async () => {})
+
+  expect(await screen.findByText("Your message could not be processed")).toBeTruthy()
+  expect(screen.queryByText("Setup and confirmation could not finish")).toBeNull()
+
+  const retryBtn = screen.getByRole("button", { name: "Retry answer" })
+  expect(screen.queryByRole("button", { name: "Retry confirm & setup" })).toBeNull()
+  await act(async () => {
+    fireEvent.click(retryBtn)
+  })
+  expect(post).toHaveBeenCalledWith("/api/c/r1/resume", {})
+  expect(post).not.toHaveBeenCalledWith("/api/c/r1/confirm", expect.anything())
+})
+
+test("retry when confirm itself fails (no pending edit) shows confirm context and posts to /confirm", async () => {
+  const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  renderConversation({
+    ...conversation,
+    plain: "## Summary\n\nBuild the basket page.",
+    pending: false,
+    failed: "exit status 1",
+    access: { editor: true, acceptor: true, run: true, signOff: true, manage: true },
+  })
+  await act(async () => {})
+
+  expect(await screen.findByText("Setup and confirmation could not finish")).toBeTruthy()
+  const retryBtn = screen.getByRole("button", { name: "Retry confirm & setup" })
+  await act(async () => {
+    fireEvent.click(retryBtn)
+  })
+  expect(post).toHaveBeenCalledWith("/api/c/r1/confirm", { autostart: "1" })
+})
+
+test("non-acceptor editor whose edit fails after a plan exists still gets Retry answer (/resume)", async () => {
+  const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  renderConversation({
+    ...conversation,
+    plain: "## Summary\n\nBuild the basket page.",
+    pending: true,
+    failed: "exit status 1",
+    access: { editor: true, acceptor: false, run: true, signOff: false, manage: false },
+  })
+  await act(async () => {})
+
+  expect(await screen.findByText("Your message could not be processed")).toBeTruthy()
+  const retryBtn = screen.getByRole("button", { name: "Retry answer" })
+  await act(async () => {
+    fireEvent.click(retryBtn)
+  })
+  expect(post).toHaveBeenCalledWith("/api/c/r1/resume", {})
+})
+
+test("non-editor acceptor with a failed pending edit is never offered Retry confirm & setup", async () => {
+  renderConversation({
+    ...conversation,
+    plain: "## Summary\n\nBuild the basket page.",
+    pending: true,
+    failed: "exit status 1",
+    access: { editor: false, acceptor: true, run: true, signOff: true, manage: true },
+  })
+  await act(async () => {})
+
+  expect(await screen.findByText("Your message could not be processed")).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Retry confirm & setup" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Retry answer" })).toBeNull()
+})
