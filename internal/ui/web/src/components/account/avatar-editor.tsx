@@ -58,7 +58,7 @@ export function PictureEditor({
 
   const pick = (file: File | undefined) => {
     if (input.current) input.current.value = ""
-    if (!file) return
+    if (busy || !file) return
     if (file.size > MAX_BYTES) {
       setError("That picture is too large; use one under 4 MB.")
       return
@@ -86,7 +86,7 @@ export function PictureEditor({
         <div className="flex items-center gap-4">
           <Avatar descriptor={current} label={label} square={square} className="size-16 text-xl" />
           <div className="flex flex-wrap gap-2">
-            <input ref={input} type="file" accept="image/png,image/jpeg,image/gif" className="sr-only" aria-label={`Upload ${noun === "icon" ? "an icon" : "an avatar"}`} onChange={(e) => pick(e.target.files?.[0])} />
+            <input ref={input} type="file" accept="image/png,image/jpeg,image/gif" disabled={busy} tabIndex={-1} className="sr-only" aria-label={`Upload ${noun === "icon" ? "an icon" : "an avatar"}`} onChange={(e) => pick(e.target.files?.[0])} />
             <Button type="button" disabled={busy} aria-busy={uploading} onClick={() => input.current?.click()}>
               {uploading ? <Spinner size="size-4" aria-hidden /> : <UploadSimple aria-hidden />}
               {uploading ? "Uploading…" : "Upload a picture"}
@@ -115,9 +115,10 @@ export function PictureEditor({
                     aria-busy={savingPreset}
                     disabled={busy}
                     onClick={() => void save({ preset: name }, `preset:${name}`)}
-                    className={cn("focus-visible:ring-ring/50 block rounded-full outline-none focus-visible:ring-2", square && "rounded-md", on && "ring-primary ring-2 ring-offset-2 ring-offset-background")}
+                    className={cn("focus-visible:ring-ring/50 relative block rounded-full outline-none focus-visible:ring-2", square && "rounded-md", on && "ring-primary ring-2 ring-offset-2 ring-offset-background")}
                   >
-                    <Avatar descriptor={descriptor} label={label} square={square} className="size-10" />
+                    <Avatar descriptor={descriptor} label={label} square={square} className={cn("size-10", savingPreset && "opacity-40")} />
+                    {savingPreset && <Spinner size="size-4" className="absolute inset-0 m-auto" aria-hidden />}
                   </button>
                 </li>
               )

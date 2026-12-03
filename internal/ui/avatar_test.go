@@ -233,4 +233,33 @@ func TestSquarePNGCenterCropsCompositesAndScalesFast(t *testing.T) {
 		t.Fatalf("12MP center crop pixel = (%d,%d,%d), expected green center", jr>>8, jg>>8, jb>>8)
 	}
 	t.Logf("12MP JPEG squarePNG elapsed: %v", elapsed)
+
+	// Small 16x16 image + non-zero Rect.Min sub-image + Gray path
+	gray := image.NewGray(image.Rect(0, 0, 16, 16))
+	for i := range gray.Pix {
+		gray.Pix[i] = 100
+	}
+	var grayBuf bytes.Buffer
+	if err := png.Encode(&grayBuf, gray); err != nil {
+		t.Fatal(err)
+	}
+	grayOut, err := squarePNG(grayBuf.Bytes())
+	if err != nil {
+		t.Fatalf("squarePNG(16x16 Gray): %v", err)
+	}
+	decodedGray, err := png.Decode(bytes.NewReader(grayOut))
+	if err != nil || decodedGray.Bounds().Dx() != avatarSize || decodedGray.Bounds().Dy() != avatarSize {
+		t.Fatalf("gray output = %v (%v)", decodedGray, err)
+	}
+	gr, _, _, _ := decodedGray.At(10, 10).RGBA()
+	if gr>>8 != 100 {
+		t.Fatalf("gray pixel = %d, want 100", gr>>8)
+	}
+
+	sub := img.SubImage(image.Rect(200, 50, 350, 150))
+	subDst := downscaleSquare(sub, 225, 50, 100)
+	sr, _, sb, sa := subDst.At(128, 128).RGBA()
+	if sr>>8 < 120 || sr>>8 > 135 || sb>>8 < 250 || sa>>8 != 255 {
+		t.Fatalf("sub-image pixel = (%d,%d,%d), expected blue over white", sr>>8, sb>>8, sa>>8)
+	}
 }
