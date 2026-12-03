@@ -445,6 +445,9 @@ func (s *Server) changeRequest(v viewer, id, decision, to string) (string, error
 	if s.actionBusy(a.ID) || s.buildBusy(a.ID) {
 		return "", conflictErr(errors.New("the factory is still working on the last action for this conversation; wait for it"))
 	}
+	if err := s.requireAI(v.User.Email); err != nil {
+		return "", err
+	}
 	if s.Cloud != nil {
 		newID, err := s.Cloud.RunChange(s.Home, a.ID, decision, v.User.Email, to, record.NewRequestID(time.Now()))
 		return newID, conflictErr(err)

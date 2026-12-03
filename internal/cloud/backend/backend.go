@@ -774,9 +774,7 @@ func (b *Backend) RunChange(home record.Home, reqID, decision, by, to, newID str
 		projectType   string
 		draftTeam     string
 		confirmed     bool
-		dispatched    bool
 	)
-	_, useWorker := b.askRoute(home, by, nil)
 	if err := home.LockRequest(record.LockContext, reqID, func() error {
 		ds, err := home.Decisions(reqID)
 		if err != nil {
@@ -842,57 +840,35 @@ func (b *Backend) RunChange(home record.Home, reqID, decision, by, to, newID str
 				}
 			}
 		}
-		if !confirmed && useWorker {
-			dispatched = true
-			return b.RunAsk(home, ui.CloudAskInput{
-				RequestID:     reqID,
-				Text:          text,
-				First:         false,
-				By:            by,
-				Project:       projectName,
-				DraftTeam:     draftTeam,
-				ProjectType:   projectType,
-				Repository:    repoSlug,
-				DefaultBranch: defaultBranch,
-			})
-		}
 		return nil
 	}); err != nil {
 		return "", err
 	}
 
-	if dispatched {
-		return "", nil
-	}
-	if !confirmed {
-		err := b.RunAsk(home, ui.CloudAskInput{
-			RequestID:     reqID,
-			Text:          text,
-			First:         false,
-			By:            by,
-			Project:       projectName,
-			DraftTeam:     draftTeam,
-			ProjectType:   projectType,
-			Repository:    repoSlug,
-			DefaultBranch: defaultBranch,
-		})
-		return "", err
-	}
-
-	if newID == "" {
-		newID = record.NewRequestID(time.Now())
-	}
-	if err := b.RunAsk(home, ui.CloudAskInput{
-		RequestID:     newID,
+	askIn := ui.CloudAskInput{
+		RequestID:     reqID,
 		Text:          text,
-		First:         true,
+		First:         false,
 		By:            by,
 		Project:       projectName,
 		DraftTeam:     draftTeam,
 		ProjectType:   projectType,
 		Repository:    repoSlug,
 		DefaultBranch: defaultBranch,
-	}); err != nil {
+	}
+	if !confirmed {
+		return "", b.RunAsk(home, askIn)
+	}
+
+	if newID == "" {
+		newID = record.NewRequestID(time.Now())
+	}
+	askIn.RequestID = newID
+	askIn.First = true
+	if projectName != "" || repoSlug != "" {
+		askIn.DraftTeam = ""
+	}
+	if err := b.RunAsk(home, askIn); err != nil {
 		return "", err
 	}
 	if err := home.LockRequest(record.LockContext, reqID, func() error {
