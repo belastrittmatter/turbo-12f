@@ -261,7 +261,8 @@ func executeTurn(home record.Home, req string, st *state, cat loadedCatalogue, o
 	if choosing {
 		kinds = kindsPrompt(opts)
 	}
-	prompt := buildPrompt(st, cat, thisTurn, handedBack, kinds, pinned)
+	redrawNeeded := mockRedrawReason(st, thisTurn, len(turnImages), len(pinned)) != ""
+	prompt := buildPrompt(st, cat, thisTurn, handedBack, kinds, pinned, redrawNeeded)
 	var got *merged
 	var lastRefusal string
 	onCall := func(tool string, args map[string]any) (bool, string, bool) {
@@ -284,7 +285,7 @@ func executeTurn(home record.Home, req string, st *state, cat loadedCatalogue, o
 				"(id | question | default | other options | reason):\n\n%s", kind, next.prompt())
 			return false, lastRefusal, false
 		}
-		m, err := check(cat, st, words, request, asked, handBack, len(pinned), args)
+		m, err := check(cat, st, words, request, asked, handBack, thisTurn, len(turnImages), len(pinned), args)
 		if err != nil {
 			lastRefusal = err.Error()
 			return false, lastRefusal, false

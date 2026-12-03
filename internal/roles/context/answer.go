@@ -94,7 +94,7 @@ func argsSchema() schema.S {
 		"change":        changeSchema,
 		"project_type":  schema.Described(schema.Enum(project.ProjectTypes...), "a new project only, on its first turn: the kind of project that fits the request"),
 		"mock_ui": schema.Described(mockUISchema,
-			"the picture of the project the person approves before building: pick the template that fits their request, give it its own palette and the words each page shows; send it every turn once pages and look are known, and send a new one when the person pinned change requests on it"),
+			"the picture of the project the person approves before building: pick the template that fits their request, give it its own palette and the words each page shows; send it every turn once pages and look are known, and send a new one whenever the person pins change requests, asks to edit the mock/layout/colors, or shares a reference image"),
 	}, "message", "must_haves", "questions", "defaults_used", "change")
 }
 
@@ -188,7 +188,24 @@ var (
 	spaceRe        = regexp.MustCompile(`\s+`)
 	refusalRe      = regexp.MustCompile(`(?i)\b(you decide|you choose|you pick|up to you|your call|you tell me|whatever you (think|want|like|prefer)|i (really )?(don'?t|do not) care|doesn'?t matter|does not matter|surprise me|skip (it|this|that|them|everything)|(decide|pick|choose)( (it|them))? for me)\b`)
 	techQuestionRe = regexp.MustCompile(`(?i)\b(react|vite|webpack|tailwind|hono|cloudflare|d1|postgres(?:ql)?|mysql|sqlite|mongodb|graphql|typescript|javascript|vitest|playwright|stryker|docker|kubernetes|nextjs|next\.js|svelte|vue|angular)\b`)
+	mockEditRe     = regexp.MustCompile(`(?i)\b(mock(?:\s+ui)?|mockup|preview|wireframe|re-?draw|redesign|layout|colou?rs?|palette|theme|dark\s+mode|light\s+mode|darker|lighter|brighter|fonts?|typography|styl(?:e|ing)|visuals?|headers?|footers?|hero|sidebars?|nav(?:bar|igation)?|buttons?|cta|cards?|grids?|columns?|spacing|padding|borders?|rounded|backgrounds?|headlines?|banners?|screenshots?|reference\s+images?)\b`)
 )
+
+func mockRedrawReason(st *state, thisTurn string, turnImages, pinned int) string {
+	if pinned > 0 {
+		return fmt.Sprintf("the person pinned %d change requests on the mock UI (see your prompt); send a new mock_ui that answers them", pinned)
+	}
+	if st == nil || st.MockUI == nil {
+		return ""
+	}
+	if turnImages > 0 {
+		return "the person attached a reference image while a mock UI already exists; send an updated mock_ui reflecting their visual direction (layout, colors, and copy)"
+	}
+	if mockEditRe.MatchString(thisTurn) {
+		return "the person asked for a visual or preview change while a mock UI already exists; send an updated mock_ui that reflects their request"
+	}
+	return ""
+}
 
 func questionTechTerm(aq askedQuestion) string {
 	if m := techQuestionRe.FindString(aq.Text); m != "" {
@@ -249,7 +266,7 @@ type merged struct {
 	MockUI    *MockUISpec
 }
 
-func check(cat loadedCatalogue, st *state, words, request string, asked []string, handBack string, pinned int, args map[string]any) (merged, error) {
+func check(cat loadedCatalogue, st *state, words, request string, asked []string, handBack, thisTurn string, turnImages, pinned int, args map[string]any) (merged, error) {
 	if vs := schema.Validate(argsSchema(), args); len(vs) > 0 {
 		return merged{}, fmt.Errorf("the call does not match the schema of %s:\n%s", ToolName, schema.Message(vs))
 	}
@@ -263,8 +280,8 @@ func check(cat loadedCatalogue, st *state, words, request string, asked []string
 			return merged{}, err
 		}
 		out.MockUI = a.MockUI
-	} else if pinned > 0 {
-		return merged{}, fmt.Errorf("the person pinned %d change requests on the mock UI (see your prompt); send a new mock_ui that answers them", pinned)
+	} else if reason := mockRedrawReason(st, thisTurn, turnImages, pinned); reason != "" {
+		return merged{}, fmt.Errorf("%s", reason)
 	}
 
 	mh := st.MustHaves

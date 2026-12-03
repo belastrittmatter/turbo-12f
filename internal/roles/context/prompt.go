@@ -126,7 +126,7 @@ func snippet(s string, max int) string {
 	return string(r)
 }
 
-func buildPrompt(st *state, cat loadedCatalogue, thisTurn string, handedBack bool, kinds string, pinned []MockComment) string {
+func buildPrompt(st *state, cat loadedCatalogue, thisTurn string, handedBack bool, kinds string, pinned []MockComment, redrawNeeded bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Turn %d of the conversation. Answer by calling %s once.\n", st.Turns, ToolName)
 	lastFactory := -1
@@ -197,7 +197,7 @@ func buildPrompt(st *state, cat loadedCatalogue, thisTurn string, handedBack boo
 		})
 		fmt.Fprintf(&b, "\n## Your earlier draft (change it as needed; keep its ids)\n\n%s\n", raw)
 	}
-	b.WriteString(mockPrompt(st.MockUI, pinned))
+	b.WriteString(mockPrompt(st.MockUI, pinned, redrawNeeded))
 	if kinds != "" {
 		fmt.Fprintf(&b, "\n## Kinds of project (set project_type)\n\nThis is a new project. The catalogue below is for %s; if another kind fits better, choose it and the factory shows you its catalogue. Each kind says when to choose it; pick the first one, in this order, whose rule the request meets.\n\n%s", st.ProjectType, kinds)
 	}

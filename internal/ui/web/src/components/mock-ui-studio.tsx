@@ -82,6 +82,9 @@ export function MockUIStudio({
                 </Badge>
               )}
             </div>
+            <p className="text-muted-foreground text-xs text-pretty">
+              Reference images pasted in chat guide layout, colors, and copy; this wireframe preview uses placeholder plates.
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

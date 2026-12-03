@@ -462,10 +462,13 @@ func mockCommentIDs(cs []MockComment) []string {
 	return out
 }
 
-func mockPrompt(spec *MockUISpec, pending []MockComment) string {
+func mockPrompt(spec *MockUISpec, pending []MockComment, redrawNeeded bool) string {
 	var b strings.Builder
 	if spec != nil {
 		fmt.Fprintf(&b, "\n## Your earlier mock UI (change it as needed; keep what works)\n\n%s\n", mustJSON(spec))
+		if len(pending) == 0 && redrawNeeded {
+			b.WriteString("\nThe person asked to change the preview/visuals or attached a reference image this turn. Send an updated `mock_ui` reflecting their request (layout, colors, and copy); keep the wireframe templates and placeholder plates.\n")
+		}
 	}
 	if len(pending) > 0 {
 		b.WriteString("\n## Change requests the person pinned on the mock UI\n\n" +

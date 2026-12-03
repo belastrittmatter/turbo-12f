@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vite-plus/test"
 
 import type { MockUI } from "@/api/types"
 import { focusablesIn } from "@/lib/modal-focus"
+import { MockUIStudio } from "@/components/mock-ui-studio"
 import { MockUIViewer } from "@/components/mock-ui-viewer"
 
 afterEach(() => {
@@ -296,4 +297,35 @@ test("a mock that cannot be approved here says so instead of leaving the bar bar
   render(<MockUIViewer id="r-1" mockUI={{ ...twoScreens, approved: true }} disabled={false} canApprove run={async () => true} onSendFeedback={() => {}} onClose={() => {}} />)
   expect(screen.getByText("Approved")).toBeTruthy()
   expect(screen.queryByText("Not approved yet")).toBeNull()
+})
+
+test("whole-mock change input prefixes mock redraw intent and explains wireframe placeholder limits via aria-describedby", () => {
+  const onSendFeedback = vi.fn()
+  render(<MockUIViewer id="r-1" mockUI={withComments} disabled={false} canApprove={false} run={async () => true} onSendFeedback={onSendFeedback} onClose={() => {}} />)
+  const input = screen.getByLabelText("Change for the whole mock")
+  const hintId = input.getAttribute("aria-describedby")
+  expect(hintId).toBeTruthy()
+  const hint = document.getElementById(hintId!)
+  expect(hint?.textContent).toContain("Reference images pasted in chat guide layout, colors, and copy")
+  expect(hint?.textContent).toContain("placeholder plates")
+
+  fireEvent.change(input, { target: { value: "Make the header calmer" } })
+  fireEvent.submit(input.closest("form")!)
+  expect(onSendFeedback).toHaveBeenCalledWith("Update the mock UI: Make the header calmer")
+})
+
+test("MockUIStudio preview card explains reference image limits alongside placeholder wireframes", () => {
+  render(
+    <MockUIStudio
+      id="r-1"
+      mockUI={twoScreens}
+      canApprove={false}
+      disabled={false}
+      run={async () => true}
+      onSendFeedback={() => {}}
+      onSkipToPlan={() => {}}
+    />,
+  )
+  expect(screen.getByText(/Reference images pasted in chat guide layout, colors, and copy/)).toBeTruthy()
+  expect(screen.getByText(/placeholder plates/)).toBeTruthy()
 })
