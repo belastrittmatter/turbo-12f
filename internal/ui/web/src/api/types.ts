@@ -418,7 +418,7 @@ export type PageBase = {
   maxIssues?: number
   waitPaused?: boolean
 }
-export type Job = { busy: boolean; failed: string }
+export type Job = { busy: boolean; failed: string; failedLines?: string[] }
 export type Preview = { running: boolean; url: string; other: string; failed: string }
 
 export type TrySite = {
@@ -741,6 +741,7 @@ export type ConversationPage = PageBase &
     bound: boolean
     building: boolean
     buildFailed?: string
+    buildFailedLines?: string[]
     preview: Preview
     trySite?: TrySite
     lanes: Lane[]

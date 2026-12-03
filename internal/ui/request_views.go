@@ -71,8 +71,9 @@ type pageBase struct {
 }
 
 type jobView struct {
-	Busy   bool   `json:"busy"`
-	Failed string `json:"failed"`
+	Busy        bool     `json:"busy"`
+	Failed      string   `json:"failed"`
+	FailedLines []string `json:"failedLines,omitempty"`
 }
 
 func (s *Server) baseOf(a reqAccess, r *http.Request) pageBase {
@@ -482,6 +483,7 @@ type conversationPage struct {
 	Bound             bool                   `json:"bound"`
 	Building          bool                   `json:"building"`
 	BuildFailed       string                 `json:"buildFailed,omitempty"`
+	BuildFailedLines  []string               `json:"buildFailedLines,omitempty"`
 	Preview           previewView            `json:"preview"`
 	TrySite           *trySiteView           `json:"trySite,omitempty"`
 	Lanes             []rollup.Lane          `json:"lanes"`
@@ -552,7 +554,7 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 	ghOwner := cmp.Or(rollup.RepoOwner(events), s.defaultRepoOwner(v))
 	page := conversationPage{
 		pageBase:          base,
-		jobView:           jobView{Busy: s.actionBusy(a.ID), Failed: s.latestFailure(a.ID)},
+		jobView:           s.jobViewOf(a.ID),
 		controlView:       s.controlOf(a.ID),
 		Messages:          []message{},
 		Pending:           c.Pending,
@@ -572,6 +574,7 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 		Bound:             bound,
 		Building:          s.buildBusy(a.ID),
 		BuildFailed:       runJb.failed,
+		BuildFailedLines:  runJb.failureLines(),
 		Preview:           s.previewOf(a),
 		TrySite:           s.trySiteOf(a, bound),
 		Lanes:             []rollup.Lane{},

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -404,5 +405,70 @@ func TestWorkerEnvAndImagesComeFromTheDatabase(t *testing.T) {
 	}
 	if task, err := cfg.loadAskTask(); err != nil || task.RequestID != "r-9" {
 		t.Fatalf("loadAskTask = %+v, %v", task, err)
+	}
+}
+
+func TestWorkerFailureMessage(t *testing.T) {
+	t.Parallel()
+	bare := errors.New("exit status 1")
+
+	cases := []struct {
+		name  string
+		lines []string
+		err   error
+		want  string
+	}{
+		{
+			name: "extracts last meaningful output line when error is bare exit status",
+			lines: []string{
+				"Worker started: confirm (run 42)",
+				"Credentials ready for alice@example.com",
+				"running unit tests",
+				"FAIL: TestCheckout expected 200, got 500",
+			},
+			err:  bare,
+			want: "FAIL: TestCheckout expected 200, got 500",
+		},
+		{
+			name: "prefers panic line over stack frames",
+			lines: []string{
+				"Worker started: ask (run 43)",
+				"panic: runtime error: index out of range",
+				"goroutine 1 [running]:",
+				"main.main()",
+			},
+			err:  bare,
+			want: "panic: runtime error: index out of range",
+		},
+		{
+			name: "falls back to exit status when only worker boilerplate exists",
+			lines: []string{
+				"Worker started: confirm (run 44)",
+				"Credentials ready for alice@example.com",
+			},
+			err:  bare,
+			want: "exit status 1",
+		},
+		{
+			name:  "falls back to exit status when output is empty",
+			lines: nil,
+			err:   bare,
+			want:  "exit status 1",
+		},
+		{
+			name:  "preserves rich error message directly",
+			lines: []string{"some line"},
+			err:   errors.New("database: connection refused"),
+			want:  "database: connection refused",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := workerFailureMessage(tc.lines, tc.err); got != tc.want {
+				t.Fatalf("workerFailureMessage() = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

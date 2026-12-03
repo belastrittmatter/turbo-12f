@@ -15,6 +15,7 @@ export type ClassifyOptions = {
   status?: number
   phase?: ErrorPhase
   isOperator?: boolean
+  hasDetails?: boolean
 }
 
 function defaultTitle(phase?: ErrorPhase): string {
@@ -38,7 +39,7 @@ function defaultTitle(phase?: ErrorPhase): string {
 
 export function classifyError(raw: string, opts: ClassifyOptions = {}): ErrorGuidance {
   const message = raw.trim()
-  const { status, phase, isOperator = false } = opts
+  const { status, phase, isOperator = false, hasDetails } = opts
 
   if (status === 0 || /could not be reached|failed to fetch|networkerror|network error|econnrefused/i.test(message)) {
     return {
@@ -137,7 +138,10 @@ export function classifyError(raw: string, opts: ClassifyOptions = {}): ErrorGui
       category: "run-stopped",
       title: defaultTitle(phase),
       summary: "The run stopped before it finished.",
-      steps: ["Open Technical details below to see what it printed.", "Try again once you have read it."],
+      steps:
+        hasDetails === false
+          ? ["No command output was captured before the run exited.", "Try again, or check the worker logs if the failure repeats."]
+          : ["Open Technical details below to see what it printed.", "Try again once you have read it."],
       canRetry: true,
       raw: message,
     }

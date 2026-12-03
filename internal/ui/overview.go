@@ -44,15 +44,26 @@ func (s *Server) previewOfProject(projectName string) previewView {
 
 func (s *Server) jobOf(a reqAccess) (jobView, bool) {
 	building := s.buildBusy(a.ID)
-	return jobView{Busy: building || s.actionBusy(a.ID), Failed: s.latestFailure(a.ID)}, building
+	failed, lines := s.latestFailureDetail(a.ID)
+	return jobView{Busy: building || s.actionBusy(a.ID), Failed: failed, FailedLines: lines}, building
+}
+
+func (s *Server) latestFailureDetail(id string) (string, []string) {
+	run, act := s.cloudJob(runJob(id)), s.cloudJob(id)
+	if run.startedAt >= act.startedAt {
+		return run.failed, run.failureLines()
+	}
+	return act.failed, act.failureLines()
 }
 
 func (s *Server) latestFailure(id string) string {
-	run, act := s.cloudJob(runJob(id)), s.cloudJob(id)
-	if run.startedAt >= act.startedAt {
-		return run.failed
-	}
-	return act.failed
+	msg, _ := s.latestFailureDetail(id)
+	return msg
+}
+
+func (s *Server) jobViewOf(id string) jobView {
+	failed, lines := s.latestFailureDetail(id)
+	return jobView{Busy: s.actionBusy(id), Failed: failed, FailedLines: lines}
 }
 
 type progressPage struct {

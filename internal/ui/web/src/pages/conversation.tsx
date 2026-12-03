@@ -489,7 +489,7 @@ function Conversation({
                 <FailedBanner
                   failed={d.failed}
                   phase={failedPhase}
-                  details={d.activity?.lines}
+                  details={d.failedLines ?? d.activity?.lines}
                   onRetry={onRetryFailed}
                   retryLabel={retryLabel}
                   retryDisabled={blocked}
@@ -500,7 +500,7 @@ function Conversation({
                   failed={d.buildFailed ?? ""}
                   lead="The build stopped with an error"
                   phase="build"
-                  details={d.activity?.lines}
+                  details={d.buildFailedLines ?? d.activity?.lines}
                   onRetry={d.access.run && d.bound && !stuckShown ? () => void run(`/api/c/${id}/build`, {}, "The build has started.") : undefined}
                   retryLabel="Retry build"
                   retryDisabled={pending}
@@ -576,7 +576,7 @@ function Conversation({
                   <FailedBanner
                     failed={d.failed}
                     phase={d.plain ? "confirm" : "ask"}
-                    details={d.activity?.lines}
+                    details={d.failedLines ?? d.activity?.lines}
                     onRetry={onRetryFailed}
                     retryLabel={retryLabel}
                     retryDisabled={blocked}

@@ -67,3 +67,60 @@ func TestJobFailureMessage(t *testing.T) {
 		})
 	}
 }
+
+func TestStoppedFailedJobRetainsBoundedFailureLines(t *testing.T) {
+	t.Parallel()
+	id := "r-fail-logs"
+
+	longLines := make([]string, 0, 60)
+	for i := 1; i <= 60; i++ {
+		longLines = append(longLines, "line "+strings.Repeat("a", 270)+" #"+string(rune('0'+i%10)))
+	}
+	s := &Server{Cloud: jobsCloud{jobs: map[string]CloudJobStatus{
+		id: {
+			Action:    "confirm",
+			Running:   false,
+			Failed:    "exit status 1",
+			StartedAt: 100,
+			Lines:     longLines,
+		},
+	}}}
+
+	if act := s.liveActivityOf(id); act != nil {
+		t.Fatalf("liveActivityOf() for stopped job = %+v, want nil", act)
+	}
+	jv := s.jobViewOf(id)
+	if jv.Failed != "exit status 1" {
+		t.Fatalf("jobViewOf().Failed = %q, want exit status 1", jv.Failed)
+	}
+	if len(jv.FailedLines) != maxFailedLines {
+		t.Fatalf("len(jobViewOf().FailedLines) = %d, want %d", len(jv.FailedLines), maxFailedLines)
+	}
+	for _, line := range jv.FailedLines {
+		if len(line) > 256 {
+			t.Fatalf("failure line exceeded 256 bytes: %d", len(line))
+		}
+	}
+
+	// Zero captured lines -> nil FailedLines while preserving Failed.
+	s.Cloud = jobsCloud{jobs: map[string]CloudJobStatus{
+		id: {Action: "ask", Running: false, Failed: "exit status 1", StartedAt: 101},
+	}}
+	jvEmpty := s.jobViewOf(id)
+	if jvEmpty.Failed != "exit status 1" || jvEmpty.FailedLines != nil {
+		t.Fatalf("empty failed jobView = %+v, want Failed='exit status 1' and nil FailedLines", jvEmpty)
+	}
+}
+
+func TestLiveBufferFlushesPartialLineAndExtractsStdoutFailure(t *testing.T) {
+	t.Parallel()
+	buf := newLiveBuffer(10)
+	_, _ = buf.Write([]byte("step 1\nfatal: missing token without newline"))
+	lines, _ := buf.snapshot()
+	if len(lines) != 2 || lines[1] != "fatal: missing token without newline" {
+		t.Fatalf("snapshot() = %+v, want partial line included", lines)
+	}
+	if got := jobFailureMessageWithLines("", lines, errors.New("exit status 1")); got != "step 1\nfatal: missing token without newline" {
+		t.Fatalf("jobFailureMessageWithLines() = %q", got)
+	}
+}

@@ -77,9 +77,52 @@ func (b *liveBuffer) snapshot() ([]string, uint64) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	out := make([]string, len(b.lines))
+	out := make([]string, len(b.lines), len(b.lines)+1)
 	copy(out, b.lines)
+	if partial := strings.TrimSpace(b.partial); partial != "" {
+		if len(partial) > 256 {
+			partial = partial[:253] + "..."
+		}
+		out = append(out, partial)
+		if b.max > 0 && len(out) > b.max {
+			out = out[len(out)-b.max:]
+		}
+	}
 	return out, b.seq
+}
+
+const maxFailedLines = 40
+
+func tailLines(lines []string, limit int) []string {
+	if len(lines) == 0 || limit <= 0 {
+		return nil
+	}
+	out := make([]string, 0, min(len(lines), limit))
+	for _, raw := range lines {
+		line := strings.TrimSpace(raw)
+		if line == "" {
+			continue
+		}
+		if len(line) > 256 {
+			line = line[:253] + "..."
+		}
+		out = append(out, line)
+	}
+	if len(out) > limit {
+		out = out[len(out)-limit:]
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func (j job) failureLines() []string {
+	if j.running || j.failed == "" || j.live == nil {
+		return nil
+	}
+	lines, _ := j.live.snapshot()
+	return tailLines(lines, maxFailedLines)
 }
 
 type liveActivity struct {
@@ -193,7 +236,8 @@ func (s *Server) startWithCallbacks(slot jobSlot, note string, blockedBy jobSlot
 		case succeeded:
 			jb.paused, jb.stopped = nil, nil
 		case jb.paused == nil && jb.stopped == nil:
-			jb.failed = jobFailureMessage(tail.String(), err)
+			lines, _ := live.snapshot()
+			jb.failed = jobFailureMessageWithLines(tail.String(), lines, err)
 		}
 		close(jb.ended)
 		s.jobs.mu.Unlock()
@@ -205,7 +249,14 @@ func (s *Server) startWithCallbacks(slot jobSlot, note string, blockedBy jobSlot
 }
 
 func jobFailureMessage(stderr string, err error) string {
+	return jobFailureMessageWithLines(stderr, nil, err)
+}
+
+func jobFailureMessageWithLines(stderr string, lines []string, err error) string {
 	msg := strings.TrimSpace(stderr)
+	if msg == "" && len(lines) > 0 {
+		msg = strings.Join(lines, "\n")
+	}
 	if msg == "" {
 		if err != nil {
 			return err.Error()

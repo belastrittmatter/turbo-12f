@@ -51,6 +51,13 @@ test("a bare exit status says the run stopped and points to the details without 
   expect(g.steps[0]).toMatch(/Technical details/)
 })
 
+test("a bare exit status with no captured output does not tell the user to read nonexistent output", () => {
+  const g = classifyError("exit status 1", { phase: "ask", hasDetails: false })
+  expect(g.category).toBe("run-stopped")
+  expect(g.steps[0]).toMatch(/No command output was captured/i)
+  expect(g.steps.join(" ")).not.toMatch(/Open Technical details/i)
+})
+
 test("a preview failure shows its own message and can be retried", () => {
   const other = classifyError("port 5173 is busy", { phase: "preview" })
   expect(other.category).toBe("preview")
