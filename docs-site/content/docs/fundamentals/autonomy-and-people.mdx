@@ -1,6 +1,6 @@
 ---
 title: Autonomy, people, and Observer
-description: Understand the Operator and team roles, who accepts a request, the four factory autonomy modes, two-operator safety rules, and the optional Observer assistant.
+description: Understand the team roles (Admin, PM, BA, Developer, Client), the Operator, who confirms and signs off, the four factory autonomy modes, two-operator safety rules, and the optional Observer assistant.
 mode: explanation
 ---
 
@@ -8,21 +8,29 @@ mode: explanation
 
 ## People and permissions
 
-Anyone can sign up, with GitHub or with an email address, and nobody waits for an Operator to let them in. A new account lands in its own workspace. To work in someone else's team, a person asks to join it, and that team's owners compare a check code and choose a role.
+Anyone can sign up, with GitHub or with an email address, and nobody waits for an Operator to let them in. A new account lands in its own team and is its Admin. To work in someone else's team, a person asks to join it, and that team's admins compare a check code and choose a role.
 
-| Role | Scope | What they can do |
+Every person has one role per team: **Admin**, **PM**, **BA**, **Developer** or **Client**. The role decides what they can do in that team's projects.
+
+| Role | Can do |
+| --- | --- |
+| **Admin** | Everything: invite people, change roles, change team and project settings, run the factory, answer, add notes, sign off, delete the team. The person who creates a team is its Admin |
+| **PM** | See the team's projects and conversations, answer what the factory asks, confirm a plan, give a lane its OK, add notes and comments, sign off, hold back and release. Cannot run the factory |
+| **BA** | The same as PM |
+| **Developer** | Run the factory: start a conversation, chat, build, try again, pause, stop and delete. Also answer, confirm, and add notes. Cannot sign off or manage people and settings |
+| **Client** | Walk-through only: read the client view of projects, conversations and test sites. Nothing else |
+
+Anyone can start a project in their own team (a personal one is made if they have none) using their own GitHub connection, with no Operator involved. A person without permission to run the factory cannot send chat messages; the chat says why it is off, and an Admin can give them the Developer role. They can still answer a question the factory itself asked.
+
+The **People** page is one list of everyone on the team, each with a role chip. Admins change a role there, and the page shows what each role may do.
+
+| Other person | Scope | What they can do |
 | --- | --- | --- |
-| **Operator** | Entire factory host | Manage users and teams, the host autonomy mode, the Observer, and safety-group approvals. The first sign-up on the machine itself, or `T12_OPERATOR_EMAIL` on the cloud, becomes the Operator |
-| **Team owner** | One team | Run and work in the team's projects, answer requests to join with their check code, choose each person's role, rename the team |
-| **Team member** | One team's projects | Open requests, answer Context creator questions, start builds, and file bug-bash reports |
-| **Team viewer** | One team's projects | Read request progress, reports, and release status without changing anything |
-| **Client** | One team's projects | Ask the team to deliver: open requests, file and comment on the board, confirm and sign off their own requests, and read the client view. Never starts builds |
+| **Operator** | Entire factory host | Administers the factory: the host autonomy mode, the Observer, the factory-wide agent setup, safety-group approvals, and the Feedback page. Grants nothing inside a team. The first sign-up on a machine run by hand, or `T12_OPERATOR_EMAIL` on the cloud, becomes the Operator |
 | **Bug-bash tester** | Invited request only | Run the manual UAT script on `staging` and file bug reports until the release merges |
 
-Anyone can start a project in their own team (a personal one is made if they have none) using their own GitHub connection, with no Operator involved.
-
-<Callout type="info" title="The opener and the Acceptor">
-  **Acceptor** is not a role anyone is granted. On a team project, its owners, members and Operators accept requests: confirm the spec, approve `data-loss` or `review` lanes, change recorded decisions, sign off, and invite bug-bash testers. A client accepts only the requests they opened. A request with no project is accepted by the person who opened it.
+<Callout type="info" title="Who confirms and signs off">
+  There is no separate Acceptor role. Confirming the spec, approving `data-loss` or `review` lanes, changing recorded decisions and inviting bug-bash testers need the permission to answer (Admin, PM, BA, Developer). Sign-off, hold back and release need the sign-off permission (Admin, PM, BA). A request with no project is accepted by the person who opened it.
 </Callout>
 
 ## Four autonomy levels

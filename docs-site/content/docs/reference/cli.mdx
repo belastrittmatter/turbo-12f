@@ -71,7 +71,7 @@ bin/t12 release merge --conversation <id> --by Lan
 
 | Command | Full flags | Notes |
 | --- | --- | --- |
-| `t12 ask` (new) | `[--home DIR] (--project-dir DIR \| --repo OWNER/REPO\|URL \| --draft) [--repo-branch BRANCH] [--type web-blog\|web-app\|desktop] [--issue OWNER/REPO#N\|URL]... [--issue-file PATH] [--issues-file PATH] [--image PATH]... [--by NAME] [--id ID] [--json] [TEXT]` | Needs `--project-dir`, `--repo`, or `--draft` (a local draft with no repository yet); `--repo` accepts only `web-blog` or `web-app`. |
+| `t12 ask` (new) | `[--home DIR] (--project-dir DIR \| --repo OWNER/REPO\|URL \| --draft) [--repo-branch BRANCH] [--type web-blog\|web-app\|web-3d\|freeform\|desktop] [--issue OWNER/REPO#N\|URL]... [--issue-file PATH] [--issues-file PATH] [--image PATH]... [--by NAME] [--id ID] [--json] [TEXT]` | Needs `--project-dir`, `--repo`, or `--draft` (a local draft with no repository yet); `--repo` accepts `web-blog`, `web-app`, `web-3d` or `freeform`. |
 | `t12 ask` (continue) | `--conversation ID [--answer TEXT] [--add-issue REF]... [--remove-issue REF]... [--set-issues REF]... [--issues-file PATH] [--by NAME] [--image PATH]... [--resume] [--json]` | Issue-edit flags never combine with `--image`. |
 | `t12 confirm` | `--conversation ID --acceptor NAME [--home DIR] [--project-dir DIR] [--name SLUG] [--github OWNER/NAME]` | Repo flags optional when already bound; defaults to `~/t12/<SLUG>`. The `desktop` catalogue refuses until it is buildable. |
 
@@ -87,7 +87,7 @@ bin/t12 release merge --conversation <id> --by Lan
 | `t12 status` | `[--home DIR] [--conversation ID [--detailed] [--json]]` | Lists one-line conversation summaries or rollup status for `--conversation`. |
 | `t12 report` | `--conversation ID` (required); `[--home DIR] [--detailed \| --lane L]` | Prints the plain report, `--detailed` engineering view, or one `--lane`. |
 | `t12 conversation` | `status\|report\|decisions\|reports\|verify\|list\|issues [--home DIR] [--conversation ID] [--json] [--detailed] [--lane L]` | Inspects conversations (`list` omits `--conversation`), edits issues (`--add`/`--remove`/`--set`/`--clear`/`--issues-file`/`--note`/`--by`), or verifies hashes (`verify`). Aliased as `t12 request`. |
-| `t12 repo` | `auth\|list\|connect\|init\|issues [--repo OWNER/REPO\|URL] [--home DIR] [--name SLUG] [--type web-blog\|web-app] [--search Q] [--state open\|closed\|all] [--limit N] [--by ACTOR] [--json]` | Checks `gh` auth, lists repos, clones and adopts onto `staging`/`t12-staging` (`connect`), initializes a local starter repo (`init`), or searches PR-filtered issues. |
+| `t12 repo` | `auth\|list\|connect\|init\|issues [--repo OWNER/REPO\|URL] [--home DIR] [--name SLUG] [--type web-blog\|web-app\|web-3d\|freeform] [--search Q] [--state open\|closed\|all] [--limit N] [--by ACTOR] [--json]` | Checks `gh` auth, lists repos, clones and adopts onto `staging`/`t12-staging` (`connect`), initializes a local starter repo (`init`), or searches PR-filtered issues. |
 | `t12 decisions` | `--conversation ID` (required); `[--home DIR] [--detailed] [--json]` | Lists `DecidedForYou` decisions and `t12 change` commands, or all decisions. |
 | `t12 change` | `--conversation ID`, `--decision ID`, `--to TEXT` (required); `[--home DIR] [--by NAME] [--id NEWID]` | Changes a recorded decision (inline before confirm; opens a follow-up conversation after confirm). |
 | `t12 watch` | `--conversation ID` (required); `[--home DIR] [--every 2s] [--for 0]` | Streams conversation progress lines until `done*`, `blocked`, `released`, or `--for` elapses. |

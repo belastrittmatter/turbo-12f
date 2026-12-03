@@ -63,11 +63,13 @@ A process keeps what it read: it asks `access_head` again after `5s` (`headFresh
 | Data | Where it lives |
 | --- | --- |
 | **People & sign-in** | `users` (handle, avatar, GitHub id and login, Tailscale login, password hash), `sessions` and `auth_tokens` (hashes only) |
-| **Teams** | `workspaces` (the team), `workspace_members` (role per person), `workspace_projects`; `team_members` holds direct per-project levels |
+| **Teams** | `workspaces` (the team), `workspace_members` (role per person: `admin`, `pm`, `ba`, `developer`, `client`), `workspace_projects`; `team_members` holds roles granted on one project alone (`pm`, `ba`, `developer`, `client`) |
 | **Requests & testers** | `team_access_requests` (per-team join requests), `testers` (bug-bash invitees per request) |
 | **Profiles & notifications** | `documents` kinds `user-profile`, `public-profile`, and `notifications`, keyed by email |
 | **Audit trail** | `log_entries` stream `access`, written in the same transaction as the change |
 | **Connections** | `user_connections` (sealed per person and kind), `run_credentials` (per-run references); the tables come from the migrations in `internal/db/schema/migrations` |
+| **Chat mirror** | With `T12_CHAT_DATABASE_URL` set, `internal/chatdb` copies each transcript to a second database and queues a message written while the factory database is down |
+| **Feedback** | `internal/feedbackdb` keeps reports from **Report a problem** in `T12_FEEDBACK_DATABASE_URL`, else in the factory database; Operators triage them at `GET /api/feedback` |
 
 | Mechanism | Details |
 | --- | --- |
@@ -77,26 +79,37 @@ A process keeps what it read: it asks `access_head` again after `5s` (`headFresh
 | Sessions & sign-up | `t12_session` cookie (`30` days). Sign-up is open and needs no Operator: with GitHub, or with an email proved by a one-time `verify` link (taken on trust on loopback or a trusted tailnet) |
 | Sign in with GitHub | One GitHub App (`T12_GITHUB_CLIENT_ID`, `T12_GITHUB_CLIENT_SECRET`); the flow uses state plus PKCE at `/api/signin/github`. A linked GitHub id signs in, else a verified email matches or creates an account |
 | First Operator | The first sign-up on a loopback address (`ui.Local`), `t12 ui --bootstrap`, or `set-password --operator`. In the cloud, `T12_OPERATOR_EMAIL` with `T12_OPERATOR_PASSWORD` makes that account the Operator while none exists |
-| Team access requests | One live request per person and team with a random 6-character check code shown to the team's owners and Operators (People page, bell, mail with SMTP); `7d` TTL, `5` per person, `50` per team |
-| Per-user connections | `internal/connections` seals GitHub, `agy`, `omp`, and the optional Cloudflare and Vercel hosting accounts with AES-256-GCM under `T12_PROJECT_ENV_KEY`; runs get a per-run reference, the hosting accounts reach only a release's production deploy, and factory-wide credentials apply to Operators only with `T12_SHARED_CREDENTIALS=1` |
+| Team access requests | One live request per person and team with a random 6-character check code shown to the team's admins (People page, bell, mail with SMTP); `7d` TTL, `5` per person, `50` per team |
+| Per-user connections | `internal/connections` seals GitHub, `agy`, `omp`, and the optional Cloudflare and Vercel hosting accounts with AES-256-GCM under `T12_PROJECT_ENV_KEY`; runs get a per-run reference, the hosting accounts reach only a release's production deploy, `agy` and `omp` are personal (a run uses only its starter's own, never a teammate's or the factory's), and `T12_SHARED_CREDENTIALS=1` stands in only for an Operator's GitHub |
 | Handles, avatars & profiles | Unique handles, avatars in the blob store, `/u/<handle>` with an activity heat map (`GET /api/people/{handle}/activity`), and a team heat map (`GET /api/t/{team}/activity`) |
-| Project access & lifecycle | Operators or project Editors share project access (`/api/p/{project}/access/*`); Operators archive, restore, or delete projects (`/api/p/{project}/archive` and `/api/p/{project}/delete`) |
+| Project access & lifecycle | A team's admins share project access (`/api/p/{project}/access/*`) and archive, restore, or delete its projects (`/api/p/{project}/archive` and `/api/p/{project}/delete`) |
 
 ### Roles and what they may do
 
-Roles resolve in `State.RoleIn` and `State.Level` ([team.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/access/team.go)); the request-level checks live in `accessTo` in `internal/ui/requests.go`.
+A person's role in a project is the best of their team role and any role granted on that project alone (`State.RoleIn`, [roles.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/access/roles.go)). Each role maps to five permissions (`access.CapsOf`); the request-level checks live in `accessTo` in `internal/ui/requests.go`. Migration `0020` mapped the old words: owner to Admin, member and editor to Developer, viewer to PM.
 
-| Role | Project level | What the UI lets them do |
-| --- | --- | --- |
-| **Operator** | Editor everywhere | Everything, plus factory-wide controls: mode, Observer, safety-group approvals, archive and delete |
-| **Team owner / member** | Editor | Write in conversations, start builds, share project access; they are Acceptors of the team's requests |
-| **Team viewer** | Viewer | Read only |
-| **Team client** | Client | Open requests and file board tickets; confirm and sign off their own requests; read the client view; never start builds |
-| **Bug-bash tester** | None | The invited request's bug bash only |
+| Role | Run | Answer | Notes | Sign-off | Manage |
+| --- | --- | --- | --- | --- | --- |
+| **Admin** | Yes | Yes | Yes | Yes | Yes |
+| **PM** and **BA** | No | Yes | Yes | Yes | No |
+| **Developer** | Yes | Yes | Yes | No | No |
+| **Client** | No | No | No | No | No |
 
-**Acceptor** is not a role someone is granted. `accessTo` sets `Acceptor` for every Editor (and Operator) on a team project, but for a client only on requests they opened; on a project no team owns it is the person who opened the request, or an Operator when no person opened it. The `t12 confirm` flag `--acceptor` records who confirmed. Confirm, approve, change, sign-off, and tester invites check it.
+| Permission | Lets a person |
+| --- | --- |
+| **Run** | Start a conversation, chat into the factory, build, try again, pause, stop and delete |
+| **Answer** | Answer what the factory asks, confirm a plan, give a lane its OK, change a decision, invite bug-bash testers |
+| **Notes** | Add notes and comments, name, pin and archive a conversation, file board tickets |
+| **Sign-off** | Sign off, hold back and release |
+| **Manage** | People, roles, team and project settings, project access, archive and delete a project, delete the team |
 
-The view of a project is the viewer's role in the team that owns it (`access.ViewOf`): clients read the client view, everyone else the factory view. There is no switch and no saved choice.
+A client sees projects, conversations and test sites through the client view and nothing else. A person without **Run** cannot send chat: `mayWrite` refuses it, except for an answer to a question the factory itself asked. The team's creator is its Admin.
+
+The **Operator** flag is factory-wide administration only (mode, Observer, safety-group approvals, factory-wide connections setup, the Feedback page) and grants nothing inside a team. The one exception is a project in no team with nobody granted: an Operator administers it (`RoleIn` returns Admin). A bug-bash tester has no role and sees only the invited request.
+
+**Acceptor** is not a role someone is granted. Confirm, approve, change and tester invites need **Answer**, and sign-off needs **Sign-off**. On a project no team owns it is the person who opened the request, or an Operator when no person opened it. The `t12 confirm` flag `--acceptor` records who confirmed.
+
+The view of a project follows the viewer's role (`access.ViewOf`): clients read the client view, everyone else the factory view. There is no switch and no saved choice.
 
 Changing a safety-group preference stores a `proposal` document and requires an Operator (`POST /api/p/{project}/preferences/decide`). With several Operators, the author cannot approve their own proposal; a sole Operator must pass `confirm=1`.
 

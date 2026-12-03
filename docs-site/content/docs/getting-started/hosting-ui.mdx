@@ -14,7 +14,7 @@ mode: how-to
     Create an account, then connect your own GitHub, `agy`, and `omp`.
   </StageItem>
   <StageItem step="Step 3" title="Work in teams">
-    Invite people as owners, members, viewers, or clients.
+    Invite people as admins, PMs, BAs, developers, or clients.
   </StageItem>
   <StageItem step="Step 4" title="Expose over HTTPS">
     Front `:8790` with a tunnel, add SMTP, and enable idle-safe updates.
@@ -96,28 +96,33 @@ Credentials are sealed with `T12_PROJECT_ENV_KEY`, never logged, and never sent 
 
 A conversation needs `agy` or `omp` connected. A new project needs your own GitHub. Otherwise the server answers `409` and the page offers the connection instead of the button.
 
-<Callout type="info" title="Factory-wide credentials are opt-in and Operator-only">
-  The host's own sign-ins and tokens stand in only when the Operator sets `T12_SHARED_CREDENTIALS=1`, and only for Operators. Regular people always run on their own connections. The `t12` command line uses the host's sign-ins.
+<Callout type="info" title="agy and omp are personal">
+  A run uses only the agy and omp connections of the person who started its conversation, never a teammate's and never the factory's. A retry or resume by someone else keeps using the starter's. `T12_SHARED_CREDENTIALS=1` stands in only for an Operator's GitHub, when they have none of their own. The `t12` command line uses the host's sign-ins.
 </Callout>
 
 ## Teams, roles, and the client view
 
-A new account lands in its own workspace and sees only what it creates until a team lets it in. Each person has one role per team.
+A new account lands in its own team, as its Admin, and sees only what it creates until another team lets it in. Each person has one role per team.
 
 | Role | What they do |
 | --- | --- |
-| **Owner** | Administers the team: members, roles, rename, icon, projects. |
-| **Member** | Runs and works in the team's projects. |
-| **Viewer** | Reads the team's projects. |
-| **Client** | Files tickets and comments on the board. On their own requests, confirms the plan, approves, and signs off. The team answers the conversation's questions. Never starts runs. |
+| **Admin** | Does everything: people, roles, team and project settings, running the factory, answering, and sign-off. The person who creates a team is its Admin. |
+| **PM** | Sees everything, answers the factory, adds notes, and signs off. Cannot run the factory. |
+| **BA** | Same as PM. |
+| **Developer** | Runs the factory: chat, build, try again, notes. No people, settings, or sign-off. |
+| **Client** | Walk-through only: projects, conversations, and test sites. |
+
+The **People** page is one list with a role chip for each person. Admins change roles there. Someone whose role cannot run the factory cannot send chat; the chat says why and asks for an Admin to give Developer.
+
+The **Operator** flag is separate. It administers the factory (mode, Observer, factory-wide setup, Feedback page) and grants nothing inside a team.
 
 The view of a project follows your role in the team that owns it, with no switch: clients see the client view (decisions to take, plain numbers, sign-off), everyone else the factory view.
 
-To join a team, open `/t/<team>` and ask to join. The team's owners and Operators see the request with a six-character check code on the team's People page, in the notification bell, and by mail when SMTP is set up. They compare the code with the person, then approve with a role or deny. A request expires after 7 days.
+To join a team, open `/t/<team>` and ask to join. The team's admins see the request with a six-character check code on the team's People page, in the notification bell, and by mail when SMTP is set up. They compare the code with the person, then approve with a role or deny. A request expires after 7 days.
 
 ### Projects of your own
 
-Anyone signed in starts or connects a project in a team where they are an owner or member. Without one, the project joins a personal workspace team made for them. Browsing and connecting repositories uses your own GitHub connection, so you see only what your account sees.
+Anyone signed in starts or connects a project in their own team, with their own GitHub. Without one, the project joins a personal workspace team made for them. Browsing and connecting repositories uses your own GitHub connection, so you see only what your account sees.
 
 ### Handles, pictures, and profiles
 
@@ -131,6 +136,7 @@ Signed-in Operators manage host-wide controls from `t12 ui`:
 
 - **Conversation permission:** Switch between `review`, `default`, `auto`, and `turbo` in the composer menu. In `Request Review`, every agent shell command pauses for approval.
 - **Observer:** Open the **Observer** drawer or `/observer`, select at least one project or conversation, and let the read-only loop resolve waiting items every 10 seconds. It learns only from the confirmed answers of the person it acts for.
+- **Feedback:** Everyone can use **Report a problem** (account menu, command menu, and the error and blocker cards). Operators read and triage the reports on the **Feedback** page.
 - **First Operator in the cloud:** Set `T12_OPERATOR_EMAIL` and `T12_OPERATOR_PASSWORD`. The account is created once when the database has no Operator.
 
 ## Host on an always-on machine
@@ -264,6 +270,16 @@ Set `T12_OPERATOR_EMAIL` and `T12_OPERATOR_PASSWORD` for the first Operator. To 
 </Step>
 
 </Steps>
+
+### Optional: chat database, stored files, and the transfer warning
+
+Three optional settings keep a free Neon plan from running out. Each is explained in [`docs/cloud-hosting.md`](https://github.com/cone-labs/turbo-12f/blob/main/docs/cloud-hosting.md).
+
+- **Chat database:** Set `T12_CHAT_DATABASE_URL` to a second Neon project on the web app. Chat then keeps working while `DATABASE_URL` is down or over its quota. Run `t12 db migrate` and `t12 db copy-chat` once.
+- **Stored files in R2:** Set `T12_R2_ACCOUNT_ID`, `T12_R2_BUCKET`, `T12_R2_ACCESS_KEY_ID` and `T12_R2_SECRET_ACCESS_KEY` on Vercel and on `T12_WORKFLOW_REPO`. New files go to the bucket and only a row stays in Neon. Run `t12 db move-blobs` once for older files.
+- **Neon transfer warning:** The Usage page and each worker run show the month's Neon transfer, amber from 60% and red from 85%. Set `NEON_API_KEY` and `NEON_PROJECT_ID` (on Vercel, and as a secret and a variable on `T12_WORKFLOW_REPO`) to show Neon's own figure. When it nears the limit, `scripts/db-cutover.sh --from REF --to REF --yes` copies the database into a fresh one and checks the copy.
+
+Reports from **Report a problem** can use their own database with `T12_FEEDBACK_DATABASE_URL`. Without it they go in `DATABASE_URL`.
 
 Runs on the cloud use each person's own connections: the workflow carries only a random per-run reference, never a secret. Without SMTP, only GitHub sign-up and invites work on a non-local address. The full guide is in [`docs/cloud-hosting.md`](https://github.com/cone-labs/turbo-12f/blob/main/docs/cloud-hosting.md).
 

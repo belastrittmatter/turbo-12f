@@ -184,7 +184,7 @@ bin/t12 run --home <HOME> --conversation <ID>
 <Accordion id="no-connected-ai" title="Starting a conversation returns 409: connect agy or omp">
 
 - **Symptom:** Starting or building a conversation fails with HTTP `409` and `Connect agy or omp under Your connections to start a conversation.`
-- **Cause:** Runs use the requesting person's own connections. Without a connected agy or omp, the server refuses (`requireAI`). Shared factory credentials stand in only for an Operator, and only when `T12_SHARED_CREDENTIALS=1`.
+- **Cause:** `requireAI` requires a personal agy or omp connection. A retry uses the conversation starter's agent credentials. Shared credentials cover only an Operator's GitHub fallback.
 - **Fix:** Open **Your connections** and connect agy (a Gemini key or Google sign-in) or omp (Anthropic or OpenAI keys, or sign-in), then retry.
 
 </Accordion>

@@ -28,7 +28,7 @@ mode: reference
 | Request (Conversation) | One repo-backed Context creator conversation with one SRS, change folder, and retry-token budget (`t12 conversation`, `/c/:id`). | `ticket`, `job`, `order` |
 | Task type | Closed set from Context creator (`feature`, `change`, `bug`, `security`, `devops`) or factory (`incident`, `chore`). | `label`, `category` |
 | Decided for you | Choice made by Context creator when a person skipped a question, changeable via a new Request. | `assumption`, `default` |
-| Default catalogue | Versioned conservative choices for one project type (`web-blog`, `web-app`, `desktop`). | `template`, `preset` |
+| Default catalogue | Versioned conservative choices for one project type (`web-blog`, `web-app`, `web-3d`, `freeform`, `desktop`). | `template`, `preset` |
 | Decision record | Choice with alternatives recording question, options, choice, reason, how to change, and outcome. | `event`, `note` |
 | Blocking question | Post-confirm requirement gap or Analyzer/Engineer spec gap, counted once per root-cause hash. | `open question`, `clarification` |
 | Bug severity | `Sev-1` (blocks main use/data loss), `Sev-2` (major break with workaround), `Sev-3` (all else). | `severity alone`, `priority` |
@@ -115,16 +115,16 @@ mode: reference
 
 | Term | Definition | Avoid |
 | --- | --- | --- |
-| Operator | Full host rights across all projects, teams, settings, and factory views (at least one remains). Sets the host mode and the Observer, and approves safety-group changes. | `admin`, `user` |
-| Member | Signed-in non-Operator who sees only the teams and projects they belong to. Not the team role `member`. | `user`, `customer` |
-| Client | A team role for someone who pays and asks the team to deliver; opens requests, files cards, signs off their own requests, never starts builds. | `customer`, `guest` |
-| Team role | One of `owner`, `member`, `viewer` (the factory's people) or `client`, per person and team. It decides the project level and the view. | `permission`, `view switch` |
+| Operator | Factory-wide administrator. Sets factory mode and Observer; does not gain access inside a team. | `admin`, `user` |
+| Member | A person who belongs to a team. Not a role name. | `user`, `customer` |
+| Client | Walk-through role for projects, conversations and test sites. Cannot run the factory or sign off. | `customer`, `guest` |
+| Team role | Admin, PM, BA, Developer, or Client. The team creator becomes Admin. | `permission`, `view switch` |
 | Client view / Factory view | The two views of a project. Clients read the client view; everyone else the factory view. The viewer's role in the owning team picks it, with no switch. | `audience`, `persona` |
 | Check code | Six characters a person who asks to join a team reads out to its admins, who see the same code next to the request. | `PIN`, `token` |
 | Team | People with a role each, plus the projects they work on; anyone can create one, and a personal team is made with the first project. | `group`, `workspace` |
-| Access level | Project permission a team role maps to: `viewer` reads, `editor` (owner or member) works in requests, `client` asks and signs off its own. | `role`, `permission` |
-| Opener | The person who opened a request. They accept it when it has no project, and a client accepts only what they opened. | `author`, `owner` |
-| Acceptor | Whoever may take a request's binding actions (`confirm`, `approve`, `change`, sign-off, tester invites): a team project's owners, members and Operators, a client on their own requests, otherwise the opener. | `approver` |
+| Project grant | A role assigned directly on a project: PM, BA, Developer, or Client. | `access level` |
+| Opener | The person who opened a request. | `author`, `owner` |
+| Acceptor | A person who may answer binding questions and confirm plans. On a team project this is an Admin, PM, BA, or Developer. Sign-off is a separate permission. | `approver` |
 | Handle | A person's unique `@name` (2-30 lowercase letters, digits, hyphens, underscores); names that pass for the factory are reserved. | `username`, `login` |
 | Person page | `/u/<handle>`: picture, bio, teams, pinned projects, and a 52-week activity heat map, showing only what the viewer may already see. | `profile`, `dashboard` |
 | Connection | A person's own credential for GitHub, `agy`, or `omp`, sealed in the database. A run uses the connection of the person who asked. | `integration`, `shared login` |

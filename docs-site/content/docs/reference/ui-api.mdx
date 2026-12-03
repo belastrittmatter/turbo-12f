@@ -26,12 +26,12 @@ Every response sets `Content-Security-Policy`, `X-Content-Type-Options: nosniff`
 - **`sameOrigin`:** every `POST`, public or not, needs an `Origin` that names this app (`403` otherwise). The GitHub callback is a `GET`, so it is exempt.
 - **`signedIn`:** needs a valid `t12_session` (`401`). On a `POST` it also needs `X-CSRF-Token`, which is `SHA256("csrf:" + session)[:32]` (`403`).
 - **`operator`:** needs the Operator flag (`403` on `POST`, `404` on `GET`).
-- **Team guards:** `team owner` means a team Owner or an Operator. `teamOnly` refuses the `client` role with `403` ("This page is for the team running the project").
+- **Team guards:** `team Admin` means a member with the Admin role. The Operator flag does not grant team access. `teamOnly` excludes Clients from factory-only project views.
 - **Project guards:** an unknown project, or one the caller cannot see, answers `404`.
 </Callout>
 
-<Callout type="info" title="Conversation guards: requestOf, Editor, Acceptor, Run">
-`requestOf` checks the id against `^r-[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$` and then access (`404` when hidden). In a project, an Operator, a team Owner or Member, or a project Editor grant is `Editor`, `Acceptor`, and `Run`. A `client` is only `Acceptor`, and only on a conversation they opened; a `viewer` has none. A draft with no project gives all three to its opener (and to an Operator when no person opened it).
+<Callout type="info" title="Conversation guards">
+`requestOf` validates the conversation ID and returns `404` when the caller cannot see it. On a team project, Admins and Developers can run work and send free-form chat. PMs and BAs can answer binding questions without running work. Admins, PMs, and BAs can sign off; Clients have walk-through access. A draft with no project is accessible to its opener.
 </Callout>
 
 <Callout type="info" title="Bodies and aliases">
@@ -188,17 +188,17 @@ A conversation that waits on a person (an unanswered question, a part that needs
 
 | Method and path | Guard | Parameters and behavior |
 | --- | --- | --- |
-| `POST /api/teams` | `signedIn` | Form `name`, optional `slug`, `description`. The caller becomes Owner. |
-| `GET /api/t/{team}` | `signedIn` + team member or `operator` | Members, projects, `availableProjects`, `teamRoles`, `contributors`, `spend`, and (for admins) waiting `requests`. `404` otherwise. |
-| `POST /api/t/{team}` | team owner | Form `name`, `description`. Renames the team. |
-| `POST /api/t/{team}/delete` | team owner | Deletes the team and its waiting requests. |
-| `POST /api/t/{team}/members/invite` | team owner | Form `email` or `@handle`, `role` (`owner`, `member`, `viewer`, `client`; default `member`). Operators may add `password` or `tailscale`. |
-| `POST /api/t/{team}/members/role` | team owner | Form `email`, `role`. |
-| `POST /api/t/{team}/members/remove` | team owner | Form `email`. |
-| `POST /api/t/{team}/invites/revoke` | team owner | Form `email`. |
-| `POST /api/t/{team}/projects` | team owner, and project `Editor` or Operator | Form `project`, `action` (`add` default, or `remove`). Moves a project into or out of the team. |
-| `POST /api/t/{team}/icon` | team owner | Same form as `/api/account/avatar`, for the team's icon. |
-| `GET /api/t/{team}/activity` | `signedIn` + team member or `operator` | Query `year`. The team's heat map over projects the caller may see; no feed. |
+| `POST /api/teams` | `signedIn` | Form `name`, optional `slug`, `description`. The creator becomes Admin. |
+| `GET /api/t/{team}` | `signedIn` + team member | Members, projects, `availableProjects`, `teamRoles`, `contributors`, `spend`, and (for Admins) waiting `requests`. `404` otherwise. |
+| `POST /api/t/{team}` | team Admin | Form `name`, `description`. Renames the team. |
+| `POST /api/t/{team}/delete` | team Admin | Deletes the team and its waiting requests. |
+| `POST /api/t/{team}/members/invite` | team Admin | Form `email` or `@handle`, `role` (`admin`, `pm`, `ba`, `developer`, `client`; default `developer`). |
+| `POST /api/t/{team}/members/role` | team Admin | Form `email`, `role`. |
+| `POST /api/t/{team}/members/remove` | team Admin | Form `email`. |
+| `POST /api/t/{team}/invites/revoke` | team Admin | Form `email`. |
+| `POST /api/t/{team}/projects` | team and project management permissions | Form `project`, `action` (`add` default, or `remove`). Moves a project into or out of the team. |
+| `POST /api/t/{team}/icon` | team Admin | Same form as `/api/account/avatar`, for the team's icon. |
+| `GET /api/t/{team}/activity` | `signedIn` + team member | Query `year`. The team's heat map over projects the caller may see; no feed. |
 
 </Tab>
 
@@ -209,10 +209,10 @@ Anyone signed in can ask to join a team they are not on. Admins compare a 6-char
 | Method and path | Guard | Parameters and behavior |
 | --- | --- | --- |
 | `GET /api/t/{team}/request` | `signedIn` (not on the team) | `{slug, name, description, state: "none"\|"asked", code?}`. `404` unknown team, `409` already on it. |
-| `POST /api/t/{team}/request` | `signedIn` | Asks to join; returns the `code` and mails the Owners when SMTP is on. Asking again replaces the code. `429` at `5` waiting per person or `50` per team. |
+| `POST /api/t/{team}/request` | `signedIn` | Asks to join; returns the `code` and mails the Admins when SMTP is on. Asking again replaces the code. `429` at `5` waiting per person or `50` per team. |
 | `POST /api/t/{team}/request/cancel` | `signedIn` | Withdraws the caller's request. |
-| `POST /api/t/{team}/requests/approve` | team owner | Form `email`, `code`, `role` (`owner`, `member`, `viewer`, `client`). `409` when the code no longer matches. |
-| `POST /api/t/{team}/requests/deny` | team owner | Form `email`. |
+| `POST /api/t/{team}/requests/approve` | team Admin | Form `email`, `code`, `role` (`admin`, `pm`, `ba`, `developer`, `client`). `409` when the code no longer matches. |
+| `POST /api/t/{team}/requests/deny` | team Admin | Form `email`. |
 
 </Tab>
 
@@ -221,10 +221,10 @@ Anyone signed in can ask to join a team they are not on. Admins compare a 6-char
 | Method and path | Guard | Form fields and behavior |
 | --- | --- | --- |
 | `GET /api/access` | `signedIn` + `operator` | Returns `users`, per-project `teams` grants, `projects`, and `knownContacts` for comboboxes. |
-| `POST /api/access/invite` | `signedIn` + `operator` | Form `email`, `project`, `level` (`viewer` or `editor`), optional `password`, `tailscale`. Sends a 15-minute invite link. |
+| `POST /api/access/invite` | `signedIn` + `operator` | Form `email`, `project`, `level` (`pm`, `ba`, `developer`, `client`), optional `password`, `tailscale`. Sends a 15-minute invite link. |
 | `POST /api/access/password` | `signedIn` + `operator` | Form `email`, `password`. Sets or resets a user's password. |
 | `POST /api/access/tailscale` | `signedIn` + `operator` | Form `email`, `login` (empty clears). Links or clears a Tailscale alias. |
-| `POST /api/access/level` | `signedIn` + `operator` | Form `email`, `project`, `level` (`viewer`, `editor`, or `""` to remove). |
+| `POST /api/access/level` | `signedIn` + `operator` | Form `email`, `project`, `level` (a project role, or `""` to remove). |
 | `POST /api/access/operator` | `signedIn` + `operator` | Form `email`, `operator` (`"1"` grants, else revokes; the last Operator cannot step down). |
 | `POST /api/access/transfer` | `signedIn` + `operator` | Form `email`. Gives the Operator role to the target and takes it from the caller. |
 
@@ -338,8 +338,8 @@ Anyone signed in can ask to join a team they are not on. Admins compare a 6-char
 | `POST /api/p/{project}/preferences` | `signedIn` + `teamOnly` + `operator` | Form `key`, `value`, `why` (required). Runs `t12 config set`. |
 | `POST /api/p/{project}/preferences/decide` | `signedIn` + `teamOnly` + `operator` | Form `proposal`, `decision` (`approve` or `reject`), `why`, `confirm=1` (sole Operator approving their own). Runs `t12 config approve` or `reject`. |
 | `GET /api/p/{project}/access` | `signedIn` + `teamOnly` | Project `operators`, `members`, inherited `teamMembers`, `canManage`, and Operator `knownContacts`. |
-| `POST /api/p/{project}/access/invite` | `signedIn` + `teamOnly` + `Operator` or `Editor` | Form `email`, `level` (`viewer` or `editor`); Operators may add `password`, `tailscale`. Only Operators create new accounts. |
-| `POST /api/p/{project}/access/level` | `signedIn` + `teamOnly` + `Operator` or `Editor` | Form `email`, `level` (`viewer`, `editor`, or `""` to remove). |
+| `POST /api/p/{project}/access/invite` | `signedIn` + project management permission | Form `email`, `level` (`pm`, `ba`, `developer`, `client`). |
+| `POST /api/p/{project}/access/level` | `signedIn` + project management permission | Form `email`, `level` (a project role, or `""` to remove). |
 
 </Tab>
 

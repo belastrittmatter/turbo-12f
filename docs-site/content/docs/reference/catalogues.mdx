@@ -1,14 +1,14 @@
 ---
 title: Catalogues and templates
-description: Embedded project catalogues, the must-have and default schema contracts, and the web-react starter stack.
+description: Embedded project catalogues (web-blog, web-app, web-3d, freeform, desktop), how Context picks a kind, the must-have and default schema contracts, and the starter stacks.
 mode: reference
 ---
 
 Embedded project catalogues live under `catalogue/` (`catalogue.Files`). `project.Embedded(type)` loads and validates each `<type>.json` file against `internal/project/catalogue.go`.
 
 <CompareGrid>
-  <CompareCard title="Buildable (`web-blog`, `web-app`)" tone="primary">
-    - **Starter template:** Scaffolds from `templates/web-react` (React 19 + Hono + D1).
+  <CompareCard title="Buildable (`web-blog`, `web-app`, `web-3d`, `freeform`)" tone="primary">
+    - **Starter template:** Scaffolds from `templates/web-react` (React 19 + Hono + D1) for `web-blog` and `web-app`, `templates/web-3d` for `web-3d`, and `templates/freeform` for `freeform`.
     - **Caged checks:** Builds and tests inside `t12-web-blog:2` (`http://127.0.0.1:8787`).
     - **Delivery target:** `cloudflare-workers` (dry-run promotion).
   </CompareCard>
@@ -25,7 +25,22 @@ Embedded project catalogues live under `catalogue/` (`catalogue.Files`). `projec
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `web-blog` | `catalogue/web-blog.json` | `3` | Web blog | `templates/web-react` | Yes | `t12-web-blog:2` | `http://127.0.0.1:8787` | `18` |
 | `web-app` | `catalogue/web-app.json` | `2` | Web app | `templates/web-react` | Yes | `t12-web-blog:2` | `http://127.0.0.1:8787` | `20` |
+| `web-3d` | `catalogue/web-3d.json` | `1` | 3D web app | `templates/web-3d` | Yes | `t12-web-blog:2` | `http://127.0.0.1:8787` | `22` |
+| `freeform` | `catalogue/freeform.json` | `1` | Free-form web project | `templates/freeform` | Yes | `t12-web-blog:2` | `http://127.0.0.1:8787` | `18` |
 | `desktop` | `catalogue/desktop.json` | `2` | Desktop app | `""` | No | None | None | `10` |
+
+## How Context picks a kind
+
+On the first turn of a new project, the Context creator chooses the kind itself and never asks the person. Each catalogue carries a `choose_when` sentence, and the Context creator takes the first kind whose sentence the request meets. The kinds are tried in this order:
+
+| Order | Kind | Chosen when |
+| --- | --- | --- |
+| 1 | `web-blog` | A site people mostly read: a blog, news, a menu, a portfolio, a landing page. No sign-in, no 3D scene. |
+| 2 | `web-app` | Something people use and change every day with their own data after signing in. No 3D scene. |
+| 3 | `web-3d` | The request needs a 3D scene anywhere. Chosen even when the rest is a blog or an app, because only this kind ships the 3D engine. Not for CSS 3D effects or a 2D canvas. |
+| 4 | `freeform` | Last resort: a browser project that fits none of the others, such as a calculator, a 2D canvas toy, or a blank start the person asks for. Never because a request is short or vague. |
+
+When the kind it picks has a different catalogue from the one the first call used, the factory refuses that call and Context repeats it with the right kind.
 
 ## Must-have and default contracts
 
@@ -74,6 +89,8 @@ Each entry in `defaults` (`project.Default`) represents one decision topic offer
 | `interface`, `fonts`, `visual-baseline`, `performance-*`, `browsers`, `security`, `availability` | Yes | Yes | No | `look` / `quality` |
 | `accessibility`, `privacy`, `language`, `edge-cases` | Yes | Yes | Yes | `quality` / `edge-cases` |
 
+`web-3d` and `freeform` carry the same shared quality defaults, with `accounts` answered "no accounts". `web-3d` adds `engine`, `frame-rate`, `frame-loop`, `reduced-motion`, `webgl-fallback` and `capture`. `freeform` adds `libraries` and `motion`.
+
 </Tab>
 
 </Tabs>
@@ -99,6 +116,21 @@ Both `web-blog` and `web-app` scaffold React 19 + Hono + Cloudflare D1 with shar
 
 </Accordion>
 </Accordions>
+
+## `templates/web-3d/` and `templates/freeform/` stacks
+
+Both scaffold React 19 and a Hono Worker on Cloudflare Workers with Vite, Tailwind CSS, Vitest, StrykerJS and Playwright BDD. Neither has a D1 database or accounts.
+
+| Starter | What it adds |
+| --- | --- |
+| `web-3d` | The Optics primitives, plus `three`, `@react-three/fiber` and `@react-three/drei`. A `SceneStage` draws the scene and falls back to a short message when the device has no WebGL. |
+| `freeform` | Plain React components with no component kit. Base UI, Motion, Lucide icons, Zod and Hono are installed for the project to use; the factory cannot add other libraries while it builds. |
+
+A `web-3d` project is built for checks and for people who want less motion:
+
+- **Paused scene in checks:** In an automated browser the scene shows one fixed frame and sets `data-ready="true"` once it has drawn, so two screen shots of a screen are identical.
+- **Reduced motion:** A device that asks for less motion starts the scene paused, still turnable by hand, with a Play button.
+- **Performance:** Frames are drawn only while the scene animates and the tab is visible, and the pixel ratio never goes above 2. The first load is at most 750 KB, with models and textures adding at most 2 MB after the first frame.
 
 ## Next steps
 

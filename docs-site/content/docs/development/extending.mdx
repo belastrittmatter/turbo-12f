@@ -224,9 +224,9 @@ go test ./tests/unit/codereview/...
 
 ## Add a project catalogue
 
-1. Create `catalogue/<type>.json` (`^[a-z0-9][a-z0-9-]*$`) with `type`, `version` (`1` or higher), `title`, `template`, `project`, `defaults`, and `must_haves`.
+1. Create `catalogue/<type>.json` (`^[a-z0-9][a-z0-9-]*$`) with `type`, `version` (`1` or higher), `title`, `template`, `choose_when`, `project`, `defaults`, and `must_haves`. `choose_when` is the sentence Context reads to decide when to choose the kind (see [How Context picks a kind](/docs/reference/catalogues#how-context-picks-a-kind)).
 2. List `must_haves` in exact order (`goal`, `users`, `pages`, `core-journey`, `look`, `out-of-scope`), each with `question` and `why_ask` plus `recommended` on `pages` and `look`. Give each `defaults` entry an `id` slug, `topic`, `question`, `default`, `reason` and at least one `alternatives` value other than the default (keeping strings compliant with `wording_test.go`).
-3. For buildable types, add `catalogue/templates/<template-name>/` with a `package.json` and set `template` to `templates/<template-name>`. Leave `template` empty for plan-only types like `desktop.json`. A new project's `t12 ask --type` reads `catalogue/<type>.json` directly; add `<type>` to `ProjectTypes` (`internal/project/project.go`) so a project's `type` setting and `t12 ask --repo --type` accept it.
+3. For buildable types, add `catalogue/templates/<template-name>/` with a `package.json` and set `template` to `templates/<template-name>`. Leave `template` empty for plan-only types like `desktop.json`. A new project's `t12 ask --type` reads `catalogue/<type>.json` directly; add `<type>` to `ProjectTypes` (`internal/project/project.go`) so a project's `type` setting and `t12 ask --repo --type` accept it. The order of `ProjectTypes` is the order Context tries the `choose_when` rules (`web-blog`, `web-app`, `web-3d`, `freeform`), so put a broad, last-resort kind like `freeform` last and say in its `choose_when` that it is a last resort.
 4. Test:
 
 ```sh

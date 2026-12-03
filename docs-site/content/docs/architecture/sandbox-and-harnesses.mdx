@@ -90,7 +90,7 @@ Runs use the credentials of the person who asked for them, held in `internal/con
 | `t12-ui` on a host | Resolves the person's connections from the database and writes sign-in files into a credential home under `<home>/credentials/<slot>-<salt>` (`0700`), removed after the job |
 | `t12-cloud-worker` | Receives only a random per-run reference (`T12_INPUT_CREDENTIALS`), redeems it from the same database, and rewrites its own environment before starting git, `t12`, or a harness |
 
-A run without the needed connection fails before it starts: `agy` needs the agy connection, `omp` and `claude` need the omp connection. Factory-wide credentials stay in the environment only when the Operator sets `T12_SHARED_CREDENTIALS=1`.
+A run needs the conversation starter's own connection: `agy` uses agy, and `omp` and `claude` use omp. A retry or resume keeps the same starter's connection. `T12_SHARED_CREDENTIALS=1` only allows an Operator's GitHub fallback, not a shared agent sign-in.
 
 ## Per-command approvals (`Request Review` mode)
 

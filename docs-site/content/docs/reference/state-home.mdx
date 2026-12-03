@@ -155,7 +155,7 @@ Each table or document kind replaces a file the factory once kept under `<home>`
 | Data | Where |
 | --- | --- |
 | Users, sessions, one-time tokens | `users`, `sessions`, `auth_tokens` (hashes only). |
-| Teams, members, project access | `workspaces`, `workspace_members` (owner, member, viewer, client), `workspace_projects`, `team_members`, `testers`. |
+| Teams, members, project access | `workspaces`, `workspace_members` (admin, pm, ba, developer, client), `workspace_projects`, `team_members`, `testers`. |
 | Access requests to join a team | `team_access_requests` (check code, 7 days). |
 | GitHub sign-in handshakes | `github_oauth_states`. |
 | Per-person connections and run references | `user_connections` (sealed; kinds `github`, `agy`, `omp`, `cloudflare`, `vercel`), `run_credentials`. |

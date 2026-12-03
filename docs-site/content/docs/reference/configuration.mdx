@@ -33,7 +33,7 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 | --- | --- | --- | --- | --- | --- |
 | `schema` | `number` | No | `1` (`1..1`) | No | File layout schema version. |
 | `name` | `slug` | Yes | `^[a-z0-9][a-z0-9-]*$` | No | Project slug name. |
-| `type` | `choice` | Yes | `web-blog` or `web-app` | No | Project type selecting the default catalogue. |
+| `type` | `choice` | Yes | `web-blog`, `web-app`, `web-3d`, or `freeform` | No | Project type selecting the default catalogue. |
 | `stack` | `text` | Yes | Non-empty string | No | Summary of the project technology stack. |
 | `repository` | `text` | No | `owner/repo` slug (`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`) | No | Connected GitHub repository for adopted/linked projects. |
 | `cage_image` | `text` | No | Non-empty (`golang:1.27`, `t12-web-blog:2`, or `project.Detect` stack image) | No | Docker image for caged commands and installs. |
@@ -160,8 +160,12 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 | Variable | Default | Used by | Description |
 | --- | --- | --- | --- |
 | `DATABASE_URL` | Required | `t12`, `t12-ui`, `t12-cloud-worker`, Vercel function, `t12-container` (host side) | Pooled Neon `postgres://` connection string. Without it a process stops with `db.ErrNoDatabaseURL`. Stripped from child processes; staging and production use separate databases. |
+| `T12_CHAT_DATABASE_URL` | Empty | `t12-ui`, Vercel function | Separate pooled Neon URL for conversation transcripts and queued messages. |
+| `T12_FEEDBACK_DATABASE_URL` | Empty | `t12-ui`, Vercel function | Separate pooled Neon URL for feedback. When unset, feedback uses the factory database. |
+| `T12_R2_ACCOUNT_ID`, `T12_R2_BUCKET`, `T12_R2_ACCESS_KEY_ID`, `T12_R2_SECRET_ACCESS_KEY` | Empty | `t12-ui`, Vercel function, `t12-cloud-worker` | Private Cloudflare R2 storage for file contents. Keep the credentials out of project settings and agent environments. |
+| `NEON_API_KEY`, `NEON_PROJECT_ID` | Empty | Usage page, `t12 db-usage` | Read the monthly transfer figure from Neon. Without them, the factory shows its own estimate. |
 | `T12_PROJECT_ENV_KEY` | Empty | `internal/projectenv`, `internal/connections` | Base64 (or 64 hex digits) of 32 random bytes. Seals project variables and each person's connections; never stored in the database. |
-| `T12_SHARED_CREDENTIALS` | Off | `internal/connections`, `internal/ui`, `t12-cloud-worker` | `1`, `true`, `yes`, or `on` lets an Operator without own connections use the factory's own GitHub and `agy`/`omp` credentials. Everyone else connects their own. |
+| `T12_SHARED_CREDENTIALS` | Off | `internal/connections`, `internal/ui`, `t12-cloud-worker` | `1`, `true`, `yes`, or `on` lets an Operator without their own GitHub connection fall back to the factory's GitHub credentials. Never shares `agy` or `omp`. |
 | `T12_GITHUB_CLIENT_ID`, `T12_GITHUB_CLIENT_SECRET` | Empty | `t12-ui`, `internal/connections`, `t12-cloud-worker` | The GitHub App's pair. Both set turns on Sign in with GitHub and lets runs refresh people's GitHub tokens. |
 | `T12_GITHUB_OWNER` | Empty | `t12-ui`, `t12-cloud-worker`, cloud backend | Owner for new repositories made on the factory's shared GitHub token. A person with their own GitHub always uses their own login. |
 | `T12_OPERATOR_EMAIL`, `T12_OPERATOR_PASSWORD` | Empty | Vercel function | When the database has no Operator, creates or promotes this account with this password on the first request. |

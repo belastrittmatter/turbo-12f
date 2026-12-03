@@ -41,7 +41,7 @@ The Context creator LLM never decides when a project is ready ([context-creator-
 When `refusalRe` matches `"you decide"` or `"skip it"`, Context takes its last recommendation for `pages` and `look` and accepts its recommended answer for open `open_point`s. For `goal`, `users`, `core_journey`, and `out_of_scope` it keeps asking. `conversationActions` sets `CanDecide` when an open question is an `open_point` or a must-have with a recommendation, and `HasSuggestions` when any open question carries one; the UI shows **Decide for me** and **Accept suggestions** from these two flags.
 
 <Callout type="info" title="Recommended answers per catalogue">
-The recommendation comes from the project type's catalogue (`web-blog` version 3, `web-app` version 2, `desktop` version 2). `pages` and `look` carry a `recommended` answer in all three. See [Catalogues](/docs/reference/catalogues).
+The recommendation comes from the project type's catalogue (`web-blog` version 3, `web-app` version 2, `web-3d` version 1, `freeform` version 1, `desktop` version 2). `pages` and `look` carry a `recommended` answer in all of them. Context picks the kind itself on a new project's first turn, trying each catalogue's `choose_when` rule in order. See [Catalogues](/docs/reference/catalogues).
 </Callout>
 
 ## Image attachments, GitHub issues, and existing repositories
@@ -89,7 +89,11 @@ Context sends a `mock_ui` with its turns once pages and look are known: the pict
 | **Pinned comments** | The person pins change requests on the mock (up to `60`, `1000` characters each, on `desktop`, `tablet`, or `mobile`). Context must answer every pending pin with a new `mock_ui` |
 | **Viewer designs** | **Dark**, **Light**, and **Project colours** (the palette Context drew). With no choice, `dashboard` and `mobile-app` draw Dark and the other templates draw Project colours |
 
-The person's approval is a `mock-ui-approved` event written by the acceptor (the opener, or a team owner or member). It records the choice but is not one of the three readiness gates. The mock itself lives in the `context-state` document, not in `<home>`.
+Mock approval writes a `mock-ui-approved` event and is separate from the three readiness gates. The mock itself lives in the `context-state` document, not in `<home>`.
+
+## Third-party integrations
+
+A spec's `integrations` list names each provider, its purpose, authentication type, and required environment variables. The factory uses official APIs and tests against stand-ins. Add real keys in the project's Environment settings; missing keys block test-site and production publishing, not sandbox tests.
 
 ## Standards the Context creator follows
 
