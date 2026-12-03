@@ -288,3 +288,29 @@ test.each([
   expect(await screen.findByText("No project members yet")).toBeTruthy()
   expect(document.querySelector(`[data-slot="${slot}"]`)).toBeTruthy()
 })
+
+test("deduplicates members present in both inherited team members and direct project members", async () => {
+  const mixedAccess: ProjectAccessPage = {
+    project: "bakery-blog",
+    team: { slug: "core", name: "Core Team" },
+    canManage: true,
+    mail: true,
+    teamMembers: [
+      { email: "alice@example.com", role: "pm" },
+      { email: "bob@example.com", role: "developer" },
+    ],
+    members: [{ email: "Alice@Example.com", level: "developer" }],
+  }
+  vi.spyOn(api, "get").mockImplementation((() => Promise.resolve(mixedAccess)) as typeof api.get)
+
+  render(
+    <MemoryRouter>
+      <ProjectShareDialog project="bakery-blog" open onOpenChange={vi.fn()} />
+    </MemoryRouter>,
+  )
+
+  expect(await screen.findByText("bob@example.com")).toBeTruthy()
+  expect(screen.getAllByText(/alice@example\.com/i)).toHaveLength(1)
+  expect(screen.getByText("Alice@Example.com")).toBeTruthy()
+  expect(screen.getAllByText("1 member")).toHaveLength(2)
+})

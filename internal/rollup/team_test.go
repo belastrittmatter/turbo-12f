@@ -1,6 +1,7 @@
 package rollup
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -122,4 +123,74 @@ func TestAggregateContributorsAndMilestones(t *testing.T) {
 		t.Fatalf("milestone[1] unexpected: %+v", milestones[1])
 	}
 	_ = now
+}
+
+func TestNormalizeActor(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		in, want string
+	}{
+		{"person:Alice@Example.com", "alice@example.com"},
+		{"Person:alice@example.com", "alice@example.com"},
+		{"github:Alice-GH", "alice-gh"},
+		{"GitHub:External-Bob", "external-bob"},
+		{"  Unknown-User  ", "unknown-user"},
+		{"observer", ""},
+		{"factory:context-creator", ""},
+		{"", ""},
+	}
+	for _, tc := range cases {
+		if got := NormalizeActor(tc.in); got != tc.want {
+			t.Errorf("NormalizeActor(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestAggregateContributorsMergesCaseAndAliases(t *testing.T) {
+	home := recordtest.New(t)
+	if _, err := home.DB.Exec(context.Background(),
+		`INSERT INTO users (email, handle, github_login) VALUES ($1, $2, $3)`,
+		"alice@example.com", "alice-h", "alice-gh",
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	req := "r-20261203-110000-aa12"
+	if _, err := home.Create(req, map[string]any{"title": "Alias test", "opened_by": "person:Alice@Example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range []record.Event{
+		{Type: record.EvInput, Detail: map[string]any{"by": "person:alice@example.com", "text": "hello"}},
+		{Type: record.EvConfirmed, Detail: map[string]any{"by": "person:Alice@Example.com"}},
+		{Type: "decision-issue-resolved", Detail: map[string]any{"by": "github:alice-gh"}},
+		{Type: record.EvAnswer, Detail: map[string]any{"by": "alice-h", "text": "yes"}},
+		{Type: "decision-issue-resolved", Detail: map[string]any{"by": "github:External-Bob"}},
+	} {
+		if _, err := home.Append(req, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	contribs := AggregateContributors(home, []string{req})
+	if len(contribs) != 2 {
+		t.Fatalf("expected 2 merged contributors (alice@example.com, external-bob), got %+v", contribs)
+	}
+	var alice, bob *ContributorStat
+	for i := range contribs {
+		switch contribs[i].Actor {
+		case "alice@example.com":
+			alice = &contribs[i]
+		case "external-bob":
+			bob = &contribs[i]
+		}
+	}
+	if alice == nil {
+		t.Fatalf("missing canonical alice@example.com row in %+v", contribs)
+	}
+	if alice.RequestsOpened != 1 || alice.PlansConfirmed != 1 || alice.DecisionsAnswered != 2 || alice.Actions != 5 {
+		t.Fatalf("alice merged counts unexpected: %+v", alice)
+	}
+	if bob == nil || bob.DecisionsAnswered != 1 || bob.Actions != 1 {
+		t.Fatalf("unknown actor external-bob should be preserved with normalized case: %+v", contribs)
+	}
 }

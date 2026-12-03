@@ -306,41 +306,52 @@ export function ProjectAccessPanel({
         </div>
       )}
 
-      {data.team && (
-        <div className="grid gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-base font-semibold">
-              Inherited from team{" "}
-              <Link to={`/t/${encodeURIComponent(data.team.slug)}`} onClick={onClose} className="text-foreground underline underline-offset-2">
-                {data.team.name}
-              </Link>
-            </h3>
-            <span className="text-muted-foreground text-xs tabular-nums">
-              {(data.teamMembers ?? []).length} {(data.teamMembers ?? []).length === 1 ? "member" : "members"}
-            </span>
+      {data.team && (() => {
+        const directEmails = new Set(data.members.map((m) => m.email.trim().toLowerCase()))
+        const rawInherited = data.teamMembers ?? []
+        const inherited = rawInherited.filter((tm) => !directEmails.has(tm.email.trim().toLowerCase()))
+        return (
+          <div className="grid gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-semibold">
+                Inherited from team{" "}
+                <Link to={`/t/${encodeURIComponent(data.team.slug)}`} onClick={onClose} className="text-foreground underline underline-offset-2">
+                  {data.team.name}
+                </Link>
+              </h3>
+              <span className="text-muted-foreground text-xs tabular-nums">
+                {inherited.length} {inherited.length === 1 ? "member" : "members"}
+              </span>
+            </div>
+            {inherited.length === 0 ? (
+              <p className="text-muted-foreground border-y py-2.5 text-sm">
+                {rawInherited.length > 0 ? (
+                  "Every team member has a direct role below."
+                ) : (
+                  <>
+                    No team members yet. Add members at{" "}
+                    <Link to={`/t/${encodeURIComponent(data.team.slug)}`} onClick={onClose} className="underline">
+                      team settings
+                    </Link>
+                    .
+                  </>
+                )}
+              </p>
+            ) : (
+              <ul className="divide-y border-y">
+                {inherited.map((tm) => (
+                  <li key={tm.email} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+                    <span className="truncate font-medium">{tm.email}</span>
+                    <div className="flex items-center gap-1.5">
+                      <Badge variant={tm.role === "admin" ? "default" : "secondary"}>{roleLabel(tm.role)}</Badge>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-          {(data.teamMembers ?? []).length === 0 ? (
-            <p className="text-muted-foreground border-y py-2.5 text-sm">
-              No team members yet. Add members at{" "}
-              <Link to={`/t/${encodeURIComponent(data.team.slug)}`} onClick={onClose} className="underline">
-                team settings
-              </Link>
-              .
-            </p>
-          ) : (
-            <ul className="divide-y border-y">
-              {(data.teamMembers ?? []).map((tm) => (
-                <li key={tm.email} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-                  <span className="truncate font-medium">{tm.email}</span>
-                  <div className="flex items-center gap-1.5">
-                    <Badge variant={tm.role === "admin" ? "default" : "secondary"}>{roleLabel(tm.role)}</Badge>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+        )
+      })()}
 
       <div className="grid gap-2">
         <div className="flex items-center justify-between">

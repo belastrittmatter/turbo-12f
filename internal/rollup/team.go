@@ -2,6 +2,7 @@ package rollup
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
@@ -213,18 +215,73 @@ func AggregateTeamRoles(reports []record.RoleReport) []TeamRoleStat {
 }
 
 func NormalizeActor(raw string) string {
-	s := strings.TrimSpace(raw)
-	s = strings.TrimPrefix(s, "person:")
-	s = strings.TrimPrefix(s, "github:")
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return ""
+	s := strings.ToLower(strings.TrimSpace(raw))
+	for {
+		switch {
+		case strings.HasPrefix(s, "person:"):
+			s = strings.TrimSpace(strings.TrimPrefix(s, "person:"))
+		case strings.HasPrefix(s, "github:"):
+			s = strings.TrimSpace(strings.TrimPrefix(s, "github:"))
+		default:
+			goto done
+		}
 	}
-	lower := strings.ToLower(s)
-	if lower == "observer" || lower == "orchestrator" || lower == "system" || strings.HasPrefix(lower, "factory:") {
+done:
+	if s == "" || s == "observer" || s == "orchestrator" || s == "system" || strings.HasPrefix(s, "factory:") {
 		return ""
 	}
 	return s
+}
+
+func actorAliases(h record.Home) map[string]string {
+	if h.DB == nil {
+		return nil
+	}
+	res, err := h.DB.Query(context.Background(), `SELECT email, handle, github_login FROM users`)
+	if err != nil {
+		return nil
+	}
+	type userIdent struct {
+		email, handle, ghLogin string
+	}
+	rows, err := db.Collect(res, func(r db.Row) (userIdent, error) {
+		var u userIdent
+		return u, r.Scan(&u.email, &u.handle, &u.ghLogin)
+	})
+	if err != nil {
+		return nil
+	}
+	owners := map[string]map[string]bool{}
+	claim := func(alias, canonical string) {
+		alias = NormalizeActor(alias)
+		if alias == "" {
+			return
+		}
+		if owners[alias] == nil {
+			owners[alias] = map[string]bool{}
+		}
+		owners[alias][canonical] = true
+	}
+	for _, u := range rows {
+		canonical := NormalizeActor(u.email)
+		if canonical == "" {
+			continue
+		}
+		local, _, _ := strings.Cut(canonical, "@")
+		for _, alias := range []string{u.email, u.handle, u.ghLogin, local} {
+			claim(alias, canonical)
+		}
+	}
+	aliases := make(map[string]string, len(owners))
+	for alias, set := range owners {
+		if len(set) != 1 {
+			continue
+		}
+		for canonical := range set {
+			aliases[alias] = canonical
+		}
+	}
+	return aliases
 }
 
 func detailInt(detail map[string]any, key string) int {
@@ -250,9 +307,20 @@ func detailInt(detail map[string]any, key string) int {
 }
 
 func AggregateContributors(h record.Home, reqIDs []string) []ContributorStat {
+	aliases := actorAliases(h)
+	resolve := func(raw string) string {
+		actor := NormalizeActor(raw)
+		if actor == "" {
+			return ""
+		}
+		if canonical, ok := aliases[actor]; ok {
+			return canonical
+		}
+		return actor
+	}
 	byActor := map[string]*ContributorStat{}
 	ensure := func(raw string) *ContributorStat {
-		actor := NormalizeActor(raw)
+		actor := resolve(raw)
 		if actor == "" {
 			return nil
 		}
@@ -315,7 +383,7 @@ func AggregateContributors(h record.Home, reqIDs []string) []ContributorStat {
 				}
 			}
 		}
-		opener := cmp.Or(NormalizeActor(openerRaw), NormalizeActor(firstInputRaw))
+		opener := cmp.Or(resolve(openerRaw), resolve(firstInputRaw))
 		if opener != "" {
 			st := ensure(opener)
 			st.RequestsOpened++

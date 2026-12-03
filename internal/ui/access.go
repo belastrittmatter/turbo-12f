@@ -209,14 +209,19 @@ func (s *Server) projectAccessPage(w http.ResponseWriter, r *http.Request, v vie
 	}
 	rawMembers := st.ProjectMembers(name)
 	members := make([]teamMember, 0, len(rawMembers))
+	direct := make(map[string]bool, len(rawMembers))
 	for _, m := range rawMembers {
 		members = append(members, teamMember{Email: m.Email, Level: m.Level})
+		direct[strings.ToLower(strings.TrimSpace(m.Email))] = true
 	}
 	var teamRef *projectTeamRef
 	var teamMembers []projectInheritedMemberView
 	if wt, inherited := st.ProjectInheritedMembers(name); wt != nil {
 		teamRef = &projectTeamRef{Slug: wt.Slug, Name: wt.Name}
 		for _, m := range inherited {
+			if direct[strings.ToLower(strings.TrimSpace(m.Email))] {
+				continue
+			}
 			teamMembers = append(teamMembers, projectInheritedMemberView{Email: m.Email, Role: m.Role})
 		}
 	}
