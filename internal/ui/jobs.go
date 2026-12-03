@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -98,8 +99,8 @@ func tailLines(lines []string, limit int) []string {
 		return nil
 	}
 	out := make([]string, 0, min(len(lines), limit))
-	for _, raw := range lines {
-		line := strings.TrimSpace(raw)
+	for i := len(lines) - 1; i >= 0 && len(out) < limit; i-- {
+		line := strings.TrimSpace(lines[i])
 		if line == "" {
 			continue
 		}
@@ -108,12 +109,10 @@ func tailLines(lines []string, limit int) []string {
 		}
 		out = append(out, line)
 	}
-	if len(out) > limit {
-		out = out[len(out)-limit:]
-	}
 	if len(out) == 0 {
 		return nil
 	}
+	slices.Reverse(out)
 	return out
 }
 
@@ -255,7 +254,22 @@ func jobFailureMessage(stderr string, err error) string {
 func jobFailureMessageWithLines(stderr string, lines []string, err error) string {
 	msg := strings.TrimSpace(stderr)
 	if msg == "" && len(lines) > 0 {
-		msg = strings.Join(lines, "\n")
+		for _, raw := range lines {
+			if trimmed := strings.TrimSpace(raw); strings.HasPrefix(trimmed, "panic:") {
+				if len(trimmed) > 400 {
+					return trimmed[:400]
+				}
+				return trimmed
+			}
+		}
+		for i := len(lines) - 1; i >= 0; i-- {
+			if trimmed := strings.TrimSpace(lines[i]); trimmed != "" {
+				if len(trimmed) > 400 {
+					return trimmed[:400]
+				}
+				return trimmed
+			}
+		}
 	}
 	if msg == "" {
 		if err != nil {

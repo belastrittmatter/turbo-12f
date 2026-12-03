@@ -120,7 +120,7 @@ func TestLiveBufferFlushesPartialLineAndExtractsStdoutFailure(t *testing.T) {
 	if len(lines) != 2 || lines[1] != "fatal: missing token without newline" {
 		t.Fatalf("snapshot() = %+v, want partial line included", lines)
 	}
-	if got := jobFailureMessageWithLines("", lines, errors.New("exit status 1")); got != "step 1\nfatal: missing token without newline" {
-		t.Fatalf("jobFailureMessageWithLines() = %q", got)
+	if got := jobFailureMessageWithLines("", lines, errors.New("exit status 1")); got != "fatal: missing token without newline" {
+		t.Fatalf("jobFailureMessageWithLines() = %q, want last meaningful stdout line", got)
 	}
 }

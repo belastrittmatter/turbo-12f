@@ -182,7 +182,7 @@ func (s *Server) questionsPage(w http.ResponseWriter, r *http.Request, v viewer)
 	}
 	page := questionsPage{
 		pageBase:  s.baseOf(a, r),
-		jobView:   jobView{Busy: s.actionBusy(a.ID), Failed: s.latestFailure(a.ID)},
+		jobView:   s.jobViewOf(a.ID),
 		Questions: append(contextQuestionEntries(c.Messages), laneQuestionEntries(events)...),
 	}
 	page.Questions = nonNil(page.Questions)

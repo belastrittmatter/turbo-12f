@@ -47,7 +47,7 @@ export function SignoffSummary({
     return (
       <div className={cn("space-y-4", !detailed && "mx-auto max-w-4xl")}>
         {d.busy && <BusyBanner>The factory is working on this. This page refreshes by itself.</BusyBanner>}
-        <FailedBanner failed={d.failed} />
+        <FailedBanner failed={d.failed} details={d.failedLines} />
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -63,7 +63,7 @@ export function SignoffSummary({
   return (
     <div className={cn("space-y-4", !detailed && "mx-auto max-w-4xl")}>
       {d.busy && <BusyBanner>The factory is working on this. This page refreshes by itself.</BusyBanner>}
-      <FailedBanner failed={d.failed} />
+      <FailedBanner failed={d.failed} details={d.failedLines} />
 
       <VerdictCard verdict={verdictOf(d, g)} d={d} id={id} pending={pending} run={run} />
       {!d.delivered && <Checklist d={d} id={id} detailed={detailed} bugbash={bugbash} checks={checks} settings={settings} pending={pending} run={run} onOpenReview={openReview} />}
