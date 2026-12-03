@@ -122,7 +122,7 @@ function OverviewBody({
   const name = nameDraft ?? conv?.suggestedRepoName ?? ""
 
   const asking = d.state === "asking" && d.lanes.length === 0
-  const ask = asking && conv ? { planReady: Boolean(conv.plain), questions: conv.questions?.length ?? 0 } : null
+  const ask = asking && conv ? { planReady: Boolean(conv.plain && !conv.pending), questions: conv.questions?.length ?? 0 } : null
   const timeline = useTimeline(id)
   const laneQuestions = useLaneQuestions(id, d.waitPaused === true)
   const reading = readConversation(d, ask, new Set(laneQuestions.map((q) => q.lane ?? "")))

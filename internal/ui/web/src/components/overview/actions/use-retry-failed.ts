@@ -12,7 +12,7 @@ export function failedPhaseOf(d: Pick<ConversationPage, "confirmed" | "lanes" | 
 }
 
 export function retryFailed(d: ConversationPage, id: string, name: string, run: RunAction): RetryFailed | null {
-  const canRetryAnswer = Boolean(d.failed && !d.confirmed && d.pending && d.access.editor)
+  const canRetryAnswer = Boolean(d.failed && !d.confirmed && d.pending && d.access.editor && d.access.run)
   const canRetryConfirm = Boolean(d.failed && !d.confirmed && !d.pending && d.plain && d.access.acceptor)
   if (canRetryAnswer) return { label: "Retry answer", retry: () => void run(`/api/c/${id}/resume`, {}, "Retrying your answer.") }
   if (canRetryConfirm) {
