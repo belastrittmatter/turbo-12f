@@ -1,7 +1,6 @@
 package orchestrator
 
 import (
-	"cmp"
 	"slices"
 	"strings"
 
@@ -39,11 +38,18 @@ func stopContext(e record.Event) string {
 	reason, _ := e.Detail["reason"].(string)
 	findings = strings.TrimSpace(findings)
 	reason = strings.TrimSpace(reason)
-	body := cmp.Or(findings, reason)
-	if reason != "" && findings != "" && !strings.Contains(reason, findings) {
-		body = reason + "\n" + findings
-	} else if reason != "" && findings != "" {
+	var body string
+	switch {
+	case reason == "":
+		body = findings
+	case findings == "":
 		body = reason
+	case strings.Contains(reason, findings):
+		body = reason
+	case strings.Contains(findings, reason):
+		body = findings
+	default:
+		body = reason + "\n" + findings
 	}
 	if body == "" {
 		return ""
