@@ -95,6 +95,8 @@ type State struct {
 	Sessions   map[string]session                `json:"sessions"`
 	Testers    map[string][]string               `json:"testers,omitempty"`
 	Requests   map[string]map[string]TeamRequest `json:"requests,omitempty"`
+
+	acceptance *teamAcceptance
 }
 
 type Store struct {

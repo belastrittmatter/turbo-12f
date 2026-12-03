@@ -38,3 +38,26 @@ test("a team admin is told who asks to join with the check code, and the notice 
   expect(screen.getByText("Check code K7QX3M")).toBeTruthy()
   expect(screen.getByRole("link", { name: /kim@example.com asks to join Bakery/ }).getAttribute("href")).toBe("/t/bakery/people")
 })
+
+test.each(["Accept", "Decline"] as const)("the recipient can %s a pending invitation from the bell", async (choice) => {
+  setupShellTestEnv("2026-11-22T20:00:00Z")
+  vi.useRealTimers()
+  resetAppStore(operatorUser)
+  const home = {
+    ...emptyHome,
+    notifications: [{ id: "team-invite:abc", kind: "team-invite" as const, request: "", title: "Invitation to join Bakery", what: "Developer · from ada@example.com", read: false, team: "bakery", invite: "abc" }],
+  }
+  useApp.getState().setHome(home)
+  vi.spyOn(api, "get").mockResolvedValue(home)
+  const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true })
+  render(<MemoryRouter><NotificationMenu /></MemoryRouter>)
+
+  fireEvent.click(screen.getByRole("button", { name: /Notifications/ }))
+  expect(await screen.findByText("Invitation to join Bakery")).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Clear all notifications" })).toBeNull()
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: choice }))
+  })
+  expect(post).toHaveBeenCalledWith("/api/t/bakery/invites/respond", { action: choice.toLowerCase(), invite: "abc" })
+  expect(await screen.findByText("Nothing is waiting for you.")).toBeTruthy()
+})

@@ -274,7 +274,11 @@ func (a *app) admin(op, email, project string) string {
 	if !ok {
 		a.t.Fatalf("%s has no team", project)
 	}
-	if _, _, err := a.acc.InviteTeamMember(u, wt.Slug, email, "admin", access.InviteOptions{}); err != nil {
+	_, invite, err := a.acc.InviteTeamMember(u, wt.Slug, email, "admin", access.InviteOptions{})
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	if err := a.acc.RespondToTeamInvite(access.User{Email: email}, wt.Slug, invite.ID, true); err != nil {
 		a.t.Fatal(err)
 	}
 	return session

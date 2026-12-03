@@ -177,33 +177,6 @@ func (s Store) DeleteAccount(by User) error {
 
 }
 
-func (st *State) clearInvites(email string) {
-	for slug, wt := range st.Workspaces {
-		if _, pending := wt.Invites[email]; pending {
-			delete(wt.Invites, email)
-			st.Workspaces[slug] = wt
-		}
-	}
-}
-
-func (st State) memberOfAnotherTeam(email, exceptSlug string) bool {
-	for slug, wt := range st.Workspaces {
-		if slug != exceptSlug && wt.Members[email] != "" {
-			return true
-		}
-	}
-	for _, members := range st.Teams {
-		if _, on := members[email]; on {
-			return true
-		}
-	}
-	for _, emails := range st.Testers {
-		if slices.Contains(emails, email) {
-			return true
-		}
-	}
-	return false
-}
 
 func (s Store) RemoveTeamMember(by User, teamSlug, email string) error {
 	teamSlug = strings.TrimSpace(teamSlug)
@@ -224,37 +197,54 @@ func (s Store) RemoveTeamMember(by User, teamSlug, email string) error {
 			return nil, inputError("the last team admin cannot be removed; make another admin first")
 		}
 		delete(wt.Members, email)
-		delete(wt.Invites, email)
 		st.Workspaces[teamSlug] = wt
 		return []map[string]any{{"by": by.Email, "action": "remove-team-member", "team": teamSlug, "email": email}}, nil
 	})
 }
 
-func (s Store) RevokeTeamInvite(by User, teamSlug, email string) error {
-	teamSlug = strings.TrimSpace(teamSlug)
-	email = Normalize(email)
+func (s Store) RevokeTeamInvite(by User, teamSlug, email, id string) error {
+	teamSlug, email = strings.TrimSpace(teamSlug), Normalize(email)
+	sender := Normalize(by.Email)
 	return s.update(func(st *State) ([]map[string]any, error) {
-		if !st.CanManageTeam(by, teamSlug) {
+		wt := st.Workspaces[teamSlug]
+		inv, pending := wt.Invites[email]
+		if !pending || inv.ID != id {
+			return nil, inputError("this invitation is no longer pending")
+		}
+		if sender != inv.By {
 			return nil, ErrDenied
 		}
-		wt, ok := st.Workspaces[teamSlug]
-		if !ok {
-			return nil, inputError(fmt.Sprintf("team %q not found", teamSlug))
+		st.removeInvite(wt, email, inv)
+		return []map[string]any{{"by": sender, "action": "revoke-team-invite", "team": teamSlug, "email": email}}, nil
+	})
+}
+
+func (s Store) RespondToTeamInvite(by User, teamSlug, id string, accept bool) error {
+	teamSlug, email := strings.TrimSpace(teamSlug), Normalize(by.Email)
+	return s.update(func(st *State) ([]map[string]any, error) {
+		wt := st.Workspaces[teamSlug]
+		inv, pending := wt.Invites[email]
+		if !pending || inv.ID != id {
+			return nil, inputError("this invitation is no longer pending")
 		}
-		if _, pending := wt.Invites[email]; !pending {
-			return nil, inputError(fmt.Sprintf("%s has no pending invite to team %s", email, teamSlug))
-		}
-		delete(wt.Members, email)
-		delete(wt.Invites, email)
-		st.Workspaces[teamSlug] = wt
-		for k, t := range st.Tokens {
-			if t.Email == email && t.Purpose == PurposeInvite {
-				delete(st.Tokens, k)
+		st.removeInvite(wt, email, inv)
+		action := "decline-team-invite"
+		if accept {
+			wt.Members[email] = inv.Role
+			action = "accept-team-invite"
+			if _, exists := st.user(inv.By); exists {
+				st.acceptance = &teamAcceptance{To: inv.By, ID: inv.ID, Team: teamSlug, Name: wt.Name, Email: email}
 			}
 		}
-		if i, found := st.user(email); found && st.Users[i].NeedsOnboarding && !st.Users[i].Operator && !st.memberOfAnotherTeam(email, teamSlug) {
-			st.purgeUser(email)
-		}
-		return []map[string]any{{"by": by.Email, "action": "revoke-team-invite", "team": teamSlug, "email": email}}, nil
+		return []map[string]any{{"by": email, "action": action, "team": teamSlug, "role": inv.Role}}, nil
 	})
+}
+
+func (st *State) removeInvite(team WorkspaceTeam, email string, inv TeamInvite) {
+	delete(team.Invites, email)
+	for k, t := range st.Tokens {
+		if t.Email == email && t.Purpose == PurposeInvite && t.Payload == inv.ID {
+			delete(st.Tokens, k)
+		}
+	}
 }

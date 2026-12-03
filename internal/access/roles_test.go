@@ -98,9 +98,7 @@ func TestAProjectRoleAddsToTheTeamRoleAndTheBestOneWins(t *testing.T) {
 func TestOnlyAnAdminManagesMembersRolesAndTheTeam(t *testing.T) {
 	s, ada, kim, lee := teamWithAdmin(t)
 	for role, who := range map[string]User{TeamPM: kim, TeamDeveloper: lee} {
-		if _, _, err := s.InviteTeamMember(ada, "bakery", who.Email, role, InviteOptions{}); err != nil {
-			t.Fatalf("%s: %v", role, err)
-		}
+		joinTeam(t, s, ada, "bakery", who.Email, role, InviteOptions{})
 	}
 	for _, who := range []User{kim, lee} {
 		if _, _, err := s.InviteTeamMember(who, "bakery", "new@example.com", TeamClient, InviteOptions{AllowCreate: true}); !errors.Is(err, ErrDenied) {

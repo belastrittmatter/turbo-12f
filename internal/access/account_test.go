@@ -31,6 +31,17 @@ func userOf(t *testing.T, s Store, email string) User {
 	return st.Users[i]
 }
 
+func joinTeam(t *testing.T, s Store, sender User, team, email, role string, opts InviteOptions) {
+	t.Helper()
+	_, inv, err := s.InviteTeamMember(sender, team, email, role, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RespondToTeamInvite(userOf(t, s, email), team, inv.ID, true); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAnyAccountCreatesTeamAndBecomesOwner(t *testing.T) {
 	s, op := newAccountStore(t)
 	seed, err := s.CreateTeam(op, "", "Seed", "")
@@ -67,14 +78,12 @@ func TestAnyAccountCreatesTeamAndBecomesOwner(t *testing.T) {
 func TestOwnerInvitesNewAddressOnlyWhenAllowed(t *testing.T) {
 	s, op := newAccountStore(t)
 	wt, _ := s.CreateTeam(op, "", "Core", "")
-	if _, _, err := s.InviteTeamMember(op, wt.Slug, "lead@example.com", TeamAdmin, InviteOptions{Password: "lead-pass-1234"}); err != nil {
-		t.Fatal(err)
-	}
+	joinTeam(t, s, op, wt.Slug, "lead@example.com", TeamAdmin, InviteOptions{Password: "lead-pass-1234"})
 	lead := userOf(t, s, "lead@example.com")
 	if _, _, err := s.InviteTeamMember(lead, wt.Slug, "new@example.com", TeamDeveloper, InviteOptions{}); !errors.Is(err, ErrDenied) {
 		t.Fatalf("owner invite of new address without mail: %v, want ErrDenied", err)
 	}
-	link, _, err := s.InviteTeamMember(lead, wt.Slug, "new@example.com", TeamDeveloper, InviteOptions{AllowCreate: true})
+	link, inv, err := s.InviteTeamMember(lead, wt.Slug, "new@example.com", TeamDeveloper, InviteOptions{AllowCreate: true})
 	if err != nil || link == "" {
 		t.Fatalf("owner invite with AllowCreate: link=%q err=%v", link, err)
 	}
@@ -86,39 +95,87 @@ func TestOwnerInvitesNewAddressOnlyWhenAllowed(t *testing.T) {
 		t.Fatal(err)
 	}
 	st, _ = s.Read()
-	if _, pending := st.Workspaces[wt.Slug].Invites["new@example.com"]; pending {
-		t.Fatalf("pending invite survived first sign-in: %+v", st.Workspaces[wt.Slug].Invites)
+	invitee := userOf(t, s, "new@example.com")
+	if st.CanSeeTeam(invitee, wt.Slug) || st.Workspaces[wt.Slug].Invites[invitee.Email].ID != inv.ID {
+		t.Fatal("sign-in resolved the invitation or granted access")
 	}
-	if _, pending := st.Workspaces[wt.Slug].Invites["lead@example.com"]; !pending {
-		t.Fatal("someone else's invite was cleared by an unrelated sign-in")
+	if err := s.RespondToTeamInvite(invitee, wt.Slug, inv.ID, true); err != nil {
+		t.Fatal(err)
 	}
-	if st.Workspaces[wt.Slug].Members["new@example.com"] != TeamDeveloper {
-		t.Fatal("accepted invitee lost membership")
+	st = mustRead(t, s)
+	if st.TeamRole(invitee, wt.Slug) != TeamDeveloper || len(st.Workspaces[wt.Slug].Invites) != 0 {
+		t.Fatal("acceptance did not grant the offered role and clear the invitation")
+	}
+	notes, err := Open(s.DB).ReadNotifications(lead.Email)
+	if err != nil || len(notes.Accepted) != 1 || notes.Accepted[0].Email != invitee.Email {
+		t.Fatalf("sender notifications: %+v, %v", notes, err)
 	}
 }
 
-func TestRevokeTeamInviteDropsPendingAccount(t *testing.T) {
+func TestRevokeTeamInviteInvalidatesOnlyItsSignInLink(t *testing.T) {
 	s, op := newAccountStore(t)
 	wt, _ := s.CreateTeam(op, "", "Core", "")
-	link, _, err := s.InviteTeamMember(op, wt.Slug, "ghost@example.com", TeamDeveloper, InviteOptions{})
+	link, inv, err := s.InviteTeamMember(op, wt.Slug, "ghost@example.com", TeamDeveloper, InviteOptions{})
 	if err != nil || link == "" {
 		t.Fatalf("invite: %q %v", link, err)
 	}
-	if err := s.RevokeTeamInvite(op, wt.Slug, "op@example.com"); !errors.Is(err, ErrBadInput) {
+	if err := s.RevokeTeamInvite(op, wt.Slug, "op@example.com", inv.ID); !errors.Is(err, ErrBadInput) {
 		t.Fatalf("revoking a non-pending member: %v, want ErrBadInput", err)
 	}
-	if err := s.RevokeTeamInvite(op, wt.Slug, "ghost@example.com"); err != nil {
+	if err := s.RevokeTeamInvite(op, wt.Slug, "ghost@example.com", inv.ID); err != nil {
 		t.Fatal(err)
 	}
 	st, _ := s.Read()
 	if _, on := st.Workspaces[wt.Slug].Members["ghost@example.com"]; on {
 		t.Fatal("revoked invitee is still a member")
 	}
-	if _, found := st.user("ghost@example.com"); found {
-		t.Fatal("never-signed-in invitee account survived revocation")
+	if _, pending := st.Workspaces[wt.Slug].Invites["ghost@example.com"]; pending {
+		t.Fatal("cancelled invitation is still pending")
 	}
 	if _, _, err := s.Redeem(link, "", ""); !errors.Is(err, ErrLink) {
 		t.Fatalf("revoked invite link redeemed: %v, want ErrLink", err)
+	}
+}
+
+func TestTeamInviteDecisionsAreScopedToTheInvitationAndTheActor(t *testing.T) {
+	s, ada, kim, lee := teamWithAdmin(t)
+	joinTeam(t, s, ada, "bakery", lee.Email, TeamAdmin, InviteOptions{})
+
+	_, first, err := s.InviteTeamMember(ada, "bakery", kim.Email, TeamDeveloper, InviteOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RevokeTeamInvite(lee, "bakery", kim.Email, first.ID); !errors.Is(err, ErrDenied) {
+		t.Fatalf("another admin could cancel the invitation: %v", err)
+	}
+	if mustRead(t, s).RoleIn(kim, "loaf") != "" {
+		t.Fatal("a pending invite provided inherited access")
+	}
+	if err := s.RespondToTeamInvite(kim, "bakery", first.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if st := mustRead(t, s); st.CanSeeTeam(kim, "bakery") || len(st.Workspaces["bakery"].Invites) != 0 {
+		t.Fatal("decline granted access or left the invitation pending")
+	}
+	_, second, err := s.InviteTeamMember(ada, "bakery", kim.Email, TeamClient, InviteOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RespondToTeamInvite(kim, "bakery", first.ID, true); err == nil {
+		t.Fatal("a stale notification accepted a new invitation")
+	}
+	if err := s.RevokeTeamInvite(ada, "bakery", kim.Email, first.ID); err == nil {
+		t.Fatal("a stale cancel cancelled a new invitation")
+	}
+	if err := s.RevokeTeamInvite(ada, "bakery", kim.Email, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RespondToTeamInvite(kim, "bakery", second.ID, true); err == nil {
+		t.Fatal("a cancelled invitation was accepted")
+	}
+	notes, err := s.ReadNotifications(ada.Email)
+	if err != nil || len(notes.Accepted) != 1 || notes.Accepted[0].Email != lee.Email {
+		t.Fatalf("declined or cancelled invitation produced an acceptance notice: %+v, %v", notes.Accepted, err)
 	}
 }
 
@@ -126,9 +183,7 @@ func TestRemoveTeamMemberKeepsLastOwner(t *testing.T) {
 	s, op := newAccountStore(t)
 	wt, _ := s.CreateTeam(op, "", "Core", "")
 	for _, e := range []string{"a@example.com", "b@example.com"} {
-		if _, _, err := s.InviteTeamMember(op, wt.Slug, e, TeamDeveloper, InviteOptions{Password: "member-pass-123"}); err != nil {
-			t.Fatal(err)
-		}
+		joinTeam(t, s, op, wt.Slug, e, TeamDeveloper, InviteOptions{Password: "member-pass-123"})
 	}
 	if err := s.SetTeamMemberRole(op, wt.Slug, "a@example.com", TeamAdmin); err != nil {
 		t.Fatal(err)
@@ -158,9 +213,7 @@ func TestDeleteAccountRemovesMembershipsAndRefusesLastOwner(t *testing.T) {
 	s, op := newAccountStore(t)
 	wt, _ := s.CreateTeam(op, "", "Core", "")
 	for _, e := range []string{"lead@example.com", "dev@example.com"} {
-		if _, _, err := s.InviteTeamMember(op, wt.Slug, e, TeamDeveloper, InviteOptions{Password: "member-pass-123"}); err != nil {
-			t.Fatal(err)
-		}
+		joinTeam(t, s, op, wt.Slug, e, TeamDeveloper, InviteOptions{Password: "member-pass-123"})
 	}
 	if err := s.SetTeamMemberRole(op, wt.Slug, "lead@example.com", TeamAdmin); err != nil {
 		t.Fatal(err)

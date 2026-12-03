@@ -328,10 +328,12 @@ func TestBoardAClientOnlyLooksAndAPMFilesTicketsButNeverRunsTheFactory(t *testin
 	if rec := a.post("/api/t/bakery/projects", url.Values{"project": {"bakery-blog"}}, ada); rec.Code != http.StatusOK {
 		t.Fatalf("assign: %d %s", rec.Code, rec.Body.String())
 	}
-	for email, role := range map[string]string{"kim@example.com": "client", "vee@example.com": "pm"} {
+	for _, member := range []struct{ email, role, session string }{{"kim@example.com", "client", kim}, {"vee@example.com", "pm", viewer}} {
+		email, role := member.email, member.role
 		if rec := a.post("/api/t/bakery/members/invite", url.Values{"email": {email}, "role": {role}}, ada); rec.Code != http.StatusOK {
 			t.Fatalf("invite %s as %s: %d %s", email, role, rec.Code, rec.Body.String())
 		}
+		a.acceptTeamInvitation("bakery", email, ada, member.session)
 	}
 	gh := &fakeGitHub{}
 	a.withBoard(t, gh, func(ref string) (ghissue.Issue, error) {

@@ -52,6 +52,9 @@ func openRequest(home record.Home, req, openedTitle string, imgs []imginput.Inpu
 		title = imageFallbackTitle(imgs)
 	}
 	opened := map[string]any{"title": title, "opened_by": opts.person()}
+	if opts.DraftTeam != "" {
+		opened["team"] = opts.DraftTeam
+	}
 	prodBranch := ""
 	if prodCtx != nil {
 		prodBranch = prodCtx.DefaultBranch

@@ -19,6 +19,7 @@ import { parseNavPath } from "@/lib/nav-context"
 import { conversationLinks, conversationPath, projectLinks, projectPath } from "@/lib/request-tabs"
 import { plainTitle } from "@/lib/text"
 import { useApp } from "@/lib/store"
+import { useTeamScope } from "@/lib/team-scope"
 
 type SignedIn = Extract<Session, { signedIn: true }>
 
@@ -36,6 +37,7 @@ export function CommandMenu({ user }: { user: SignedIn }) {
   const home = useApp((s) => s.home)
   const seen = useApp((s) => s.seen)
   const landing = useLanding()
+  const { current } = useTeamScope()
   const setTheme = useApp((s) => s.setThemePref)
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
@@ -78,6 +80,7 @@ export function CommandMenu({ user }: { user: SignedIn }) {
     action()
   }
   const conversations = [...(home?.requests ?? []), ...(home?.archivedRequests ?? [])]
+    .filter((r) => r.project !== "" || r.draftTeam === current?.slug)
   const archivedIds = new Set((home?.archivedRequests ?? []).map((r) => r.id))
 
   return (

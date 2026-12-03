@@ -31,17 +31,20 @@ type teamSummaryView struct {
 	Projects     []string    `json:"projects"`
 }
 
-type teamPendingView struct {
-	By      string `json:"by"`
-	Created int64  `json:"created"`
+type teamInviteView struct {
+	Email     string `json:"email"`
+	Role      string `json:"role"`
+	By        string `json:"by"`
+	Created   int64  `json:"created"`
+	Invite    string `json:"invite"`
+	CanCancel bool   `json:"canCancel"`
 }
 
 type teamMemberView struct {
-	Email   string           `json:"email"`
-	Name    string           `json:"name,omitempty"`
-	Handle  string           `json:"handle,omitempty"`
-	Role    string           `json:"role"`
-	Pending *teamPendingView `json:"pending,omitempty"`
+	Email  string `json:"email"`
+	Name   string `json:"name,omitempty"`
+	Handle string `json:"handle,omitempty"`
+	Role   string `json:"role"`
 }
 
 type teamProjectRow struct {
@@ -69,6 +72,7 @@ type teamDetailPage struct {
 	CanManage         bool                     `json:"canManage"`
 	Mail              bool                     `json:"mail"`
 	Members           []teamMemberView         `json:"members"`
+	Invites           []teamInviteView         `json:"invites,omitempty"`
 	Projects          []teamProjectRow         `json:"projects"`
 	AvailableProjects []string                 `json:"availableProjects"`
 	TeamRoles         []rollup.TeamRoleStat    `json:"teamRoles"`
@@ -276,12 +280,17 @@ func (s *Server) teamDetailPage(w http.ResponseWriter, r *http.Request, v viewer
 		if prof, found, perr := s.Access.ReadProfile(email); perr == nil && found {
 			m.Name = prof.DisplayName
 		}
-		if inv, pending := wt.Invites[email]; pending {
-			m.Pending = &teamPendingView{By: inv.By, Created: int64(inv.Created)}
-		}
 		members = append(members, m)
 	}
 	slices.SortFunc(members, func(a, b teamMemberView) int { return strings.Compare(a.Email, b.Email) })
+	var invites []teamInviteView
+	for email, inv := range wt.Invites {
+		sent := inv.By == v.User.Email
+		if canManage || sent {
+			invites = append(invites, teamInviteView{Email: email, Role: inv.Role, By: inv.By, Created: int64(inv.Created), Invite: inv.ID, CanCancel: sent})
+		}
+	}
+	slices.SortFunc(invites, func(a, b teamInviteView) int { return strings.Compare(a.Email, b.Email) })
 
 	viewerRole := wt.Members[v.User.Email]
 
@@ -312,6 +321,7 @@ func (s *Server) teamDetailPage(w http.ResponseWriter, r *http.Request, v viewer
 		CanManage:         canManage,
 		Mail:              s.Mail != nil,
 		Members:           members,
+		Invites:           invites,
 		Projects:          projectRows,
 		AvailableProjects: available,
 		TeamRoles:         rollup.AggregateTeamRoles(allReports),
@@ -375,32 +385,20 @@ func (s *Server) inviteTeamMember(w http.ResponseWriter, r *http.Request, v view
 		opts.Password = r.PostFormValue("password")
 		opts.Tailscale = r.PostFormValue("tailscale")
 	}
-	link, prevRole, err := s.Access.InviteTeamMember(v.User, slug, email, role, opts)
+	link, invite, err := s.Access.InviteTeamMember(v.User, slug, email, role, opts)
 	if err != nil {
 		s.denyAccessErr(w, err, "only a team admin can invite team members")
 		return
 	}
-	res := fields{
-		"email":   email,
-		"role":    role,
-		"updated": prevRole != "",
-	}
-	var notice string
+	res := fields{"email": email, "role": role, "invite": invite.ID, "notice": fmt.Sprintf("Invitation sent to %s.", email)}
 	if link != "" {
 		inviteURL := s.linkURL(link)
-		s.send(email, "You are invited to a factory team", fmt.Sprintf("%s invited you to team %s as %s. Open this link within 15 minutes to sign in:\n\n%s\n",
-			v.User.Email, slug, role, inviteURL))
-		notice = fmt.Sprintf("Invited %s to team %s as %s.", email, slug, role)
+		s.send(email, "You are invited to a factory team", fmt.Sprintf("%s invited you to team %s as %s. Sign in with this link within 15 minutes, then accept or decline in Notifications:\n\n%s\n",
+			v.User.Email, slug, access.RoleLabel(role), inviteURL))
 		if s.Mail == nil && v.User.Operator {
 			res["inviteLink"] = inviteURL
 		}
-	} else {
-		notice = fmt.Sprintf("Added %s to team %s as %s.", email, slug, role)
-		if prevRole != "" && prevRole != role {
-			notice = fmt.Sprintf("Updated %s on team %s from %s to %s.", email, slug, prevRole, role)
-		}
 	}
-	res["notice"] = notice
 	okJSON(w, res)
 }
 
@@ -444,11 +442,29 @@ func (s *Server) revokeTeamInvite(w http.ResponseWriter, r *http.Request, v view
 	}
 	slug := strings.TrimSpace(r.PathValue("team"))
 	email := access.Normalize(r.PostFormValue("email"))
-	if err := s.Access.RevokeTeamInvite(v.User, slug, email); err != nil {
-		s.denyAccessErr(w, err, "only a team admin can revoke invites")
+	if err := s.Access.RevokeTeamInvite(v.User, slug, email, r.PostFormValue("invite")); err != nil {
+		s.denyAccessErr(w, err, "only the sender can cancel this invitation")
 		return
 	}
-	okJSON(w, fields{"notice": fmt.Sprintf("Revoked the invite for %s to team %s.", email, slug)})
+	okJSON(w, fields{"notice": fmt.Sprintf("Cancelled the invitation for %s.", email)})
+}
+
+func (s *Server) respondTeamInvite(w http.ResponseWriter, r *http.Request, v viewer) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+	if err := r.ParseForm(); err != nil {
+		deny(w, http.StatusBadRequest, "could not read form")
+		return
+	}
+	action := r.PostFormValue("action")
+	if action != "accept" && action != "decline" {
+		deny(w, http.StatusBadRequest, "choose accept or decline")
+		return
+	}
+	if err := s.Access.RespondToTeamInvite(v.User, r.PathValue("team"), r.PostFormValue("invite"), action == "accept"); err != nil {
+		s.denyAccessErr(w, err, "only the recipient can answer this invitation")
+		return
+	}
+	okJSON(w)
 }
 
 func resolveInvitee(st access.State, raw string) (string, error) {

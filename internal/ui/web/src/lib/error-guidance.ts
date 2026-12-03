@@ -217,6 +217,10 @@ export function classifyError(raw: string, opts: ClassifyOptions = {}): ErrorGui
     }
   }
 
+  if (status === 503 && /database.*monthly plan quota/i.test(message)) {
+    return { category: "database-quota", title: "Database quota reached", summary: message, steps: [], canRetry: false, raw: message }
+  }
+
   if (
     status === 429 ||
     /agy|omp|claude|session ended|quota|rate limit|api key|not logged in|credential|unauthorized|token|model.*not|harness/i.test(message)
@@ -255,25 +259,23 @@ export function classifyError(raw: string, opts: ClassifyOptions = {}): ErrorGui
     return {
       category: "timeout",
       title: "The operation timed out",
-      summary: "The step took longer than the configured time limit.",
-      steps: [
-        "Check Technical details below to see where it stopped.",
-        "Try running the step again. On slower machines, an Operator can increase the timeout in environment settings.",
-      ],
+      summary: phase === "load" ? "The server took too long to load this page." : "The step took longer than the configured time limit.",
+      steps: phase === "load"
+        ? ["Try again. If it keeps failing, report the problem with the request reference."]
+        : ["Check Technical details below to see where it stopped.", "Try running the step again. On slower machines, an Operator can increase the timeout in environment settings."],
       canRetry: true,
       raw: message,
     }
   }
 
-  if ((status !== undefined && status >= 500) || /panic:|something went wrong|factory terminal says what/i.test(message)) {
+  if ((status !== undefined && status >= 500) || /panic:|something went wrong|could not finish this request/i.test(message)) {
     return {
       category: "server",
       title: "Factory server error",
-      summary: "An unexpected internal error occurred while running this step.",
-      steps: [
-        "Try the action again in a moment.",
-        "If it fails again, check Technical details below and inspect the `t12 ui` terminal output.",
-      ],
+      summary: phase === "load" ? "The factory hit an error loading this page." : "The factory hit an error running this step.",
+      steps: phase === "load"
+        ? ["Try again in a moment.", "If it keeps failing, use Report a problem to include the request details."]
+        : ["Try again in a moment."],
       canRetry: true,
       canReload: true,
       raw: message,

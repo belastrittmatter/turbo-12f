@@ -72,12 +72,26 @@ func (s *Server) startConversation(ctx context.Context, v viewer, sub turnSubmis
 	if err != nil {
 		return "", err
 	}
-	if sub.project == "" && !st.RunsSomewhere(v.User) {
-		return "", forbid(access.CantRunReason(st.BestRole(v.User)))
+	draftTeam := ""
+	if sub.project == "" && sub.team != "" {
+		if !st.TeamCaps(v.User, sub.team).Run {
+			return "", forbid("you need a role that can start conversations in this team")
+		}
+		draftTeam = sub.team
+	} else if sub.project == "" {
+		if !st.RunsSomewhere(v.User) {
+			return "", forbid(access.CantRunReason(st.BestRole(v.User)))
+		}
+		if teams := st.TeamsToBuildIn(v.User); len(teams) > 0 {
+			draftTeam = teams[0].Slug
+		}
 	}
 	target, err := s.resolveStartTarget(st, v, sub)
 	if err != nil {
 		return "", err
+	}
+	if target.projectDir != "" {
+		draftTeam = ""
 	}
 	fetchedIssues, singleIssueSnap, multiIssuesSnap, err := s.fetchStartIssues(sub.issues, target)
 	if err != nil {
@@ -111,6 +125,7 @@ func (s *Server) startConversation(ctx context.Context, v viewer, sub turnSubmis
 			First:         true,
 			By:            v.User.Email,
 			Project:       sub.project,
+			DraftTeam:     draftTeam,
 			ProjectType:   prodType,
 			Repository:    target.repoSlug,
 			DefaultBranch: defBranch,
@@ -128,6 +143,9 @@ func (s *Server) startConversation(ctx context.Context, v viewer, sub turnSubmis
 		return id, nil
 	}
 	args := append([]string{"ask", "--home", s.Home.Dir, "--by", v.User.Email}, target.args...)
+	if draftTeam != "" {
+		args = append(args, "--draft-team", draftTeam)
+	}
 	args, cleanup, err := s.stageStartInputs(id, sub, fetchedIssues, singleIssueSnap, multiIssuesSnap, args)
 	if err != nil {
 		return "", err

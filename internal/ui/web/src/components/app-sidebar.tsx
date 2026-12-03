@@ -107,6 +107,11 @@ export function AppSidebar({ user }: { user: SignedIn }) {
   const navigation = useNavigationType()
   const place = usePlace()
   const scope = useTeamScope()
+  const setActiveTeam = useApp((s) => s.setActiveTeam)
+  const draftTeam = place.kind === "draft" ? place.team : undefined
+  useEffect(() => {
+    if (draftTeam) setActiveTeam(draftTeam)
+  }, [draftTeam, setActiveTeam])
   const actions = useConversationActions()
   const [drill, setDrill] = useDrill(pathname, key, navigation)
   const model = useSidebarModel(place.kind === "project" ? place.name : "")

@@ -20,6 +20,7 @@ import (
 
 type reqAccess struct {
 	ID, Project string
+	DraftTeam   string
 	Role        string
 	Caps        access.Caps
 }
@@ -91,7 +92,14 @@ func (s *Server) accessTo(id string, v viewer) (reqAccess, error) {
 	if !access.IsAcceptor(v.User, opener) {
 		return reqAccess{}, errNoRequest
 	}
-	return reqAccess{ID: id, Caps: ownConversation}, nil
+	meta, err := s.state().Meta(s.ctx(), id)
+	if err != nil {
+		return reqAccess{}, err
+	}
+	if meta.Team != "" && !st.CanSeeTeam(v.User, meta.Team) {
+		return reqAccess{}, errNoRequest
+	}
+	return reqAccess{ID: id, DraftTeam: meta.Team, Caps: ownConversation}, nil
 }
 
 type projectInventory struct {

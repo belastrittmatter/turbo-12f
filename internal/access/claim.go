@@ -79,6 +79,9 @@ func (s Store) ClaimProject(by User, project, teamSlug string) (WorkspaceTeam, e
 			logged = append(logged, map[string]any{"by": email, "action": "create-team", "team": slug, "personal": true})
 		}
 		if owner, has := st.TeamOfProject(project); has && owner.Slug != wt.Slug {
+			if teamSlug != "" {
+				return nil, inputError(fmt.Sprintf("a project called %s already belongs to another team; choose another name", project))
+			}
 			if st.RoleIn(u, project) == "" {
 				return nil, fmt.Errorf("a project called %s already belongs to another team: %w", project, ErrDenied)
 			}

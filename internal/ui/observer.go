@@ -303,13 +303,14 @@ func (s *Server) observerPage(w http.ResponseWriter, r *http.Request, v viewer) 
 	listed := make(map[string]bool, len(homeEnts))
 	for _, e := range homeEnts {
 		listed[e.id] = true
-		if st.CanSee(v.User, inv.entryProject[e.id], e.opener) {
-			visible[e.id] = inv.entryProject[e.id]
+		project := inv.entryProject[e.id]
+		if st.CanSee(v.User, project, e.opener) && (project != "" || e.meta.Team == "" || st.CanSeeTeam(v.User, e.meta.Team)) {
+			visible[e.id] = project
 		}
 	}
 	if v.User.Operator {
 		for _, c := range convs {
-			if !listed[c.ID] {
+			if !listed[c.ID] && (c.Meta.Team == "" || st.CanSeeTeam(v.User, c.Meta.Team)) {
 				visible[c.ID] = ""
 			}
 		}

@@ -25,6 +25,7 @@ func Open(c *db.Client) Store { return Store{DB: c} }
 
 type ConvMeta struct {
 	Title    string
+	Team     string
 	Pinned   bool
 	Archived bool
 }
@@ -44,13 +45,13 @@ type Conversation struct {
 
 const convSelect = `
 SELECT c.request_id, c.last_seq, coalesce(extract(epoch FROM c.last_event_at) * 1e9, 0)::bigint,
-       coalesce(d.rev, 0), coalesce(extract(epoch FROM d.updated_at) * 1e9, 0)::bigint, c.pinned, c.archived, coalesce(c.doc->>'ui_title', '')
+       coalesce(d.rev, 0), coalesce(extract(epoch FROM d.updated_at) * 1e9, 0)::bigint, c.pinned, c.archived, coalesce(c.doc->>'ui_title', ''), c.team
 FROM conversations c
 LEFT JOIN documents d ON d.kind = 'context-state' AND d.key = c.request_id`
 
 func scanConversation(r db.Row) (Conversation, error) {
 	var c Conversation
-	err := r.Scan(&c.ID, &c.Stamp.Seq, &c.Stamp.ModNano, &c.Stamp.StateRev, &c.Stamp.StateAt, &c.Meta.Pinned, &c.Meta.Archived, &c.Meta.Title)
+	err := r.Scan(&c.ID, &c.Stamp.Seq, &c.Stamp.ModNano, &c.Stamp.StateRev, &c.Stamp.StateAt, &c.Meta.Pinned, &c.Meta.Archived, &c.Meta.Title, &c.Meta.Team)
 	return c, err
 }
 

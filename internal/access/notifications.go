@@ -7,9 +7,27 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
+type teamAcceptance struct {
+	To    string `json:"-"`
+	ID    string `json:"id"`
+	Team  string `json:"team"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+func putAcceptance(a teamAcceptance) db.Stmt {
+	return db.S(`INSERT INTO documents (kind, key, doc)
+VALUES ($1, $2, jsonb_build_object('accepted', jsonb_build_array($3::jsonb)))
+ON CONFLICT (kind, key) DO UPDATE SET
+  doc = documents.doc || jsonb_build_object('accepted', jsonb_path_query_array(
+    (EXCLUDED.doc->'accepted') || COALESCE(documents.doc->'accepted', '[]'::jsonb), '$[0 to 49]')),
+  rev = documents.rev + 1, updated_at = now()`, docNotifications, a.To, a)
+}
+
 type NotificationState struct {
 	Read      map[string]int64 `json:"read,omitempty"`
 	Dismissed map[string]int64 `json:"dismissed,omitempty"`
+	Accepted  []teamAcceptance `json:"accepted,omitempty"`
 }
 
 func (s Store) ReadNotifications(email string) (NotificationState, error) {
@@ -25,7 +43,8 @@ func (s Store) ReadNotifications(email string) (NotificationState, error) {
 		return NotificationState{}, err
 	}
 	var st NotificationState
-	return st, doc.Decode(&st)
+	err = doc.Decode(&st)
+	return st, err
 }
 
 func (s Store) UpdateNotifications(email string, fn func(*NotificationState)) error {

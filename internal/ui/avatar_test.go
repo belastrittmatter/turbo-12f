@@ -121,9 +121,7 @@ func TestATeamOwnerSetsTheTeamIconAndPeopleSharingATeamSeeEachOthersPictures(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.acc.InviteTeamMember(f.user(t, "ada@example.com"), wt.Slug, "kim@example.com", access.TeamDeveloper, access.InviteOptions{}); err != nil {
-		t.Fatal(err)
-	}
+	joinTeamForTest(t, f.acc, f.user(t, "ada@example.com"), wt.Slug, "kim@example.com", access.TeamDeveloper, access.InviteOptions{})
 	ada, kim, eve := viewerOf(f, t, "ada@example.com"), viewerOf(f, t, "kim@example.com"), viewerOf(f, t, "eve@example.com")
 	if rec := postForm(f.srv.setTeamIcon, "/api/t/"+wt.Slug+"/icon", kim, url.Values{"preset": {"podium"}}, map[string]string{"team": wt.Slug}); rec.Code != http.StatusForbidden {
 		t.Fatalf("a member changed the icon: %d", rec.Code)

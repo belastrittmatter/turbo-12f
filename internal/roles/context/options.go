@@ -54,6 +54,7 @@ type Options struct {
 	Profile         string
 	ProjectType     string
 	ProjectDir      string
+	DraftTeam       string
 	Repository      string
 	DefaultBranch   string
 	Source          string

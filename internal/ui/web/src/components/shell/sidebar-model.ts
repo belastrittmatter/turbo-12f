@@ -48,6 +48,7 @@ type Inputs = {
   own: readonly string[]
   unassigned: readonly string[]
   hasTeam: boolean
+  team?: string
   inbox: readonly InboxItem[]
 }
 
@@ -64,6 +65,7 @@ export function buildSidebarModel(input: Inputs): SidebarModel {
   for (const r of input.requests) {
     const head = input.heads[r.id]
     const project = head?.project && input.seen.includes(head.project) ? head.project : r.project || ""
+    if (!project && r.draftTeam !== input.team) continue
     const conv: SidebarConv = {
       id: r.id,
       title: head?.title || r.title,
@@ -115,6 +117,7 @@ export function useSidebarModel(include = ""): SidebarModel {
         own: include && !own.includes(include) && !unassigned.includes(include) ? [...own, include] : own,
         unassigned,
         hasTeam: current !== null,
+        team: current?.slug,
         inbox: home?.inbox ?? [],
       }),
     [home?.requests, home?.archivedRequests, home?.inbox, heads, seen, own, unassigned, current, include],

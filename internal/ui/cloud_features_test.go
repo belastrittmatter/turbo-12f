@@ -483,7 +483,7 @@ func TestCloudTeamEndpointsAndStagingSession(t *testing.T) {
 	if err := json.Unmarshal(tRec.Body.Bytes(), &tp); err != nil {
 		t.Fatal(err)
 	}
-	if tp.Name != "Commerce" || len(tp.Projects) != 1 || tp.Projects[0].Name != "storefront" || len(tp.Members) != 2 {
+	if tp.Name != "Commerce" || len(tp.Projects) != 1 || tp.Projects[0].Name != "storefront" || len(tp.Members) != 1 || len(tp.Invites) != 1 {
 		t.Fatalf("unexpected teamDetailPage: %+v", tp)
 	}
 
@@ -498,7 +498,7 @@ func TestCloudTeamEndpointsAndStagingSession(t *testing.T) {
 	if err := json.Unmarshal(paRec.Body.Bytes(), &pap); err != nil {
 		t.Fatal(err)
 	}
-	if pap.Team == nil || pap.Team.Slug != "commerce" || len(pap.TeamMembers) != 2 || !slices.ContainsFunc(pap.TeamMembers, func(m projectInheritedMemberView) bool { return m.Email == "member@example.com" }) {
+	if pap.Team == nil || pap.Team.Slug != "commerce" || len(pap.TeamMembers) != 1 {
 		t.Fatalf("expected team inheritance in projectAccessPage, got %+v", pap)
 	}
 }

@@ -136,9 +136,7 @@ func TestTheViewOfAProjectFollowsTheViewersRoleInTheOwningTeam(t *testing.T) {
 	s, ada, kim, lee := teamWithAdmin(t)
 	op := userOf(t, s, "op@example.com")
 	for email, role := range map[string]string{kim.Email: TeamClient, lee.Email: TeamPM} {
-		if _, _, err := s.InviteTeamMember(ada, "bakery", email, role, InviteOptions{}); err != nil {
-			t.Fatal(err)
-		}
+		joinTeam(t, s, ada, "bakery", email, role, InviteOptions{})
 	}
 	st := mustRead(t, s)
 	for _, c := range []struct {
@@ -183,9 +181,7 @@ func TestOnlyAnOwnerPicksTheClientRole(t *testing.T) {
 	if _, _, err := s.InviteTeamMember(ada, "bakery", kim.Email, "boss", InviteOptions{}); err == nil {
 		t.Fatal("an unknown role was accepted")
 	}
-	if _, _, err := s.InviteTeamMember(ada, "bakery", kim.Email, TeamClient, InviteOptions{}); err != nil {
-		t.Fatal(err)
-	}
+	joinTeam(t, s, ada, "bakery", kim.Email, TeamClient, InviteOptions{})
 	if err := s.SetTeamMemberRole(ada, "bakery", kim.Email, TeamDeveloper); err != nil {
 		t.Fatal(err)
 	}

@@ -68,10 +68,8 @@ func subjectOf(st access.State, v viewer, handle string) (access.User, bool) {
 
 func sharesTeam(st access.State, a, b string) bool {
 	for _, wt := range st.Workspaces {
-		if _, pa := wt.Invites[a]; wt.Members[a] != "" && !pa && wt.Members[b] != "" {
-			if _, pb := wt.Invites[b]; !pb {
-				return true
-			}
+		if wt.Members[a] != "" && wt.Members[b] != "" {
+			return true
 		}
 	}
 	return false
@@ -129,7 +127,7 @@ func (s *Server) personPage(w http.ResponseWriter, r *http.Request, v viewer) {
 		out.Email = subject.Email
 	}
 	for _, wt := range st.VisibleTeams(v.User) {
-		if _, pending := wt.Invites[subject.Email]; wt.Members[subject.Email] != "" && !pending {
+		if wt.Members[subject.Email] != "" {
 			out.Teams = append(out.Teams, personTeam{Slug: wt.Slug, Name: wt.Name, Icon: wt.Icon, Role: wt.Members[subject.Email]})
 		}
 	}
@@ -219,9 +217,6 @@ func (s *Server) teamActivityPage(w http.ResponseWriter, r *http.Request, v view
 	}
 	var idents []string
 	for email := range wt.Members {
-		if _, pending := wt.Invites[email]; pending {
-			continue
-		}
 		if u, ok := userOf(st, email); ok {
 			for _, id := range activityIdents(st, u) {
 				if !slices.Contains(idents, id) {

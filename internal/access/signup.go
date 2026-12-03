@@ -138,7 +138,6 @@ func (s Store) SignInGitHub(id GitHubIdentity, opts SignUpOptions) (sessionID st
 			return nil, err
 		}
 		sessionID = sid
-		st.clearInvites(st.Users[i].Email)
 		st.Sessions[hash(sid)] = session{Email: st.Users[i].Email, Expires: unix(now.Add(SessionTTL))}
 		return append(logged, map[string]any{"by": st.Users[i].Email, "action": "signed-in", "via": "github"}), nil
 	})

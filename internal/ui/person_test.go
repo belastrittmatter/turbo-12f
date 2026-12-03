@@ -39,9 +39,7 @@ func newActivityWorld(t *testing.T) *activityWorld {
 		t.Fatal(err)
 	}
 	for _, m := range []struct{ team, email string }{{shop.Slug, "ada@example.com"}, {shop.Slug, "kim@example.com"}, {vault.Slug, "ada@example.com"}} {
-		if _, _, err := w.acc.InviteTeamMember(w.op, m.team, m.email, access.TeamDeveloper, access.InviteOptions{}); err != nil {
-			t.Fatal(err)
-		}
+		joinTeamForTest(t, w.acc, w.op, m.team, m.email, access.TeamDeveloper, access.InviteOptions{})
 	}
 	for project, team := range map[string]string{"shop": shop.Slug, "vault": vault.Slug} {
 		if _, err := w.srv.Home.DB.Exec(w.srv.ctx(), `INSERT INTO projects (name, repository) VALUES ($1, $2)`, project, "acme/"+project); err != nil {

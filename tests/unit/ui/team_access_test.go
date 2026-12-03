@@ -19,6 +19,24 @@ type teamRequests struct {
 	}
 }
 
+func (a *app) acceptTeamInvitation(team, email, sender, recipient string) {
+	a.t.Helper()
+	base := "/api/t/" + team
+	page := decode[struct {
+		Invites []struct{ Email, Invite string }
+	}](a.t, a.get(base, sender))
+	for _, inv := range page.Invites {
+		if inv.Email == email {
+			rec := a.post(base+"/invites/respond", url.Values{"action": {"accept"}, "invite": {inv.Invite}}, recipient)
+			if rec.Code != http.StatusOK {
+				a.t.Fatalf("accept invitation for %s: %d %s", email, rec.Code, rec.Body)
+			}
+			return
+		}
+	}
+	a.t.Fatalf("no invitation for %s", email)
+}
+
 // A person who opens a team they are not on gets a request page with a check code; the team's admin sees the same
 // code on the team page and in the notifications, and answers with a role.
 func TestAskingATeamForAccessShowsAdminsTheCodeAndTheyAnswerIt(t *testing.T) {
@@ -133,6 +151,7 @@ func TestTheViewOfAProjectFollowsTheRoleInTheOwningTeam(t *testing.T) {
 	if rec := a.post("/api/t/bakery/members/invite", url.Values{"email": {"kim@example.com"}, "role": {"client"}}, ada); rec.Code != http.StatusOK {
 		t.Fatalf("invite as client: %d %s", rec.Code, rec.Body.String())
 	}
+	a.acceptTeamInvitation("bakery", "kim@example.com", ada, kim)
 	if rec := a.post("/api/t/bakery/members/invite", url.Values{"email": {"kim@example.com"}, "role": {"boss"}}, ada); rec.Code != http.StatusBadRequest {
 		t.Fatalf("an unknown role: %d", rec.Code)
 	}
@@ -188,6 +207,8 @@ func TestAClientIsRefusedTheFactorysOwnProjectPages(t *testing.T) {
 	}
 	a.post("/api/t/bakery/members/invite", url.Values{"email": {"kim@example.com"}, "role": {"client"}}, ada)
 	a.post("/api/t/bakery/members/invite", url.Values{"email": {"lee@example.com"}, "role": {"pm"}}, ada)
+	a.acceptTeamInvitation("bakery", "kim@example.com", ada, kim)
+	a.acceptTeamInvitation("bakery", "lee@example.com", ada, lee)
 
 	gets := []string{"ci", "logs", "env", "storage", "usage", "metrics", "preferences", "access"}
 	for _, page := range gets {

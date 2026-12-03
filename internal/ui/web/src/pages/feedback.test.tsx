@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 import { api } from "@/api/client"
 import type { FeedbackItem, FeedbackPage } from "@/api/types"
 import { resetAppStore } from "@/lib/store"
-import { operatorUser, setupShellTestEnv, teardownShellTestEnv } from "@/lib/test-utils"
+import { jsonResponse, operatorUser, setupShellTestEnv, stubFetch, teardownShellTestEnv } from "@/lib/test-utils"
 import { FeedbackPageView } from "@/pages/feedback"
 
 const original = Object.getOwnPropertyDescriptor(navigator, "clipboard")
@@ -84,6 +84,23 @@ test("an empty status says so in one line", async () => {
   vi.spyOn(api, "get").mockResolvedValue(page("new", []))
   show()
   expect(await screen.findByText("Nothing new.")).toBeTruthy()
+})
+
+test("page errors show a safe cause and a reference, without the request query", async () => {
+  vi.stubGlobal("fetch", stubFetch(() => jsonResponse({
+    error: "the factory could not finish this request",
+    detail: "A stored file referenced by this page is missing.",
+    ref: "sample-request-ref",
+  }, 500)))
+  show()
+  expect(await screen.findByText("Factory server error")).toBeTruthy()
+  const summary = screen.getByText("Technical details")
+  fireEvent.click(summary)
+  const details = summary.parentElement?.querySelector("pre")?.textContent
+  expect(details).toContain("GET /api/feedback → 500")
+  expect(details).toContain("Reference: sample-request-ref")
+  expect(details).toContain("Cause: A stored file referenced by this page is missing.")
+  expect(details).not.toContain("?status=")
 })
 
 test("Copy as issue puts the report on the clipboard as Markdown", async () => {

@@ -1,6 +1,7 @@
 package access
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -44,6 +45,11 @@ func importStmts(e *importer.Env, st State) []db.Stmt {
 		}
 	}
 	for _, wt := range st.Workspaces {
+		for email, inv := range wt.Invites {
+			inv.Role = LegacyRole(cmp.Or(inv.Role, wt.Members[email]))
+			wt.Invites[email] = inv
+			delete(wt.Members, email)
+		}
 		for email, role := range wt.Members {
 			wt.Members[email] = LegacyRole(role)
 		}

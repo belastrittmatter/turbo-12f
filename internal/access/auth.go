@@ -117,7 +117,6 @@ func (s Store) Redeem(link, email, password string) (sessionID string, u User, e
 			return nil, err
 		}
 		sessionID = id
-		st.clearInvites(u.Email)
 		st.Sessions[hash(id)] = session{Email: u.Email, Expires: unix(s.now().Add(SessionTTL))}
 		return append(logged, map[string]any{"by": u.Email, "action": "signed-in", "via": t.Purpose}), nil
 	})
@@ -149,7 +148,6 @@ func (s Store) SignInPassword(email, password string) (sessionID string, u User,
 		}
 		sessionID = id
 		u = st.Users[i]
-		st.clearInvites(u.Email)
 		st.Sessions[hash(id)] = session{Email: u.Email, Expires: unix(s.now().Add(SessionTTL))}
 		return []map[string]any{{"by": u.Email, "action": "signed-in", "via": "password"}}, nil
 	})
@@ -186,7 +184,6 @@ func (s Store) SignInTailscale(login string) (sessionID string, u User, ok bool,
 		sessionID = id
 		u = st.Users[i]
 		ok = true
-		st.clearInvites(u.Email)
 		st.Sessions[hash(id)] = session{Email: u.Email, Expires: unix(s.now().Add(SessionTTL))}
 		return []map[string]any{{"by": u.Email, "action": "signed-in", "via": "tailscale", "login": login}}, nil
 	})

@@ -111,11 +111,10 @@ function ProjectRows({ d, detailed, busy, onRemove }: { d: TeamPage; detailed: b
 }
 
 function Members({ d }: { d: TeamPage }) {
-  const active = d.members.filter((m) => !m.pending)
-  const invited = d.members.length - active.length
-  const shown = active.slice(0, 6)
+  const invited = d.invites?.length ?? 0
+  const shown = d.members.slice(0, 6)
   return (
-    <Tile id="team-people" title="People" meta={active.length} to={`/t/${encodeURIComponent(d.slug)}/people`}>
+    <Tile id="team-people" title="People" meta={d.members.length} to={`/t/${encodeURIComponent(d.slug)}/people`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <ul aria-label="Members" className="flex -space-x-2">
           {shown.map((m) => (

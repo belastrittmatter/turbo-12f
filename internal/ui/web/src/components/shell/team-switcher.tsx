@@ -1,9 +1,10 @@
 import { Buildings, Check, CaretUpDown, Plus } from "@phosphor-icons/react"
 import { useState } from "react"
-import { useNavigate } from "react-router"
+import { useLocation, useNavigate } from "react-router"
 
 import { TeamIcon } from "@/components/avatar"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/optics/dropdown-menu"
+import { parseNavPath } from "@/lib/nav-context"
 import { useApp } from "@/lib/store"
 import { useTeamScope } from "@/lib/team-scope"
 import { cn } from "@/lib/utils"
@@ -14,6 +15,7 @@ const trigger =
 
 export function TeamSwitcher({ onNavigate }: { onNavigate: () => void }) {
   const navigate = useNavigate()
+  const { pathname, search, hash } = useLocation()
   const setActiveTeam = useApp((s) => s.setActiveTeam)
   const { teams, current } = useTeamScope()
   const [createOpen, setCreateOpen] = useState(false)
@@ -37,9 +39,14 @@ export function TeamSwitcher({ onNavigate }: { onNavigate: () => void }) {
               <DropdownMenuItem
                 key={t.slug}
                 onClick={() => {
-                  setActiveTeam(t.slug)
                   onNavigate()
-                  navigate(`/t/${encodeURIComponent(t.slug)}`)
+                  if (t.slug === current.slug) return
+                  setActiveTeam(t.slug)
+                  if (parseNavPath(pathname).kind === "conversation") {
+                    navigate("/")
+                  } else if (/^\/t\/[^/]+/.test(pathname)) {
+                    navigate({ pathname: pathname.replace(/^\/t\/[^/]+/, `/t/${encodeURIComponent(t.slug)}`), search, hash })
+                  }
                 }}
               >
                 <span className="flex flex-1 items-center justify-between gap-2">

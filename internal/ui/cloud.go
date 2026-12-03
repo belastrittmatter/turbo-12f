@@ -31,6 +31,7 @@ type CloudAskInput struct {
 	First         bool
 	By            string
 	Project       string
+	DraftTeam     string
 	ProjectType   string
 	Repository    string
 	DefaultBranch string

@@ -2,7 +2,7 @@ import { EnvelopeSimple, UserPlus } from "@phosphor-icons/react"
 import { useState, type FormEvent, type ReactNode } from "react"
 
 import { api } from "@/api/client"
-import type { KnownContact, TeamMemberView, TeamPage, TeamRole } from "@/api/types"
+import type { KnownContact, TeamInvite, TeamMemberView, TeamPage, TeamRole } from "@/api/types"
 import { MemberActions } from "@/components/account/team/member-actions"
 import { agoInWords, PersonRow } from "@/components/account/team/person-row"
 import { TeamRequests } from "@/components/account/team/requests"
@@ -54,7 +54,7 @@ function RoleSelect({ value, label, labelledBy, disabled, onChange, className }:
 
 function InviteForm({ d, busy, setBusy, onInvited, email, setEmail, mailHint }: { d: TeamPage; busy: boolean; setBusy: (b: boolean) => void; onInvited: () => void; email: string; setEmail: (v: string) => void; mailHint: ReactNode }) {
   const [role, setRole] = useState<TeamRole>("developer")
-  const [link, setLink] = useState<{ email: string; url: string } | null>(null)
+  const [link, setLink] = useState<{ invite: string; email: string; url: string } | null>(null)
   const contacts: KnownContact[] = d.knownContacts ?? []
 
   const invite = async (e: FormEvent) => {
@@ -63,10 +63,10 @@ function InviteForm({ d, busy, setBusy, onInvited, email, setEmail, mailHint }: 
     if (!invitee) return
     setBusy(true)
     try {
-      const res = await api.post<{ notice?: string; inviteLink?: string }>(`/api/t/${encodeURIComponent(d.slug)}/members/invite`, { email: invitee, role })
+      const res = await api.post<{ email: string; invite: string; notice?: string; inviteLink?: string }>(`/api/t/${encodeURIComponent(d.slug)}/members/invite`, { email: invitee, role })
       toast.success(res.notice ?? "Invited.")
       setEmail("")
-      setLink(res.inviteLink ? { email: invitee, url: res.inviteLink } : null)
+      setLink(res.inviteLink ? { invite: res.invite, email: res.email, url: res.inviteLink } : null)
       onInvited()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not invite that person.")
@@ -91,7 +91,7 @@ function InviteForm({ d, busy, setBusy, onInvited, email, setEmail, mailHint }: 
         </Button>
       </form>
       {mailHint}
-      {link && (
+      {link && d.invites?.some((i) => i.invite === link.invite) && (
         <div className="bg-muted/40 flex items-center gap-2 rounded-lg border p-2 text-xs">
           <span className="text-muted-foreground shrink-0">Invite link for {link.email}</span>
           <span className="min-w-0 flex-1 font-mono break-all">{link.url}</span>
@@ -135,7 +135,7 @@ function MemberRow({ m, d, self, busy, run }: { m: TeamMemberView; d: TeamPage; 
   )
 }
 
-function InvitedRow({ m, d, busy, run }: { m: TeamMemberView; d: TeamPage; busy: boolean; run: RunAction }) {
+function InvitedRow({ m, slug, busy, run }: { m: TeamInvite; slug: string; busy: boolean; run: RunAction }) {
   return (
     <PersonRow
       avatar={
@@ -146,18 +146,17 @@ function InvitedRow({ m, d, busy, run }: { m: TeamMemberView; d: TeamPage; busy:
       trailing={
         <>
           <RoleChip role={m.role} />
-          {d.canManage && (
+          {m.canCancel && (
             <Confirm
               trigger={
                 <Button type="button" variant="ghost" size="sm" disabled={busy}>
-                  Revoke invite
+                  Cancel invite
                 </Button>
               }
-              title={`Revoke the invite for ${m.email}?`}
-              description="They are removed from this team and the sign-in link stops working."
-              confirmLabel="Revoke"
-              destructive
-              onConfirm={() => run(`/api/t/${encodeURIComponent(d.slug)}/invites/revoke`, { email: m.email })}
+              title={`Cancel the invitation for ${m.email}?`}
+              description="They will no longer be able to accept this invitation."
+              confirmLabel="Cancel invitation"
+              onConfirm={() => run(`/api/t/${encodeURIComponent(slug)}/invites/revoke`, { email: m.email, invite: m.invite })}
             />
           )}
         </>
@@ -166,15 +165,11 @@ function InvitedRow({ m, d, busy, run }: { m: TeamMemberView; d: TeamPage; busy:
       <div className="truncate text-sm font-medium">{m.email}</div>
       <div className="text-muted-foreground flex min-w-0 items-center gap-x-2 text-xs">
         <span className="inline-flex shrink-0 items-center gap-1.5">
-          <StatusDot tone="neutral" /> Invited
+          <StatusDot tone="neutral" /> Pending
         </span>
-        {m.pending && (
-          <Tip label={formatTime(m.pending.created)}>
-            <span className="truncate">
-              by {m.pending.by} · {agoInWords(m.pending.created)}
-            </span>
-          </Tip>
-        )}
+        <Tip label={formatTime(m.created)}>
+          <span className="truncate">by {m.by} · {agoInWords(m.created)}</span>
+        </Tip>
       </div>
     </PersonRow>
   )
@@ -204,8 +199,7 @@ export function TeamPeople({ d, syncAfterMutation }: { d: TeamPage; syncAfterMut
   const [inviting, setInviting] = useState(false)
   const busy = acting || inviting
 
-  const active = d.members.filter((m) => !m.pending)
-  const invited = d.members.filter((m) => m.pending)
+  const invited = d.invites ?? []
 
   return (
     <div className="space-y-6">
@@ -221,17 +215,22 @@ export function TeamPeople({ d, syncAfterMutation }: { d: TeamPage; syncAfterMut
               onInvited={refetchAll}
               email={inviteEmail}
               setEmail={setInviteEmail}
-              mailHint={!d.mail && !isOperator ? <p className="text-muted-foreground text-xs text-pretty">This factory sends no mail: only people with an account can be added.</p> : null}
+              mailHint={<p className="text-muted-foreground text-xs text-pretty">{!d.mail && !isOperator ? "Invite someone who already has an account. They can respond in Notifications." : "People can accept or decline in Notifications."}</p>}
             />
           )}
 
-          <Tile id="team-members" title="Members" meta={invited.length > 0 ? `${active.length} · ${invited.length} invited` : active.length}>
+          {invited.length > 0 && (
+            <Tile id="team-invitations" title="Invitations" meta={invited.length}>
+              <ul aria-label="Pending invitations" className="-mx-4 -mb-4 divide-y border-t">
+                {invited.map((m) => <InvitedRow key={m.invite} m={m} slug={d.slug} busy={busy} run={run} />)}
+              </ul>
+            </Tile>
+          )}
+
+          <Tile id="team-members" title="Members" meta={d.members.length}>
             <ul aria-label="People" className="-mx-4 -mb-4 divide-y border-t">
-              {active.map((m) => (
+              {d.members.map((m) => (
                 <MemberRow key={m.email} m={m} d={d} self={m.email === self} busy={busy} run={run} />
-              ))}
-              {invited.map((m) => (
-                <InvitedRow key={m.email} m={m} d={d} busy={busy} run={run} />
               ))}
             </ul>
           </Tile>

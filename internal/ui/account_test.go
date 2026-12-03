@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,6 +72,17 @@ func errorOf(t *testing.T, rec *httptest.ResponseRecorder) string {
 	return body.Error
 }
 
+func joinTeamForTest(t *testing.T, store access.Store, sender access.User, team, email, role string, opts access.InviteOptions) {
+	t.Helper()
+	_, invite, err := store.InviteTeamMember(sender, team, email, role, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RespondToTeamInvite(access.User{Email: email}, team, invite.ID, true); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDeleteAccountEndpointConfirmsAndRefusesLastOwner(t *testing.T) {
 	f := newAccountFixture(t)
 	wt, err := f.acc.CreateTeam(f.op, "", "Studio", "")
@@ -78,9 +90,7 @@ func TestDeleteAccountEndpointConfirmsAndRefusesLastOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range []string{"lead@example.com", "dev@example.com"} {
-		if _, _, err := f.acc.InviteTeamMember(f.op, wt.Slug, e, access.TeamDeveloper, access.InviteOptions{Password: "member-pass-123"}); err != nil {
-			t.Fatal(err)
-		}
+		joinTeamForTest(t, f.acc, f.op, wt.Slug, e, access.TeamDeveloper, access.InviteOptions{Password: "member-pass-123"})
 	}
 	if err := f.acc.SetTeamMemberRole(f.op, wt.Slug, "lead@example.com", access.TeamAdmin); err != nil {
 		t.Fatal(err)
@@ -144,9 +154,7 @@ func TestTeamPeopleEndpointsRemoveRevokeAndInviteByHandle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.acc.InviteTeamMember(f.op, wt.Slug, "ada@example.com", access.TeamDeveloper, access.InviteOptions{Password: "member-pass-123"}); err != nil {
-		t.Fatal(err)
-	}
+	joinTeamForTest(t, f.acc, f.op, wt.Slug, "ada@example.com", access.TeamDeveloper, access.InviteOptions{Password: "member-pass-123"})
 	if err := f.acc.SetHandle(f.user(t, "ada@example.com"), "ada"); err != nil {
 		t.Fatal(err)
 	}
@@ -182,29 +190,46 @@ func TestTeamPeopleEndpointsRemoveRevokeAndInviteByHandle(t *testing.T) {
 	if err := json.Unmarshal(detail.Body.Bytes(), &tp); err != nil {
 		t.Fatalf("detail: %s", detail.Body.String())
 	}
-	pending := 0
-	for _, m := range tp.Members {
-		if m.Pending != nil {
-			pending++
-			if m.Email != "new@example.com" || m.Pending.By != "op@example.com" {
-				t.Fatalf("unexpected pending member %+v", m)
-			}
+	if len(tp.Members) != 1 || len(tp.Invites) != 2 {
+		t.Fatalf("pending invitations must not be members: %+v", tp)
+	}
+	invites := map[string]string{}
+	for _, inv := range tp.Invites {
+		if !inv.CanCancel || inv.By != f.op.Email || inv.Invite == "" {
+			t.Fatalf("sender cannot cancel their invitation: %+v", inv)
 		}
-		if m.Email == "ada@example.com" && m.Handle != "ada" {
-			t.Fatalf("handle missing on member %+v", m)
-		}
+		invites[inv.Email] = inv.Invite
 	}
-	if pending != 1 {
-		t.Fatalf("pending members = %d, want 1: %+v", pending, tp.Members)
+	ada := viewer{User: f.user(t, "ada@example.com")}
+	state, err := f.acc.Read()
+	if err != nil || state.CanSeeTeam(ada.User, other.Slug) {
+		t.Fatalf("pending recipient has team access or read failed: %v", err)
 	}
-
-	rec = postForm(f.srv.revokeTeamInvite, "/api/t/other/invites/revoke", v, url.Values{"email": {"ada@example.com"}}, slug)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("revoking an accepted member = %d %s, want 400", rec.Code, rec.Body.String())
+	incoming := teamNotifications(state, ada.User, access.NotificationState{})
+	if len(incoming) != 1 || incoming[0].Kind != "team-invite" || incoming[0].Invite != invites[ada.User.Email] {
+		t.Fatalf("recipient's notifications: %+v", incoming)
 	}
-	rec = postForm(f.srv.revokeTeamInvite, "/api/t/other/invites/revoke", v, url.Values{"email": {"new@example.com"}}, slug)
+	response := url.Values{"action": {"accept"}, "invite": {invites[ada.User.Email]}}
+	rec = postForm(f.srv.respondTeamInvite, "/api/t/other/invites/respond", v, response, slug)
+	if rec.Code == http.StatusOK {
+		t.Fatalf("sender could accept someone else's invitation: %s", rec.Body)
+	}
+	rec = postForm(f.srv.respondTeamInvite, "/api/t/other/invites/respond", ada, response, slug)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("revoke = %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("accept = %d %s", rec.Code, rec.Body)
+	}
+	notes, err := f.acc.ReadNotifications(v.User.Email)
+	state, stateErr := f.acc.Read()
+	if err != nil || stateErr != nil || state.TeamRole(ada.User, other.Slug) != access.TeamPM {
+		t.Fatalf("accepted membership or receipt missing: %v, %v", err, stateErr)
+	}
+	sent := teamNotifications(state, v.User, notes)
+	if !slices.ContainsFunc(sent, func(n notificationItem) bool { return n.Kind == "team-invite-accepted" && n.Team == other.Slug && !n.Read }) {
+		t.Fatalf("sender's notifications: %+v", sent)
+	}
+	rec = postForm(f.srv.revokeTeamInvite, "/api/t/other/invites/revoke", v, url.Values{"email": {"new@example.com"}, "invite": {invites["new@example.com"]}}, slug)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("cancel = %d %s", rec.Code, rec.Body)
 	}
 	rec = postForm(f.srv.removeTeamMember, "/api/t/other/members/remove", v, url.Values{"email": {"ada@example.com"}}, slug)
 	if rec.Code != http.StatusOK {

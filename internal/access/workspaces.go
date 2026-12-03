@@ -2,6 +2,7 @@ package access
 
 import (
 	"cmp"
+	"crypto/rand"
 	"fmt"
 	"regexp"
 	"slices"
@@ -21,6 +22,8 @@ type WorkspaceTeam struct {
 }
 
 type TeamInvite struct {
+	ID      string  `json:"id"`
+	Role    string  `json:"role"`
 	By      string  `json:"by"`
 	Created float64 `json:"created"`
 }
@@ -187,34 +190,35 @@ func (s Store) DeleteTeam(by User, slug string) error {
 	})
 }
 
-func (s Store) InviteTeamMember(by User, teamSlug, email, role string, opts InviteOptions) (link, prevRole string, err error) {
+func (s Store) InviteTeamMember(by User, teamSlug, email, role string, opts InviteOptions) (link string, invite TeamInvite, err error) {
 	teamSlug = strings.TrimSpace(teamSlug)
 	email = Normalize(email)
 	role = cmp.Or(strings.TrimSpace(role), TeamDeveloper)
 	tailscale := Normalize(opts.Tailscale)
 	if teamSlug == "" {
-		return "", "", inputError("select a team")
+		return "", TeamInvite{}, inputError("select a team")
 	}
 	if !validEmail(email) {
-		return "", "", fmt.Errorf("%q is %w", email, ErrBadEmail)
+		return "", TeamInvite{}, fmt.Errorf("%q is %w", email, ErrBadEmail)
 	}
 	if !validTeamRole(role) {
-		return "", "", inputError(fmt.Sprintf("team role %q must be %s", role, teamRoleList))
+		return "", TeamInvite{}, inputError(fmt.Sprintf("team role %q must be %s", role, teamRoleList))
 	}
 	if tailscale != "" && !validTailscaleLogin(tailscale) {
-		return "", "", fmt.Errorf("%q is %w", tailscale, ErrBadTailscale)
+		return "", TeamInvite{}, fmt.Errorf("%q is %w", tailscale, ErrBadTailscale)
 	}
 	var pwHash string
 	if opts.Password != "" {
 		if err = ValidatePassword(opts.Password); err != nil {
-			return "", "", err
+			return "", TeamInvite{}, err
 		}
 		if pwHash, err = HashPassword(opts.Password); err != nil {
-			return "", "", err
+			return "", TeamInvite{}, err
 		}
 	}
+	invite = TeamInvite{ID: rand.Text(), Role: role, By: Normalize(by.Email), Created: unix(s.now())}
 	err = s.update(func(st *State) ([]map[string]any, error) {
-		link, prevRole = "", ""
+		link = ""
 		if !st.CanManageTeam(by, teamSlug) {
 			return nil, ErrDenied
 		}
@@ -222,11 +226,17 @@ func (s Store) InviteTeamMember(by User, teamSlug, email, role string, opts Invi
 		if !ok {
 			return nil, inputError(fmt.Sprintf("team %q not found", teamSlug))
 		}
+		if wt.Members[email] != "" {
+			return nil, inputError("this person is already a team member; change their role in Members")
+		}
+		if _, pending := wt.Invites[email]; pending {
+			return nil, inputError("this person already has a pending invitation")
+		}
 		isOp := st.IsOperator(by.Email)
 		if (pwHash != "" || tailscale != "") && !isOp {
 			return nil, ErrDenied
 		}
-		idx, exists := st.user(email)
+		_, exists := st.user(email)
 		if !exists {
 			if !isOp && !opts.AllowCreate {
 				return nil, fmt.Errorf("only an Operator can create an account for %s: %w", email, ErrDenied)
@@ -234,24 +244,18 @@ func (s Store) InviteTeamMember(by User, teamSlug, email, role string, opts Invi
 			if err := st.addUser(User{Email: email, Created: unix(s.now()), PasswordHash: pwHash}); err != nil {
 				return nil, err
 			}
-		} else {
-			if pwHash != "" && st.Users[idx].PasswordHash != "" {
-				return nil, inputError(fmt.Sprintf("%s already has a password", email))
-			}
-			if pwHash != "" {
-				st.Users[idx].PasswordHash = pwHash
-			}
+		} else if pwHash != "" || tailscale != "" {
+			return nil, inputError("this person already has an account; invite them without sign-in settings")
 		}
 		if tailscale != "" {
 			if err := setTailscale(st, email, tailscale); err != nil {
 				return nil, err
 			}
 		}
-		if wt.Members == nil {
-			wt.Members = map[string]string{}
+		if wt.Invites == nil {
+			wt.Invites = map[string]TeamInvite{}
 		}
-		prevRole = wt.Members[email]
-		wt.Members[email] = role
+		wt.Invites[email] = invite
 		st.Workspaces[teamSlug] = wt
 		delete(st.Requests[teamSlug], email)
 		if !exists {
@@ -260,15 +264,14 @@ func (s Store) InviteTeamMember(by User, teamSlug, email, role string, opts Invi
 			if lerr != nil {
 				return nil, lerr
 			}
-			if wt.Invites == nil {
-				wt.Invites = map[string]TeamInvite{}
-			}
-			wt.Invites[email] = TeamInvite{By: Normalize(by.Email), Created: unix(s.now())}
-			st.Workspaces[teamSlug] = wt
+			key := hash(link)
+			t := st.Tokens[key]
+			t.Payload = invite.ID
+			st.Tokens[key] = t
 		}
 		return []map[string]any{{"by": by.Email, "action": "invite-team-member", "team": teamSlug, "email": email, "role": role}}, nil
 	})
-	return link, prevRole, err
+	return link, invite, err
 }
 
 func (s Store) SetTeamMemberRole(by User, teamSlug, email, role string) error {

@@ -40,7 +40,7 @@ export function ProjectsPageView() {
       />
       <Loaded page={page} skeleton={<PageSkeleton rows={4} />}>
         {(d) => {
-          const requests = d.requests.filter((r) => !r.project || inScope.has(r.project))
+          const requests = d.requests.filter((r) => r.project ? inScope.has(r.project) : r.draftTeam === scope.current?.slug)
           const keep = new Set(requests.map((r) => r.id))
           const lists = readHome({ requests, inbox: d.inbox.filter((i) => keep.has(i.request)) })
           const rows = readProjectRows(lists, { requests, projectStats: d.projectStats }, names)

@@ -5,16 +5,44 @@ export function abortError(): DOMException {
   return new DOMException("The operation was aborted.", "AbortError")
 }
 
+type ErrorTrace = {
+  method: "GET" | "POST"
+  path: string
+  detail?: string
+  ref?: string
+  at: string
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly fields?: Record<string, string>
+  readonly trace?: ErrorTrace
 
-  constructor(status: number, message: string, fields?: Record<string, string>) {
+  constructor(status: number, message: string, fields?: Record<string, string>, trace?: ErrorTrace) {
     super(message)
     this.name = "ApiError"
     this.status = status
     this.fields = fields
+    this.trace = trace
   }
+}
+
+/** Diagnostic context safe to show on the page and attach to a problem report. */
+export function errorReport(error: ApiError): string {
+  const t = error.trace
+  if (!t) return ""
+  const lines = [`${t.method} ${t.path} → ${error.status || "no response"}`]
+  if (t.ref) lines.push(`Reference: ${t.ref}`)
+  lines.push(`Time: ${t.at}`)
+  if (t.detail) lines.push(`Cause: ${t.detail}`)
+  else if (error.message) lines.push(`Message: ${error.message}`)
+  return lines.join("\n")
+}
+
+function field(payload: unknown, key: string): string | undefined {
+  if (typeof payload !== "object" || payload === null || !(key in payload)) return undefined
+  const v = (payload as Record<string, unknown>)[key]
+  return typeof v === "string" && v !== "" ? v : undefined
 }
 
 const fallback = "Something went wrong. Try again."
@@ -26,15 +54,16 @@ const REMEMBERED_MAX = 64
 
 async function send<T>(method: "GET" | "POST", path: string, init: RequestInit): Promise<T> {
   let res: Response
+  let text: string
+  const trace = () => ({ method, path: path.split(/[?#]/, 1)[0] ?? path, at: new Date().toISOString() })
   try {
     res = await fetch(path, { ...init, method, credentials: "same-origin", headers: { ...init.headers, Accept: "application/json" } })
+    text = await res.text()
     if (init.signal?.aborted) throw abortError()
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err
-    throw new ApiError(0, "The factory could not be reached. Check the connection and try again.")
+    throw new ApiError(0, "The factory could not be reached. Check the connection and try again.", undefined, trace())
   }
-  const text = await res.text()
-  if (init.signal?.aborted) throw abortError()
   let payload: unknown = null
   if (text) {
     try {
@@ -50,7 +79,7 @@ async function send<T>(method: "GET" | "POST", path: string, init: RequestInit):
     if (remembered.size > REMEMBERED_MAX) remembered.delete(remembered.keys().next().value as string)
   }
   if (!res.ok) {
-    const message = typeof payload === "object" && payload !== null && "error" in payload && typeof payload.error === "string" ? payload.error : fallback
+    const message = field(payload, "error") ?? fallback
     const fields: Record<string, string> = {}
     if (typeof payload === "object" && payload !== null && "fields" in payload && typeof payload.fields === "object" && payload.fields !== null) {
       for (const [k, v] of Object.entries(payload.fields)) {
@@ -62,7 +91,11 @@ async function send<T>(method: "GET" | "POST", path: string, init: RequestInit):
       const { session, setSession } = useApp.getState()
       if (session?.signedIn) setSession({ signedIn: false, mail: session.mail })
     }
-    throw new ApiError(res.status, message, Object.keys(fields).length > 0 ? fields : undefined)
+    throw new ApiError(res.status, message, Object.keys(fields).length > 0 ? fields : undefined, {
+      ...trace(),
+      detail: field(payload, "detail"),
+      ref: field(payload, "ref") ?? res.headers.get("x-vercel-id") ?? undefined,
+    })
   }
   return payload as T
 }

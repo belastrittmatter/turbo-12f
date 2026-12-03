@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"cmp"
+	"context"
+	"crypto/rand"
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
@@ -228,6 +231,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/t/{team}/members/role", s.signedIn(s.setTeamMemberRole))
 	mux.HandleFunc("POST /api/t/{team}/members/remove", s.signedIn(s.removeTeamMember))
 	mux.HandleFunc("POST /api/t/{team}/invites/revoke", s.signedIn(s.revokeTeamInvite))
+	mux.HandleFunc("POST /api/t/{team}/invites/respond", s.signedIn(s.respondTeamInvite))
 	mux.HandleFunc("GET /api/t/{team}/request", s.signedIn(s.teamRequestPage))
 	mux.HandleFunc("POST /api/t/{team}/request", s.signedIn(s.requestTeamAccess))
 	mux.HandleFunc("POST /api/t/{team}/request/cancel", s.signedIn(s.cancelTeamRequest))
@@ -635,13 +639,25 @@ func done(w http.ResponseWriter, err error) {
 }
 
 func (s *Server) fail(w http.ResponseWriter, err error) {
-	fmt.Fprintf(s.Log, "t12 ui: %v\n", err)
-	if errors.Is(err, db.ErrQuota) {
-		deny(w, http.StatusServiceUnavailable, "the factory's database has used up this month's plan quota, so nothing can be read or saved "+
-			"until it resets or the plan is raised; an Operator can raise it in Neon")
-		return
+	ref := rand.Text()
+	fmt.Fprintf(s.Log, "t12 ui: ref %s: %v\n", ref, err)
+	status := http.StatusInternalServerError
+	body := fields{"error": "the factory could not finish this request", "ref": ref}
+	switch {
+	case errors.Is(err, db.ErrQuota):
+		status = http.StatusServiceUnavailable
+		body["error"] = "The factory's database has reached its monthly plan quota. An Operator can raise it in Neon."
+		body["detail"] = "Database quota exceeded."
+	case errors.Is(err, record.ErrNoFile):
+		body["detail"] = "A stored file referenced by this page is missing."
+	case errors.Is(err, context.DeadlineExceeded):
+		status = http.StatusGatewayTimeout
+		body["detail"] = "The server did not finish the request before its deadline."
+	case errors.Is(err, db.ErrTransient):
+		status = http.StatusServiceUnavailable
+		body["detail"] = "The database is temporarily unavailable."
 	}
-	deny(w, http.StatusInternalServerError, "something went wrong; the factory terminal says what")
+	writeJSON(w, status, body)
 }
 
 type signedInSession struct {
@@ -959,6 +975,7 @@ type requestRow struct {
 	FullTitle    string          `json:"fullTitle"`
 	Project      string          `json:"project"`
 	DraftProject string          `json:"draftProject,omitempty"`
+	DraftTeam    string          `json:"draftTeam,omitempty"`
 	Repository   *repositoryView `json:"repository,omitempty"`
 	Now          string          `json:"now"`
 	Source       *sourceView     `json:"source,omitempty"`
@@ -1080,10 +1097,17 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 
 	byID := make(map[string]*homeReqEntry, len(entries))
 	inboxInputs := make([]inboxInput, 0, len(entries))
+	legacyTeam := ""
+	if teams := st.TeamsToBuildIn(v.User); len(teams) > 0 {
+		legacyTeam = teams[0].Slug
+	}
 	for _, e := range entries {
 		byID[e.id] = e
 		project := inv.entryProject[e.id]
 		if !st.CanSee(v.User, project, e.opener) {
+			continue
+		}
+		if project == "" && e.meta.Team != "" && !st.CanSeeTeam(v.User, e.meta.Team) {
 			continue
 		}
 		repoView := e.repository
@@ -1106,6 +1130,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 		}
 		if project == "" {
 			row.DraftProject = e.draft
+			row.DraftTeam = cmp.Or(e.meta.Team, legacyTeam)
 		}
 		meta := e.meta
 		if meta.Title != "" {
@@ -1245,6 +1270,6 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 			titleByID[id] = e.title
 		}
 	}
-	page.Notifications = s.buildNotifications(in.notes, page.Inbox, page.Testing, titleByID, teamAsks(st, v.User, in.notes))
+	page.Notifications = s.buildNotifications(in.notes, page.Inbox, page.Testing, titleByID, teamNotifications(st, v.User, in.notes))
 	writeJSON(w, http.StatusOK, page)
 }

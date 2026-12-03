@@ -42,6 +42,7 @@ export function HomePage() {
                   key={initialProject ?? ""}
                   mode="new"
                   projects={d.projects}
+                  team={scope.current?.slug}
                   projectRepos={d.projectRepos}
                   projectMaxIssues={d.projectMaxIssues}
                   maxIssues={d.maxIssues}

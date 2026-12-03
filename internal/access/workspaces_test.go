@@ -30,15 +30,9 @@ func TestWorkspaceTeamInheritanceAndManagement(t *testing.T) {
 		t.Fatalf("slug = %q, want platform-core", wt.Slug)
 	}
 
-	if _, _, err := s.InviteTeamMember(op, "platform-core", "dev@example.com", TeamDeveloper, InviteOptions{Password: "dev-pass-1234"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := s.InviteTeamMember(op, "platform-core", "viewer@example.com", TeamPM, InviteOptions{Password: "view-pass-1234"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := s.InviteTeamMember(op, "platform-core", "lead@example.com", TeamAdmin, InviteOptions{Password: "lead-pass-1234"}); err != nil {
-		t.Fatal(err)
-	}
+	joinTeam(t, s, op, "platform-core", "dev@example.com", TeamDeveloper, InviteOptions{Password: "dev-pass-1234"})
+	joinTeam(t, s, op, "platform-core", "viewer@example.com", TeamPM, InviteOptions{Password: "view-pass-1234"})
+	joinTeam(t, s, op, "platform-core", "lead@example.com", TeamAdmin, InviteOptions{Password: "lead-pass-1234"})
 
 	if err := s.AssignProjectToTeam(op, "billing-api", "platform-core"); err != nil {
 		t.Fatal(err)

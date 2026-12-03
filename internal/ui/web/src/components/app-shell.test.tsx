@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { Link, MemoryRouter, Route, Routes, useParams } from "react-router"
+import { Link, MemoryRouter, Route, Routes, useLocation, useParams } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 
 import { api } from "@/api/client"
@@ -33,6 +33,11 @@ function ConversationRouteProbe() {
       </Link>
     </>
   )
+}
+
+function TeamRouteProbe() {
+  const { pathname, search } = useLocation()
+  return <div data-testid="team-route">{pathname}{search}</div>
 }
 
 const row = { project: "", now: "Discussing", state: "draft", tasksDone: 0, tasksTotal: 0, updated: 1 }
@@ -71,7 +76,7 @@ function mountShell(initialRoute: string, user: SignedIn = operatorUser, seen: s
           <Route path="/" element={<div data-testid="home-route">Home</div>} />
           <Route path="/projects" element={<div data-testid="projects-route">All projects</div>} />
           <Route path="/honours" element={<Honours />} />
-          <Route path="/t/:team/*" element={<div data-testid="team-route">Team</div>} />
+          <Route path="/t/:team/*" element={<TeamRouteProbe />} />
           <Route path="/observer" element={<div data-testid="observer-route">Observer</div>} />
           <Route path="/settings" element={<div data-testid="settings-route">Settings</div>} />
           <Route path="/p/:project/*" element={<ProjectRouteProbe />} />
@@ -134,7 +139,7 @@ test("the sidebar lists the same projects, in the same order, as the project swi
     seen: ["shop", "bakery-blog", "loose-one"],
     teams: [alpha],
     projectTeams: { shop: "alpha", "bakery-blog": "alpha" },
-    requests: [...richHome.requests, { ...row, id: "c-9", title: "Planner", fullTitle: "Planner", project: "", draftProject: "bakery-orders", now: "Asking", state: "draft", updated: 300 }],
+    requests: [...richHome.requests, { ...row, id: "c-9", title: "Planner", fullTitle: "Planner", project: "", draftProject: "bakery-orders", draftTeam: "alpha", now: "Asking", state: "draft", updated: 300 }],
   }
   const view = mountShell("/", operatorUser, ["shop", "bakery-blog", "loose-one"], teamHome)
   const nav = mainNav(view.container)
@@ -806,7 +811,7 @@ test("the team switcher has no All Teams option and always has a team selected",
     teams: [alpha, beta],
     projectTeams: { shop: "alpha", "bakery-blog": "beta" },
   }
-  const view = mountShell("/", operatorUser, ["shop", "bakery-blog", "loose-one"], teamHome)
+  const view = mountShell("/projects", operatorUser, ["shop", "bakery-blog", "loose-one"], teamHome)
   const nav = mainNav(view.container)
 
   expect(within(nav).getByRole("button", { name: "Switch team workspace" }).textContent).toContain("Alpha")
@@ -814,7 +819,21 @@ test("the team switcher has no All Teams option and always has a team selected",
   expect(screen.queryByRole("menuitem", { name: /All Teams/ })).toBeNull()
   fireEvent.click(await screen.findByRole("menuitem", { name: /Beta/ }))
   expect(localStorage.getItem("t12:active-team")).toBe("beta")
-  expect((await screen.findByTestId("team-route")).textContent).toBe("Team")
+  expect(screen.getByTestId("projects-route")).toBeTruthy()
+  expect(screen.queryByTestId("team-route")).toBeNull()
+})
+
+test.each([
+  { path: "/c/c-9/evidence/decisions?view=detailed", route: "home-route", text: "Home" },
+  { path: "/t/alpha/people?view=detailed", route: "team-route", text: "/t/beta/people?view=detailed" },
+])("switching teams from $path lands on $text", async ({ path, route, text }) => {
+  localStorage.removeItem("t12:active-team")
+  const home: Home = { ...draftHome, teams: [alpha, beta], requests: draftHome.requests.map((r) => r.id === "c-9" ? { ...r, draftTeam: "alpha" } : r) }
+  const view = mountShell(path, operatorUser, ["shop", "bakery-blog"], home)
+  fireEvent.click(within(mainNav(view.container)).getByRole("button", { name: "Switch team workspace" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Beta/ }))
+  expect((await screen.findByTestId(route)).textContent).toBe(text)
+  expect(localStorage.getItem("t12:active-team")).toBe("beta")
 })
 
 test("with no team the switcher offers Create team", () => {

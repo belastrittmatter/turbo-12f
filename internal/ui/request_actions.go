@@ -181,6 +181,16 @@ func (s *Server) confirmRequest(v viewer, id, name string, autostart bool) error
 			if cp, ok, _ := s.Home.FindProjectByRepo(c.Repository); ok {
 				projectName = cp.Name
 				dir = cp.RepoDir
+				if a.DraftTeam != "" {
+					st, err := s.Access.Read()
+					if err != nil {
+						return err
+					}
+					team, found := st.TeamOfProject(cp.Name)
+					if !found || team.Slug != a.DraftTeam || !st.CapsIn(v.User, cp.Name).Run {
+						return conflictErr(errors.New("this repository is connected outside the draft's team"))
+					}
+				}
 			}
 		}
 		if dir == "" {
@@ -202,7 +212,7 @@ func (s *Server) confirmRequest(v viewer, id, name string, autostart bool) error
 				return terr
 			}
 			dir = record.ProjectDir(s.Home.Dir, projectName)
-			if cerr := s.claimNewProject(v.User, projectName, ""); cerr != nil {
+			if cerr := s.claimNewProject(v.User, projectName, a.DraftTeam); cerr != nil {
 				return conflictErr(cerr)
 			}
 		}
@@ -382,7 +392,23 @@ func (s *Server) syncGitHubBoard(w http.ResponseWriter, r *http.Request, v viewe
 		deny(w, http.StatusConflict, "confirm or set a repository name before syncing to GitHub")
 		return
 	}
-	_, projectKnown, _ := s.Home.FindProjectByName(projectName)
+	_, projectKnown, err := s.Home.FindProjectByName(projectName)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if a.DraftTeam != "" && projectKnown {
+		st, err := s.Access.Read()
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		team, found := st.TeamOfProject(projectName)
+		if !found || team.Slug != a.DraftTeam || !st.CapsIn(v.User, projectName).Run {
+			deny(w, http.StatusConflict, "this project is connected outside the draft's team")
+			return
+		}
+	}
 	repo, issues, err := s.Cloud.SyncBoardPlan(r.Context(), s.Home, a.ID, projectName, repoSlug, v.User.Email)
 	if err != nil {
 		s.fail(w, err)
@@ -390,7 +416,7 @@ func (s *Server) syncGitHubBoard(w http.ResponseWriter, r *http.Request, v viewe
 	}
 	if !projectKnown && projectName != "" {
 		if _, nowKnown, _ := s.Home.FindProjectByName(projectName); nowKnown {
-			if cerr := s.claimNewProject(v.User, projectName, ""); cerr != nil {
+			if cerr := s.claimNewProject(v.User, projectName, a.DraftTeam); cerr != nil {
 				s.fail(w, cerr)
 				return
 			}
@@ -726,6 +752,7 @@ type turnSubmission struct {
 	text     string
 	issues   []string
 	project  string
+	team     string
 	repo     string
 	harness  string
 	model    string
@@ -746,6 +773,7 @@ func parseTurnSubmission(w http.ResponseWriter, r *http.Request) (turnSubmission
 	sub.text = strings.TrimSpace(form.Get("text"))
 	sub.issues = cleanNonEmptyStrings(form["issue"])
 	sub.project = form.Get("project")
+	sub.team = strings.TrimSpace(form.Get("team"))
 	sub.repo = strings.TrimSpace(form.Get("repo"))
 	sub.harness = strings.TrimSpace(form.Get("harness"))
 	sub.model = strings.TrimSpace(form.Get("model"))

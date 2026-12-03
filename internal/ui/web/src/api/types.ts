@@ -152,7 +152,7 @@ export type GitHubIssuesResponse = {
 
 export type NotificationItem = {
   id: string
-  kind: "needs" | "testing" | "access"
+  kind: "needs" | "testing" | "access" | "team-invite" | "team-invite-accepted"
   request: string
   title: string
   what: string
@@ -160,6 +160,7 @@ export type NotificationItem = {
   team?: string
   email?: string
   code?: string
+  invite?: string
 }
 
 export type ArchivedProject = {
@@ -201,14 +202,13 @@ export type TeamRequest = { email: string; name?: string; handle?: string; code:
 
 export type TeamAskPage = { slug: string; name: string; description?: string; state: "none" | "asked"; code?: string; created?: number }
 
-export type TeamMemberPending = { by: string; created: number }
+export type TeamInvite = { email: string; role: TeamRole; by: string; created: number; invite: string; canCancel: boolean }
 
 export type TeamMemberView = {
   email: string
   name?: string
   handle?: string
   role: TeamRole
-  pending?: TeamMemberPending
 }
 
 export type AccountTeam = {
@@ -271,6 +271,7 @@ export type TeamPage = {
   canManage: boolean
   mail: boolean
   members: TeamMemberView[]
+  invites?: TeamInvite[]
   projects: TeamProjectRow[]
   availableProjects: string[]
   requests?: TeamRequest[]
@@ -295,6 +296,7 @@ export type HomeRequest = {
   fullTitle: string
   project: string
   draftProject?: string
+  draftTeam?: string
   repository?: RequestRepository
   now: string
   state: string

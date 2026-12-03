@@ -144,6 +144,7 @@ func (b *Backend) RunAsk(home record.Home, in ui.CloudAskInput) error {
 		if in.First {
 			openOpts := rolecontext.Options{
 				Person:        in.By,
+				DraftTeam:     in.DraftTeam,
 				ProjectType:   in.ProjectType,
 				Repository:    in.Repository,
 				DefaultBranch: in.DefaultBranch,
@@ -191,6 +192,7 @@ func (b *Backend) RunAsk(home record.Home, in ui.CloudAskInput) error {
 	}
 	opts := rolecontext.Options{
 		Person:        in.By,
+		DraftTeam:     in.DraftTeam,
 		ProjectType:   in.ProjectType,
 		Repository:    in.Repository,
 		DefaultBranch: in.DefaultBranch,

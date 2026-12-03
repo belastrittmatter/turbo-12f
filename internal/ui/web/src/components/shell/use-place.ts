@@ -1,14 +1,16 @@
 import { useApp } from "@/lib/store"
 import { useNavContext } from "@/lib/nav-context"
 
-export type Place = { kind: "workspace" } | { kind: "project"; name: string } | { kind: "draft"; name: string; conversation: string }
+export type Place = { kind: "workspace" } | { kind: "project"; name: string } | { kind: "draft"; name: string; conversation: string; team?: string }
 
 export function usePlace(): Place {
   const nav = useNavContext()
-  const draft = useApp((s) => (nav.kind === "conversation" ? s.home?.requests.find((r) => r.id === nav.id)?.draftProject : undefined))
+  const draft = useApp((s) => nav.kind === "conversation"
+    ? s.home?.requests.find((r) => r.id === nav.id) ?? s.home?.archivedRequests?.find((r) => r.id === nav.id)
+    : undefined)
   if (nav.kind === "project") return { kind: "project", name: nav.project }
   if (nav.kind === "conversation") {
-    return nav.project ? { kind: "project", name: nav.project } : { kind: "draft", name: draft || "", conversation: nav.id }
+    return nav.project ? { kind: "project", name: nav.project } : { kind: "draft", name: draft?.draftProject || "", conversation: nav.id, team: draft?.draftTeam }
   }
   return { kind: "workspace" }
 }

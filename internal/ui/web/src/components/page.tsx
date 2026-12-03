@@ -2,7 +2,7 @@ import { WarningCircle, FileX, ArrowClockwise } from "@phosphor-icons/react"
 import type { ReactNode } from "react"
 import { Link } from "react-router"
 
-import type { ApiError } from "@/api/client"
+import { errorReport, type ApiError } from "@/api/client"
 import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
 import { Button } from "@/components/optics/button"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/optics/empty"
@@ -79,6 +79,7 @@ export function ErrorState({ error, onRetry, title }: { error: ApiError; onRetry
   const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
   const missing = error.status === 404 || error.status === 403
   const guidance = classifyError(error.message, { status: error.status, phase: "load", isOperator: operator })
+  const report = errorReport(error)
   return (
     <Empty className="border">
       <EmptyHeader>
@@ -98,7 +99,7 @@ export function ErrorState({ error, onRetry, title }: { error: ApiError; onRetry
           </div>
         )}
         <div className="flex flex-wrap items-center justify-center gap-2">
-          {!missing && onRetry && (
+          {!missing && onRetry && guidance.canRetry && (
             <Button variant="outline" onClick={onRetry}>
               <ArrowClockwise aria-hidden /> Try again
             </Button>
@@ -113,13 +114,13 @@ export function ErrorState({ error, onRetry, title }: { error: ApiError; onRetry
               Reload page
             </Button>
           )}
-          <ReportProblemLink detail={error.message} />
+          <ReportProblemLink detail={report || error.message} />
         </div>
-        {error.message && error.message !== guidance.summary && (
+        {(report || (error.message && error.message !== guidance.summary)) && (
           <details className="text-muted-foreground w-full text-xs">
             <summary className="select-none font-medium">Technical details</summary>
             <pre className="bg-muted mt-1.5 overflow-auto rounded-md p-2 font-mono text-[0.7rem] whitespace-pre-wrap break-words">
-              {error.message}
+              {report || error.message}
             </pre>
           </details>
         )}
@@ -146,6 +147,7 @@ export function Loaded<T>({
     const refreshGuidance = page.error
       ? classifyError(page.error.message, { status: page.error.status, phase: "load", isOperator: operator })
       : null
+    const report = page.error ? errorReport(page.error) || page.error.message : ""
     return (
       <>
         {page.error && refreshGuidance && (
@@ -156,22 +158,23 @@ export function Loaded<T>({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span>{refreshGuidance.steps[0] || refreshGuidance.summary}</span>
                 <div className="flex items-center gap-2">
-                  <Button type="button" variant="outline" size="sm" onClick={page.refetch}>
-                    <ArrowClockwise aria-hidden /> Try again
-                  </Button>
+                  {refreshGuidance.canRetry && (
+                    <Button type="button" variant="outline" size="sm" onClick={page.refetch}>
+                      <ArrowClockwise aria-hidden /> Try again
+                    </Button>
+                  )}
                   {refreshGuidance.canReload && (
                     <Button type="button" variant="ghost" size="sm" onClick={() => location.reload()}>
                       Reload
                     </Button>
                   )}
+                  <ReportProblemLink detail={report} />
                 </div>
               </div>
-              {page.error.message && (
-                <details className="text-muted-foreground text-xs">
-                  <summary className="select-none">Technical details</summary>
-                  <p className="mt-1 font-mono text-[0.7rem] break-words">{page.error.message}</p>
-                </details>
-              )}
+              <details className="text-muted-foreground text-xs">
+                <summary className="select-none">Technical details</summary>
+                <pre className="mt-1 font-mono text-[0.7rem] whitespace-pre-wrap break-words">{report}</pre>
+              </details>
             </AlertDescription>
           </Alert>
         )}

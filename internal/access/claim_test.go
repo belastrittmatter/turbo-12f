@@ -35,13 +35,11 @@ func TestAProjectGoesOnlyIntoATeamTheirBuilderIsOnAndNeverStealsAnotherTeamsProj
 	if _, err := s.ClaimProject(kim, "x", "bakery"); !errors.Is(err, ErrDenied) {
 		t.Fatalf("a stranger put a project into someone's team: %v", err)
 	}
-	if _, _, err := s.InviteTeamMember(ada, "bakery", kim.Email, TeamPM, InviteOptions{}); err != nil {
-		t.Fatal(err)
-	}
+	joinTeam(t, s, ada, "bakery", kim.Email, TeamPM, InviteOptions{})
 	if _, err := s.ClaimProject(kim, "x", "bakery"); !errors.Is(err, ErrDenied) {
 		t.Fatalf("a viewer put a project into the team: %v", err)
 	}
-	if _, _, err := s.InviteTeamMember(ada, "bakery", kim.Email, TeamDeveloper, InviteOptions{}); err != nil {
+	if err := s.SetTeamMemberRole(ada, "bakery", kim.Email, TeamDeveloper); err != nil {
 		t.Fatal(err)
 	}
 	if wt, err := s.ClaimProject(kim, "bread", "bakery"); err != nil || wt.Slug != "bakery" {

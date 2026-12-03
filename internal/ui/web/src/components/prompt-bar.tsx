@@ -60,6 +60,7 @@ type PromptBarSharedProps = {
 type PromptBarNewProps = PromptBarSharedProps & {
   mode: "new"
   projects: string[]
+  team?: string
   projectRepos?: Record<string, string>
   projectMaxIssues?: Record<string, number>
   maxIssues?: number
@@ -330,6 +331,7 @@ export function PromptBar(props: PromptBarProps) {
         project: effectiveTarget.kind === "project" ? effectiveTarget.project : "",
       }
       if (effectiveTarget.kind === "repo") fields.repo = effectiveTarget.repo
+      if (!activeProject && props.team) fields.team = props.team
       if (issueField !== undefined) fields.issue = issueField
       if (
         operator &&

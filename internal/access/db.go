@@ -36,7 +36,7 @@ const snapshotSQL = `SELECT
  (SELECT coalesce(json_agg(json_build_object('team', team, 'email', email, 'level', level)), '[]'::json) FROM team_members),
  (SELECT coalesce(json_agg(json_build_object('slug', name, 'doc', doc)), '[]'::json) FROM workspaces),
  (SELECT coalesce(json_agg(json_build_object('slug', slug, 'email', email, 'role', role, 'by', invited_by,
-    'invited', extract(epoch FROM invited_at)::float8)), '[]'::json) FROM workspace_members),
+    'invited', extract(epoch FROM invited_at)::float8, 'invite_id', invite_id)), '[]'::json) FROM workspace_members),
  (SELECT coalesce(json_agg(json_build_object('project', project, 'slug', slug)), '[]'::json) FROM workspace_projects),
  (SELECT coalesce(json_agg(json_build_object('request', request_id, 'email', email)), '[]'::json) FROM testers),
  (SELECT coalesce(json_agg(json_build_object('slug', slug, 'email', email, 'code', code,
@@ -71,11 +71,12 @@ type (
 		Doc  wsDoc  `json:"doc"`
 	}
 	wsMemberRow struct {
-		Slug    string   `json:"slug"`
-		Email   string   `json:"email"`
-		Role    string   `json:"role"`
-		By      string   `json:"by"`
-		Invited *float64 `json:"invited"`
+		Slug     string   `json:"slug"`
+		Email    string   `json:"email"`
+		Role     string   `json:"role"`
+		By       string   `json:"by"`
+		Invited  *float64 `json:"invited"`
+		InviteID string   `json:"invite_id"`
 	}
 	wsProjectRow struct {
 		Project string `json:"project"`
@@ -164,13 +165,18 @@ func (s Store) load(ctx context.Context, withSecrets bool) (State, int64, error)
 		if !ok {
 			continue
 		}
-		wt.Members[m.Email] = m.Role
 		if m.Invited != nil {
 			if wt.Invites == nil {
 				wt.Invites = map[string]TeamInvite{}
 			}
-			wt.Invites[m.Email] = TeamInvite{By: m.By, Created: *m.Invited}
+			id := m.InviteID
+			if id == "" {
+				id = hash(fmt.Sprintf("%s:%s:%f", m.Slug, m.Email, *m.Invited))
+			}
+			wt.Invites[m.Email] = TeamInvite{ID: id, Role: m.Role, By: m.By, Created: *m.Invited}
 			st.Workspaces[m.Slug] = wt
+		} else {
+			wt.Members[m.Email] = m.Role
 		}
 	}
 	for _, p := range wsp {
@@ -245,9 +251,9 @@ func (st State) clone() State {
 type (
 	pair      struct{ a, b string }
 	memberVal struct {
-		role, by string
-		pending  bool
-		created  float64
+		role, by, invite string
+		pending          bool
+		created          float64
 	}
 	rows struct {
 		users      map[string]User
@@ -291,11 +297,10 @@ func (st State) rows() rows {
 		wt := st.Workspaces[slug]
 		r.workspaces[slug] = wsDoc{Name: wt.Name, Description: wt.Description, Icon: wt.Icon, Created: wt.Created, CreatedBy: wt.CreatedBy}
 		for email, role := range wt.Members {
-			v := memberVal{role: role}
-			if inv, ok := wt.Invites[email]; ok {
-				v.pending, v.by, v.created = true, inv.By, inv.Created
-			}
-			r.wsMembers[pair{slug, email}] = v
+			r.wsMembers[pair{slug, email}] = memberVal{role: role}
+		}
+		for email, inv := range wt.Invites {
+			r.wsMembers[pair{slug, email}] = memberVal{role: inv.Role, by: inv.By, invite: inv.ID, pending: true, created: inv.Created}
 		}
 		for _, p := range wt.Projects {
 			if _, taken := r.wsProjects[p]; !taken {
@@ -358,10 +363,10 @@ func putWsMember(k pair, v memberVal) db.Stmt {
 	if v.pending {
 		invitedAt = v.created
 	}
-	return db.Idem(`INSERT INTO workspace_members (slug, email, role, invited_by, invited_at)
-VALUES ($1::text, $2::text, $3::text, $4::text, to_timestamp($5::float8))
-ON CONFLICT (slug, email) DO UPDATE SET role = EXCLUDED.role, invited_by = EXCLUDED.invited_by, invited_at = EXCLUDED.invited_at`,
-		k.a, k.b, v.role, v.by, invitedAt)
+	return db.Idem(`INSERT INTO workspace_members (slug, email, role, invited_by, invited_at, invite_id)
+VALUES ($1::text, $2::text, $3::text, $4::text, to_timestamp($5::float8), $6::text)
+ON CONFLICT (slug, email) DO UPDATE SET role = EXCLUDED.role, invited_by = EXCLUDED.invited_by, invited_at = EXCLUDED.invited_at, invite_id = EXCLUDED.invite_id`,
+		k.a, k.b, v.role, v.by, invitedAt, v.invite)
 }
 
 func putRequest(k pair, r TeamRequest) db.Stmt {
@@ -449,6 +454,9 @@ DELETE FROM users WHERE email = $1`, k, docProfile, docNotifications, docPublicP
 	stmts = append(stmts, dels...)
 	for _, g := range slices.Backward(groups) {
 		stmts = append(stmts, g...)
+	}
+	if cur.acceptance != nil {
+		stmts = append(stmts, putAcceptance(*cur.acceptance))
 	}
 	for _, entry := range logged {
 		entry["at"] = nowF

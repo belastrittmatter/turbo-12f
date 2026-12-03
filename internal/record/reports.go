@@ -372,7 +372,7 @@ func readAll[T any](h Home, req, typ string) ([]T, error) {
 		if data == nil {
 			var ok bool
 			if data, ok = files[paths[i]]; !ok {
-				return nil, fmt.Errorf("blob %q: not found", ref.Path)
+				return nil, fmt.Errorf("blob %q: %w", ref.Path, ErrNoFile)
 			}
 			if db.BlobHash(data) != ref.SHA256 {
 				return nil, fmt.Errorf("blob %q was changed", ref.Path)

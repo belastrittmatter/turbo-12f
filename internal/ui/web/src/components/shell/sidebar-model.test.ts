@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test"
 
-import type { HomeRequest } from "@/api/types"
+import type { HomeRequest, InboxItem } from "@/api/types"
 import { buildSidebarModel } from "@/components/shell/sidebar-model"
 
 const base = { now: "Discussing", state: "draft", tasksDone: 0, tasksTotal: 0, updated: 1, fullTitle: "", repository: undefined }
@@ -15,6 +15,15 @@ test("a conversation with no project is a draft project named by the factory", (
     ["new-project", "c-2"],
   ])
   expect(m.projects).toEqual([])
+})
+
+test("switching teams never carries another team's draft or its waiting count", () => {
+  const requests = [req({ id: "alpha-draft", draftTeam: "alpha" }), req({ id: "beta-draft", draftTeam: "beta" }), req({ id: "personal-draft" })]
+  const inbox: InboxItem[] = [{ request: "alpha-draft", title: "Alpha", what: "Waiting for your OK", kind: "signoff", lane: "" }]
+  const view = (team?: string) => buildSidebarModel({ ...empty, requests, inbox, team, hasTeam: team !== undefined }).drafts
+  expect(view("alpha").map((d) => [d.conv.id, d.needs])).toEqual([["alpha-draft", 1]])
+  expect(view("beta").map((d) => [d.conv.id, d.needs])).toEqual([["beta-draft", 0]])
+  expect(view().map((d) => d.conv.id)).toEqual(["personal-draft"])
 })
 
 test("once the project exists the conversation sits under it and the draft is gone", () => {

@@ -25,6 +25,8 @@ import { plainTitle } from "@/lib/text"
 import { cn } from "@/lib/utils"
 import { Tip } from "@/components/optics/tooltip"
 
+const needsAction = (item: NotificationItem) => item.kind !== "testing" && item.kind !== "team-invite-accepted"
+
 type Filter = "all" | "unread" | "needs" | "testing"
 type Action = "read" | "unread" | "remove" | "read-all" | "clear-all"
 
@@ -57,8 +59,9 @@ export function NotificationMenu() {
 
   const total = items.length
   const unreadCount = items.filter((i) => !i.read).length
-  const needsCount = items.filter((i) => i.kind !== "testing").length
+  const needsCount = items.filter(needsAction).length
   const testingCount = items.filter((i) => i.kind === "testing").length
+  const clearable = items.filter((item) => item.kind !== "team-invite")
 
   const activeFilter: Filter =
     filter === "needs" && needsCount === 0
@@ -67,11 +70,11 @@ export function NotificationMenu() {
         ? "all"
         : filter
 
-  const urgency = (i: NotificationItem) => (i.kind === "testing" ? 2 : 0) + (i.read ? 1 : 0)
+  const urgency = (i: NotificationItem) => (needsAction(i) ? 0 : 2) + (i.read ? 1 : 0)
   const filtered = items
     .filter((i) => {
       if (activeFilter === "unread") return !i.read
-      if (activeFilter === "needs") return i.kind !== "testing"
+      if (activeFilter === "needs") return needsAction(i)
       if (activeFilter === "testing") return i.kind === "testing"
       return true
     })
@@ -119,6 +122,21 @@ export function NotificationMenu() {
     } catch (err) {
       updateHomeNotifications(() => prev)
       toast.error(err instanceof Error ? err.message : "Could not update notification.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const respond = async (team: string, invite: string, notification: string, action: "accept" | "decline") => {
+    setBusy(true)
+    try {
+      await api.post(`/api/t/${encodeURIComponent(team)}/invites/respond`, { invite, action })
+      toast.success(action === "accept" ? "Invitation accepted." : "Invitation declined.")
+      await refresh()
+      updateHomeNotifications((cur) => cur.filter((it) => it.id !== notification))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not respond to the invitation.")
+      await refresh()
     } finally {
       setBusy(false)
     }
@@ -182,14 +200,14 @@ export function NotificationMenu() {
                 </Button>
               </Tip>
             )}
-            {total > 0 && (
+            {clearable.length > 0 && (
               <Tip label="Clear all notifications">
                 <Button
                   type="button"
                   variant="ghost"
                   size="xs"
                   disabled={busy}
-                  onClick={() => void mutate("clear-all", items.map((i) => i.id))}
+                  onClick={() => void mutate("clear-all", clearable.map((i) => i.id))}
                   aria-label="Clear all notifications"
                 >
                   <Trash className="size-3.5" aria-hidden />
@@ -241,47 +259,74 @@ export function NotificationMenu() {
           ) : (
             <ul className="divide-y">
               {filtered.map((item) => {
+                const { team, invite } = item
+                if (item.kind === "team-invite" && team && invite) {
+                  return (
+                    <li key={item.id} className="relative grid gap-2 px-4 py-3">
+                      <span aria-hidden className="kerb absolute inset-y-0 left-0 w-1" />
+                      <div className="flex min-w-0 items-start gap-3">
+                        <UserPlus className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-pretty wrap-anywhere">{item.title}</p>
+                          <p className="text-muted-foreground text-xs wrap-anywhere">{item.what}</p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2 pl-7">
+                        <Button type="button" size="sm" disabled={busy} onClick={() => void respond(team, invite, item.id, "accept")}>Accept</Button>
+                        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void respond(team, invite, item.id, "decline")}>Decline</Button>
+                      </div>
+                    </li>
+                  )
+                }
                 const isTesting = item.kind === "testing"
-                const isAccess = item.kind === "access"
-                const href = isAccess ? `/t/${encodeURIComponent(item.team ?? "")}/people` : isTesting ? `/c/${item.request}/bugbash` : `/c/${item.request}/signoff`
-                const heading = isAccess ? item.title : isTesting ? `Help test ${item.request}` : item.what
-                const subtitle = isAccess
+                const isTeam = item.kind === "access" || item.kind === "team-invite-accepted"
+                const href = isTeam ? (team ? `/t/${encodeURIComponent(team)}/people` : "") : isTesting ? `/c/${item.request}/bugbash` : `/c/${item.request}/signoff`
+                const heading = isTeam ? item.title : isTesting ? `Help test ${item.request}` : item.what
+                const subtitle = isTeam
                   ? item.what
                   : isTesting
                     ? item.title && item.title !== item.request
                       ? `${plainTitle(item.title)}, bug bash`
                       : "Bug bash invitation"
                     : plainTitle(item.title)
+                const row = (
+                  <>
+                    {isTeam ? (
+                      <UserPlus className={cn("size-4 shrink-0", needsAction(item) ? "text-warning" : "text-muted-foreground")} aria-hidden />
+                    ) : isTesting ? (
+                      <Bug className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                    ) : (
+                      <HandPalm className="text-warning size-4 shrink-0" weight="fill" aria-hidden />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className={cn("line-clamp-2 text-sm text-pretty", item.read ? "text-muted-foreground font-normal" : "font-semibold")}>
+                        {!item.read && <span aria-label="Unread" role="img" className="bg-warning mr-1.5 inline-block size-1.5 rounded-full align-middle" />}
+                        {heading}
+                      </p>
+                      <p className="text-muted-foreground truncate text-xs">{subtitle}</p>
+                    </div>
+                  </>
+                )
+                const rowClass = "flex min-w-0 flex-1 items-center gap-3 py-2.5 pr-1 pl-4"
                 return (
                   <li key={item.id} className="group hover:bg-accent/40 focus-within:bg-accent/40 relative flex items-center gap-1 pr-2 transition-colors">
-                    {!isTesting && <span aria-hidden className="kerb absolute inset-y-0 left-0 w-1" />}
-                    <Link
-                      to={href}
-                      onClick={() => {
-                        if (!item.read) void mutate("read", [item.id])
-                        setOpen(false)
-                      }}
-                      className="focus-visible:ring-ring/50 flex min-w-0 flex-1 items-center gap-3 py-2.5 pr-1 pl-4 outline-none focus-visible:ring-2 focus-visible:ring-inset"
-                    >
-                      {isAccess ? (
-                        <UserPlus className="text-warning size-4 shrink-0" weight="fill" aria-hidden />
-                      ) : isTesting ? (
-                        <Bug className="text-muted-foreground size-4 shrink-0" aria-hidden />
-                      ) : (
-                        <HandPalm className="text-warning size-4 shrink-0" weight="fill" aria-hidden />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className={cn("line-clamp-2 text-sm text-pretty", item.read ? "text-muted-foreground font-normal" : "font-semibold")}>
-                          {!item.read && <span aria-label="Unread" role="img" className="bg-warning mr-1.5 inline-block size-1.5 rounded-full align-middle" />}
-                          {heading}
-                        </p>
-                        <p className="text-muted-foreground truncate text-xs">{subtitle}</p>
-                      </div>
-                      <span className="text-foreground inline-flex shrink-0 items-center gap-1 text-xs font-medium">
-                        Open
-                        <ArrowRight className="size-3" aria-hidden />
-                      </span>
-                    </Link>
+                    {needsAction(item) && <span aria-hidden className="kerb absolute inset-y-0 left-0 w-1" />}
+                    {href ? (
+                      <Link
+                        to={href}
+                        onClick={() => {
+                          if (!item.read) void mutate("read", [item.id])
+                          setOpen(false)
+                        }}
+                        className={cn("focus-visible:ring-ring/50 outline-none focus-visible:ring-2 focus-visible:ring-inset", rowClass)}
+                      >
+                        {row}
+                        <span className="text-foreground inline-flex shrink-0 items-center gap-1 text-xs font-medium">
+                          Open
+                          <ArrowRight className="size-3" aria-hidden />
+                        </span>
+                      </Link>
+                    ) : <div className={rowClass}>{row}</div>}
                     <div className="flex shrink-0 items-center gap-0.5 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100">
                       <Tip label={item.read ? "Mark as unread" : "Mark as read"}>
                         <Button

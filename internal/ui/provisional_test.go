@@ -2,6 +2,7 @@ package ui
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -9,8 +10,10 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 )
 
 func TestDraftProjectNamePrefersWhatThePersonChose(t *testing.T) {
@@ -113,5 +116,67 @@ func TestProvisionalProjectBecomesConfirmedProject(t *testing.T) {
 	}
 	if got := srv.baseOf(reqAccess{ID: id, Project: "my-planner", Caps: access.Caps{Notes: true}}, httptest.NewRequest(http.MethodGet, "/api/c/"+id, nil)).DraftProject; got != "" {
 		t.Fatalf("the page still carries the draft %q once the project exists", got)
+	}
+}
+
+func TestDraftStaysInSelectedTeamThroughConfirmation(t *testing.T) {
+	f := newChatFixture(t, false, func(home record.Home, in CloudAskInput) error {
+		return rolecontext.Open(home, in.RequestID, in.Text, rolecontext.Options{Person: in.By, DraftTeam: in.DraftTeam})
+	})
+	for _, slug := range []string{"also-mine", "the-selected-team"} {
+		if _, err := f.srv.Access.CreateTeam(f.v.User, slug, slug, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := connections.Open(f.srv.Home).SaveGitHub(f.v.User.Email, "ada", connections.GitHubToken{AccessToken: "ghu_" + strings.Repeat("b", 20)}); err != nil {
+		t.Fatal(err)
+	}
+	start := func(team string) *httptest.ResponseRecorder {
+		return postForm(f.srv.startRequest, "/api/conversations", f.v, url.Values{"text": {"Build a bakery website"}, "team": {team}}, nil)
+	}
+	if rec := start("unknown-team"); rec.Code != http.StatusForbidden {
+		t.Fatalf("starting in a team without access = %d %s", rec.Code, rec.Body)
+	}
+	rec := start("the-selected-team")
+	var started struct{ ID string }
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &started) != nil || started.ID == "" {
+		t.Fatalf("start = %d %s", rec.Code, rec.Body)
+	}
+	home := httptest.NewRecorder()
+	f.srv.home(home, httptest.NewRequest(http.MethodGet, "/api/home", nil), f.v)
+	var hp homePage
+	if home.Code != http.StatusOK || json.Unmarshal(home.Body.Bytes(), &hp) != nil {
+		t.Fatalf("home = %d %s", home.Code, home.Body)
+	}
+	found := false
+	for _, row := range hp.Requests {
+		if row.ID == started.ID {
+			found = row.Project == "" && row.DraftTeam == "the-selected-team"
+		}
+	}
+	if !found {
+		t.Fatalf("draft's home row lost its team: %+v", hp.Requests)
+	}
+	if _, err := f.srv.Access.ClaimProject(f.v.User, "already-taken", "also-mine"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.srv.confirmRequest(f.v, started.ID, "already-taken", false); err == nil {
+		t.Fatal("draft confirmed into another team's project")
+	}
+	if err := f.srv.confirmRequest(f.v, started.ID, "new-bakery", false); err != nil {
+		t.Fatal(err)
+	}
+	st, err := f.srv.Access.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if team, ok := st.TeamOfProject("new-bakery"); !ok || team.Slug != "the-selected-team" {
+		t.Fatalf("confirmed project belongs to %+v", team)
+	}
+	if err := f.srv.Access.DeleteTeam(f.v.User, "the-selected-team"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.srv.accessTo(started.ID, f.v); !errors.Is(err, errNoRequest) {
+		t.Fatalf("draft outside an accessible team can still be opened: %v", err)
 	}
 }

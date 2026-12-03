@@ -12,7 +12,7 @@ import { toast } from "@/components/optics/sonner"
 import { Tip } from "@/components/optics/tooltip"
 import { Loaded, PageBody, PageHeader, PageSkeleton } from "@/components/page"
 import { StatusDot } from "@/components/status"
-import { MetricCell, MetricRow } from "@/components/ui-kit"
+import { MetricCell, MetricRow, Tile } from "@/components/ui-kit"
 import { feedbackIssueMarkdown, feedbackStatusInfo, feedbackStatuses } from "@/lib/feedback"
 import { formatAgoAt } from "@/lib/format"
 import { usePage } from "@/lib/use-page"
@@ -105,6 +105,12 @@ function Report({ item, onChanged, onPreview }: { item: FeedbackItem; onChanged:
       <Words label="Trying to do" text={item.goal} />
       {item.suggestion && <Words label="Their fix" text={item.suggestion} />}
       {item.pictures.length > 0 && <MessageImages images={item.pictures} hasText={false} onPreview={onPreview} />}
+      {item.detail && (
+        <details className="text-muted-foreground text-xs">
+          <summary className="font-medium">Technical details</summary>
+          <pre className="bg-muted mt-1.5 overflow-auto rounded-md p-2 font-mono whitespace-pre-wrap break-words">{item.detail}</pre>
+        </details>
+      )}
       <p className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 border-t pt-2.5 text-xs">
         {item.team && <Meta label="Team">{item.team}</Meta>}
         {item.page && (
@@ -115,7 +121,6 @@ function Report({ item, onChanged, onPreview }: { item: FeedbackItem; onChanged:
           </Meta>
         )}
         {item.project && <Meta label="Project">{item.project}</Meta>}
-        {item.detail && <Meta label="Screen said">{item.detail}</Meta>}
         {item.version && <Meta label="Version"><span className="font-mono">{item.version}</span></Meta>}
         {item.browser && <Meta label="Browser">{item.browser}</Meta>}
       </p>
@@ -128,17 +133,19 @@ export function FeedbackPageView() {
   const [preview, setPreview] = useState<PreviewImage | null>(null)
   const page = usePage<FeedbackPage>(`/api/feedback?status=${filter}`)
   return (
-    <PageBody narrow>
-      <PageHeader title="Feedback" />
+    <PageBody>
+      <PageHeader title="Feedback" description="What people sent with Report a problem, newest first." />
       <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
         {(d) => (
           <div className="grid gap-4">
-            <MetricRow label="Filter by status" tabs className="@3xl/main:grid-cols-4">
-              <MetricCell label="All" value={d.counts.new + d.counts.seen + d.counts.done} selected={filter === "all"} onSelect={() => setFilter("all")} />
-              {feedbackStatuses.map((s) => (
-                <MetricCell key={s.value} label={s.label} value={d.counts[s.value]} selected={filter === s.value} onSelect={() => setFilter(s.value)} />
-              ))}
-            </MetricRow>
+            <Tile id="feedback-reports" title="Reports">
+              <MetricRow label="Filter by status" tabs className="-mb-4 grid-cols-2 overflow-hidden rounded-b-xl border-b-0 @3xl/main:grid-cols-4 [&>*:nth-last-child(-n+2)]:border-b-0 @3xl/main:[&>*]:border-b-0">
+                <MetricCell label="All" value={d.counts.new + d.counts.seen + d.counts.done} selected={filter === "all"} onSelect={() => setFilter("all")} />
+                {feedbackStatuses.map((s) => (
+                  <MetricCell key={s.value} label={s.label} value={d.counts[s.value]} selected={filter === s.value} onSelect={() => setFilter(s.value)} />
+                ))}
+              </MetricRow>
+            </Tile>
             {d.items.length === 0 ? (
               <Empty className="border">
                 <EmptyHeader>

@@ -478,7 +478,7 @@ func checkRef(sums map[string]string, r Ref) error {
 	}
 	got, ok := sums[p]
 	if !ok {
-		return fmt.Errorf("blob %q: not found", r.Path)
+		return fmt.Errorf("blob %q: %w", r.Path, ErrNoFile)
 	}
 	if got != r.SHA256 {
 		return fmt.Errorf("blob %q was changed", r.Path)
@@ -493,7 +493,7 @@ func (h Home) VerifyRef(req string, r Ref) error {
 	}
 	sum, err := h.FileSum(RequestScope(req), p)
 	if errors.Is(err, ErrNoFile) {
-		return fmt.Errorf("blob %q: not found", r.Path)
+		return fmt.Errorf("blob %q: %w", r.Path, err)
 	}
 	if err != nil {
 		return err
@@ -538,7 +538,7 @@ func (h Home) ReadBlob(req string, r Ref) ([]byte, error) {
 	}
 	data, err := h.ReadFile(RequestScope(req), p)
 	if errors.Is(err, ErrNoFile) {
-		return nil, fmt.Errorf("blob %q: not found", r.Path)
+		return nil, fmt.Errorf("blob %q: %w", r.Path, err)
 	}
 	if err != nil {
 		return nil, err

@@ -34,8 +34,8 @@ const sampleTeamPage: TeamPage = {
     { email: "lan@example.com", name: "Lan Tran", handle: "lan", role: "admin" },
     { email: "dev@example.com", role: "developer" },
     { email: "ann@example.com", role: "pm" },
-    { email: "new@example.com", role: "ba", pending: { by: "lan@example.com", created: 1700000500 } },
   ],
+  invites: [{ email: "new@example.com", role: "ba", by: "lan@example.com", created: 1700000500, invite: "invite-1", canCancel: true }],
   projects: [
     {
       name: "api-gateway",
@@ -218,7 +218,7 @@ async function openMenu(who: string) {
   fireEvent.click(trigger)
 }
 
-test("People lists members and invites together, and an admin invites, removes and revokes", async () => {
+test("People separates pending invitations from members and the sender can cancel one", async () => {
   mockTeamApi()
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "Done." } as never)
   renderTeam("/t/core-platform/people")
@@ -229,8 +229,10 @@ test("People lists members and invites together, and an admin invites, removes a
   const people = screen.getByRole("list", { name: "People" })
   expect(people.textContent).toContain("dev@example.com")
   expect(people.textContent).not.toContain("Operator")
-  expect(within(people).getByText("new@example.com")).toBeTruthy()
-  expect(within(people).getByText("Invited")).toBeTruthy()
+  expect(within(people).queryByText("new@example.com")).toBeNull()
+  const invited = screen.getByRole("list", { name: "Pending invitations" })
+  expect(within(invited).getByText("new@example.com")).toBeTruthy()
+  expect(within(invited).getByText("Pending")).toBeTruthy()
 
   fireEvent.change(screen.getByPlaceholderText("teammate@example.com or @handle"), { target: { value: "@alice" } })
   await act(async () => {
@@ -245,11 +247,11 @@ test("People lists members and invites together, and an admin invites, removes a
   })
   expect(postSpy).toHaveBeenCalledWith("/api/t/core-platform/members/remove", { email: "dev@example.com" })
 
-  fireEvent.click(screen.getByRole("button", { name: "Revoke invite" }))
+  fireEvent.click(screen.getByRole("button", { name: "Cancel invite" }))
   await act(async () => {
-    fireEvent.click(await screen.findByRole("button", { name: "Revoke" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel invitation" }))
   })
-  expect(postSpy).toHaveBeenCalledWith("/api/t/core-platform/invites/revoke", { email: "new@example.com" })
+  expect(postSpy).toHaveBeenCalledWith("/api/t/core-platform/invites/revoke", { email: "new@example.com", invite: "invite-1" })
 })
 
 test("a team admin sees who asks to join with the check code, first on the page, and approves with a role", async () => {
@@ -285,7 +287,7 @@ test("an admin changes a member's role from the list, with each role named and d
 
   await screen.findByText("Lan Tran")
   const people = screen.getByRole("list", { name: "People" })
-  for (const chip of ["Admin", "Developer", "PM", "BA"]) expect(within(people).getAllByText(chip).length).toBeGreaterThan(0)
+  for (const chip of ["Admin", "Developer", "PM"]) expect(within(people).getAllByText(chip).length).toBeGreaterThan(0)
   const legend = screen.getByLabelText("What each role can do")
   expect(within(legend).getByText(/Walk-through only/)).toBeTruthy()
   expect(Array.from(legend.querySelectorAll("dt")).map((t) => t.textContent)).toEqual(["Admin", "PM", "BA", "Developer", "Client"])
@@ -339,7 +341,7 @@ test("the invite form offers the client role next to the factory roles", async (
 
 test("non-admins see the roster with role chips, no role controls and no invite form", async () => {
   resetAppStore({ ...viewerUser })
-  mockTeamApi({ ...sampleTeamPage, canManage: false, role: "pm", caps: { run: false, answer: true, notes: true, signOff: true, manage: false } })
+  mockTeamApi({ ...sampleTeamPage, invites: [], canManage: false, role: "pm", caps: { run: false, answer: true, notes: true, signOff: true, manage: false } })
   renderTeam("/t/core-platform/people")
 
   expect(await screen.findByText("Lan Tran")).toBeTruthy()
@@ -347,7 +349,7 @@ test("non-admins see the roster with role chips, no role controls and no invite 
   expect(screen.queryByRole("combobox", { name: /Role for/ })).toBeNull()
   expect(within(screen.getByRole("list", { name: "People" })).getByText("Developer")).toBeTruthy()
   expect(screen.queryByRole("button", { name: /Actions for/ })).toBeNull()
-  expect(screen.queryByRole("button", { name: "Revoke invite" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Cancel invite" })).toBeNull()
   expect(screen.queryByRole("button", { name: "Edit name and description" })).toBeNull()
   expect(screen.queryByText("stranger@example.com")).toBeNull()
 })

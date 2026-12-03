@@ -93,6 +93,9 @@ func (s Store) RequestTeamAccess(by User, slug string) (TeamRequest, error) {
 		if wt.Members[email] != "" {
 			return nil, inputError(fmt.Sprintf("you are already on %s", wt.Name))
 		}
+		if _, pending := wt.Invites[email]; pending {
+			return nil, inputError("you already have an invitation to this team; respond in Notifications")
+		}
 		_, again := st.Requests[slug][email]
 		if !again {
 			if len(st.Requests[slug]) >= MaxTeamRequests {

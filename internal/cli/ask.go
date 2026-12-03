@@ -280,6 +280,7 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 	issueFile := set.String("issue-file", "", "JSON snapshot of a pre-fetched GitHub issue (t12 ui passes this)")
 	issuesFile := set.String("issues-file", "", "JSON array snapshot of pre-fetched GitHub issues (t12 ui passes this)")
 	draft := set.Bool("draft", false, "open a local draft conversation without a repository yet")
+	draftTeam := set.String("draft-team", "", "team containing a new draft conversation (t12 ui passes this)")
 	resume := set.Bool("resume", false, "with --conversation: run the pending turn again (after a pause in t12 ui)")
 	asJSON := set.Bool("json", false, "print JSON output")
 	var issues, addIssues, removeIssues, setIssues, images stringList
@@ -304,6 +305,9 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 			writeJSONError(e, err)
 		}
 		return err
+	}
+	if *draftTeam != "" && (*req != "" || *projectDir != "") {
+		return failUsage("--draft-team only goes with a new conversation not yet assigned to a project")
 	}
 	if *repoFlag != "" && *projectDir != "" {
 		return failUsage("--repo and --project-dir cannot be used together")
@@ -520,6 +524,7 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 		}
 		res, err = rolecontext.Start(h, newID, text, rolecontext.Options{
 			ProjectDir: startProjectDir, Repository: startRepository, ProjectType: *projectType,
+			DraftTeam: *draftTeam,
 			Person: *by, Source: sourceRef, Issue: issueInput, Issues: startIssues, MaxIssues: maxCap,
 			Images: images, Session: e.AskSession,
 		})
