@@ -448,7 +448,7 @@ function Conversation({
     nextAnchor.current?.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" })
   }, [composer, nextKey, reduceMotion])
 
-  const sendQuick = (form: { text: string; decide?: string }, notice: string) => {
+  const sendQuick = (form: { text: string; decide?: string; redraw_mock?: string }, notice: string) => {
     if (blocked) return
     void run(`/api/c/${id}/answer`, buildTurnFormData(form, []), notice)
   }
@@ -516,7 +516,7 @@ function Conversation({
                   canApprove={d.access.acceptor}
                   disabled={blocked}
                   run={run}
-                  onSendFeedback={(txt) => sendQuick({ text: txt }, "Sent UI feedback.")}
+                  onSendFeedback={(txt) => sendQuick({ text: txt, redraw_mock: "1" }, "Sent UI feedback.")}
                   onSkipToPlan={() => setSkipMockUI(true)}
                 />
               )}
@@ -589,7 +589,7 @@ function Conversation({
                       canApprove={d.access.acceptor}
                       disabled={blocked}
                       run={run}
-                      onSendFeedback={(txt) => sendQuick({ text: txt }, "Sent UI feedback.")}
+                      onSendFeedback={(txt) => sendQuick({ text: txt, redraw_mock: "1" }, "Sent UI feedback.")}
                       onSkipToPlan={() => setSkipMockUI(true)}
                     />
                   )}
@@ -602,7 +602,7 @@ function Conversation({
                       earlyPreview
                       disabled={blocked}
                       run={run}
-                      onSendFeedback={(txt) => sendQuick({ text: txt }, "Sent UI feedback.")}
+                      onSendFeedback={(txt) => sendQuick({ text: txt, redraw_mock: "1" }, "Sent UI feedback.")}
                       onSkipToPlan={() => setSkipMockUI(true)}
                     />
                   )}

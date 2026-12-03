@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/schema"
 )
 
@@ -147,38 +148,79 @@ func TestCheckRequiresFreshMockUIOnWholeMockAndVisualEdits(t *testing.T) {
 		},
 	}
 	cat := loadedCatalogue{}
-	words := "build a calm planner app; Update the mock UI: switch to dark mode with a two-column layout"
+	words := "build a calm planner app; switch to dark mode"
 
-	// Failure case: omitting mock_ui on a whole-mock edit must be rejected.
-	_, err := check(cat, st, words, "planner", nil, "", "Update the mock UI: switch to dark mode", 0, 0, validTurnArgs(false))
-	if err == nil || !strings.Contains(err.Error(), "mock_ui") {
+	// Explicit redraw request from CommentsPanel must require mock_ui regardless of message text.
+	panelReason := mockRedrawReason(st, "make it feel friendlier", 0, 0, true, false)
+	if panelReason == "" {
+		t.Fatal("expected redraw reason for explicit mock preview panel request")
+	}
+	if _, err := check(cat, turnCheckInput{State: st, Words: words, Request: "planner", RedrawReason: panelReason}, validTurnArgs(false)); err == nil || !strings.Contains(err.Error(), "mock_ui") {
 		t.Fatalf("expected missing mock_ui rejection on whole-mock change, got %v", err)
 	}
 
-	// Failure case: omitting mock_ui on a visual chat turn (without pins) must be rejected.
-	_, err = check(cat, st, words, "planner", nil, "", "Make the header darker and use a two-column grid", 0, 0, validTurnArgs(false))
-	if err == nil || !strings.Contains(err.Error(), "mock_ui") {
-		t.Fatalf("expected missing mock_ui rejection on visual edit, got %v", err)
+	// Genuine visual/layout chat edits without pins must require mock_ui.
+	for _, edit := range []string{
+		"Make it more minimal",
+		"Switch to blue tones",
+		"Make the header darker",
+		"Use bigger text on the hero",
+		"Redraw the preview in dark mode",
+	} {
+		reason := mockRedrawReason(st, edit, 0, 0, false, false)
+		if reason == "" {
+			t.Fatalf("expected visual edit %q to require mock_ui redraw", edit)
+		}
 	}
 
-	// Failure case: omitting mock_ui when a reference image is attached must be rejected.
-	_, err = check(cat, st, words, "planner", nil, "", "Use this as inspiration", 1, 0, validTurnArgs(false))
-	if err == nil || !strings.Contains(err.Error(), "reference image") {
-		t.Fatalf("expected missing mock_ui rejection when reference image attached, got %v", err)
+	// Reference image attachment must require mock_ui when a MockUI exists, but not before one exists.
+	if reason := mockRedrawReason(st, "Use this as inspiration", 1, 0, false, false); !strings.Contains(reason, "reference image") {
+		t.Fatalf("expected reference image redraw reason, got %q", reason)
+	}
+	if reason := mockRedrawReason(&state{Turns: 1}, "Use dark mode", 1, 0, false, false); reason != "" {
+		t.Fatalf("must not require redraw when no MockUI exists yet, got %q", reason)
+	}
+
+	// Non-visual business requirements must NOT trigger false-positive redraws.
+	for _, nonVisual := range []string{
+		"yes, looks good",
+		"support credit card payments",
+		"send emails in a background job",
+		"export CSV columns with headers",
+		"cross-border transfers rounded to 2 decimals",
+	} {
+		if reason := mockRedrawReason(st, nonVisual, 0, 0, false, false); reason != "" {
+			t.Fatalf("unexpected false-positive redraw for %q: %q", nonVisual, reason)
+		}
+	}
+
+	// Already-approved mock should not force heuristic redraws on casual adjectives, only explicit mock requests.
+	if reason := mockRedrawReason(st, "make it more minimal", 0, 0, false, true); reason != "" {
+		t.Fatalf("approved mock should ignore heuristic visual edit, got %q", reason)
+	}
+	if reason := mockRedrawReason(st, "redraw the mock", 0, 0, false, true); reason == "" {
+		t.Fatal("approved mock should still allow explicit mock redraw")
+	}
+
+	// PendingMockRedraw tracks request -> addressed lifecycle.
+	events := []record.Event{
+		{Type: EvMockRedraw},
+	}
+	if !PendingMockRedraw(events) {
+		t.Fatal("expected PendingMockRedraw true after EvMockRedraw")
+	}
+	events = append(events, record.Event{Type: EvMockAddressed})
+	if PendingMockRedraw(events) {
+		t.Fatal("expected PendingMockRedraw false after EvMockAddressed")
 	}
 
 	// Main path: providing a fresh mock_ui passes check and returns the new MockUI.
-	m, err := check(cat, st, words, "planner", nil, "", "Update the mock UI: switch to dark mode", 0, 0, validTurnArgs(true))
+	m, err := check(cat, turnCheckInput{State: st, Words: words, Request: "planner", RedrawReason: panelReason}, validTurnArgs(true))
 	if err != nil {
 		t.Fatalf("expected valid mock_ui edit to pass, got %v", err)
 	}
 	if m.MockUI == nil || m.MockUI.Theme.Background != "#0f172a" {
 		t.Fatalf("unexpected merged MockUI: %+v", m.MockUI)
-	}
-
-	// Non-visual reply should not force a mock_ui redraw.
-	if reason := mockRedrawReason(st, "yes, looks good", 0, 0); reason != "" {
-		t.Fatalf("unexpected redraw requirement for non-visual reply: %q", reason)
 	}
 	if prompt := mockPrompt(st.MockUI, nil, true); !strings.Contains(prompt, "Send an updated `mock_ui`") {
 		t.Fatalf("mockPrompt should instruct redraw when redrawNeeded is true:\n%s", prompt)

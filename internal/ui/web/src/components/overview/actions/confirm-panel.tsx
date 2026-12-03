@@ -40,7 +40,7 @@ export function ConfirmPanel({ id, conv, pendingPath, run, name, onNameChange }:
           canApprove={conv.access.acceptor}
           disabled={blocked}
           run={run}
-          onSendFeedback={(text) => send({ text }, "Sent UI feedback.")}
+          onSendFeedback={(text) => send({ text, redraw_mock: "1" }, "Sent UI feedback.")}
           onSkipToPlan={() => setSkipMock(true)}
         />
       ) : (

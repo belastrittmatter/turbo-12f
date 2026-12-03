@@ -19,6 +19,9 @@ function commentStatus(c: MockUIComment): { label: string; variant: "outline" | 
 
 export type DraftPin = { label: string }
 
+export const WIREFRAME_IMAGE_NOTE =
+  "Reference images pasted in chat guide layout, colors, and copy; the wireframe preview uses placeholder plates."
+
 export function CommentsPanel({
   id,
   comments,
@@ -169,12 +172,12 @@ export function CommentsPanel({
           e.preventDefault()
           const trimmed = note.trim()
           if (!trimmed || disabled) return
-          onSendFeedback(/^update the mock ui:/i.test(trimmed) ? trimmed : `Update the mock UI: ${trimmed}`)
+          onSendFeedback(trimmed)
           setNote("")
         }}
       >
-        <p id={wholeMockHintId} className="text-muted-foreground text-[0.7rem] leading-snug text-pretty">
-          Reference images pasted in chat guide layout, colors, and copy; the wireframe preview uses placeholder plates.
+        <p id={wholeMockHintId} className="text-muted-foreground text-xs leading-snug text-pretty">
+          {WIREFRAME_IMAGE_NOTE}
         </p>
         <div className="flex items-center gap-2">
           <Input

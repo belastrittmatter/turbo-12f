@@ -95,6 +95,11 @@ func (s *Server) submitAnswer(a reqAccess, v viewer, sub turnSubmission, isObser
 		sub.text = "Decide for me."
 	}
 	if s.Chat != nil && !isObserver && sub.text != "" && len(sub.images) == 0 {
+		if sub.redrawMock {
+			if err := rolecontext.RequestMockRedraw(s.Home, a.ID, v.User.Email); err != nil {
+				return err
+			}
+		}
 		return s.submitChatAnswer(a, v, sub.text)
 	}
 	if err := s.requireAI(v.User.Email); err != nil {
@@ -102,6 +107,11 @@ func (s *Server) submitAnswer(a reqAccess, v viewer, sub turnSubmission, isObser
 	}
 	if sub.text == "" && len(sub.images) == 0 {
 		return conflictErr(errors.New("write an answer first"))
+	}
+	if sub.redrawMock {
+		if err := rolecontext.RequestMockRedraw(s.Home, a.ID, v.User.Email); err != nil {
+			return err
+		}
 	}
 	return s.deliverAnswer(a, v, sub, isObserver)
 }
@@ -757,8 +767,9 @@ type turnSubmission struct {
 	harness  string
 	model    string
 	thinking string
-	decide   bool
-	images   []imginput.Input
+	decide     bool
+	redrawMock bool
+	images     []imginput.Input
 }
 
 func parseTurnSubmission(w http.ResponseWriter, r *http.Request) (turnSubmission, error) {
@@ -779,6 +790,7 @@ func parseTurnSubmission(w http.ResponseWriter, r *http.Request) (turnSubmission
 	sub.model = strings.TrimSpace(form.Get("model"))
 	sub.thinking = strings.TrimSpace(form.Get("thinking"))
 	sub.decide = form.Get("decide") == "1"
+	sub.redrawMock = form.Get("redraw_mock") == "1"
 	if len(headers) > 0 {
 		if err := imginput.ValidateBatchCount(len(headers)); err != nil {
 			return sub, err

@@ -257,12 +257,13 @@ func executeTurn(home record.Home, req string, st *state, cat loadedCatalogue, o
 		return Result{}, err
 	}
 	pinned := PendingMockComments(FoldMockComments(events))
+	redrawRequested := PendingMockRedraw(events)
+	redrawReason := mockRedrawReason(st, thisTurn, len(turnImages), len(pinned), redrawRequested, IsMockApproved(events))
 	var kinds string
 	if choosing {
 		kinds = kindsPrompt(opts)
 	}
-	redrawNeeded := mockRedrawReason(st, thisTurn, len(turnImages), len(pinned)) != ""
-	prompt := buildPrompt(st, cat, thisTurn, handedBack, kinds, pinned, redrawNeeded)
+	prompt := buildPrompt(st, cat, thisTurn, handedBack, kinds, pinned, redrawReason != "")
 	var got *merged
 	var lastRefusal string
 	onCall := func(tool string, args map[string]any) (bool, string, bool) {
@@ -285,7 +286,14 @@ func executeTurn(home record.Home, req string, st *state, cat loadedCatalogue, o
 				"(id | question | default | other options | reason):\n\n%s", kind, next.prompt())
 			return false, lastRefusal, false
 		}
-		m, err := check(cat, st, words, request, asked, handBack, thisTurn, len(turnImages), len(pinned), args)
+		m, err := check(cat, turnCheckInput{
+			State:        st,
+			Words:        words,
+			Request:      request,
+			Asked:        asked,
+			HandBack:     handBack,
+			RedrawReason: redrawReason,
+		}, args)
 		if err != nil {
 			lastRefusal = err.Error()
 			return false, lastRefusal, false
@@ -314,11 +322,11 @@ func executeTurn(home record.Home, req string, st *state, cat loadedCatalogue, o
 	if err != nil {
 		return Result{}, failTurn(home, req, st, opts, outcome, started, ended, err)
 	}
-	return finishTurn(home, req, st, cat, opts, *got, outcome, handedBack, thisTurn, mockCommentIDs(pinned), started, ended)
+	return finishTurn(home, req, st, cat, opts, *got, outcome, handedBack, thisTurn, mockCommentIDs(pinned), redrawRequested, started, ended)
 }
 
 func finishTurn(home record.Home, req string, st *state, cat loadedCatalogue, opts Options, m merged, outcome omprpc.Outcome,
-	handedBack bool, thisTurn string, addressed []string, started, ended time.Time) (Result, error) {
+	handedBack bool, thisTurn string, addressed []string, redrawRequested bool, started, ended time.Time) (Result, error) {
 	m.Change.Attachments = allAttachments(st)
 	if err := home.DeleteFiles(record.RequestScope(req), DraftPrefix); err != nil {
 		return Result{}, err
@@ -392,7 +400,7 @@ func finishTurn(home record.Home, req string, st *state, cat loadedCatalogue, op
 		return Result{}, err
 	}
 
-	if err := markMockAddressed(home, req, st.Turns, addressed); err != nil {
+	if err := markMockAddressed(home, req, st.Turns, addressed, redrawRequested && m.MockUI != nil); err != nil {
 		return Result{}, err
 	}
 	for _, q := range m.Questions {

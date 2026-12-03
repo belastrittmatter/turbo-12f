@@ -299,7 +299,7 @@ test("a mock that cannot be approved here says so instead of leaving the bar bar
   expect(screen.queryByText("Not approved yet")).toBeNull()
 })
 
-test("whole-mock change input prefixes mock redraw intent and explains wireframe placeholder limits via aria-describedby", () => {
+test("whole-mock change input sends clean user text and explains wireframe placeholder limits via aria-describedby", () => {
   const onSendFeedback = vi.fn()
   render(<MockUIViewer id="r-1" mockUI={withComments} disabled={false} canApprove={false} run={async () => true} onSendFeedback={onSendFeedback} onClose={() => {}} />)
   const input = screen.getByLabelText("Change for the whole mock")
@@ -311,7 +311,7 @@ test("whole-mock change input prefixes mock redraw intent and explains wireframe
 
   fireEvent.change(input, { target: { value: "Make the header calmer" } })
   fireEvent.submit(input.closest("form")!)
-  expect(onSendFeedback).toHaveBeenCalledWith("Update the mock UI: Make the header calmer")
+  expect(onSendFeedback).toHaveBeenCalledWith("Make the header calmer")
 })
 
 test("MockUIStudio preview card explains reference image limits alongside placeholder wireframes", () => {
