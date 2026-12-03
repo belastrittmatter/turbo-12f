@@ -315,3 +315,33 @@ test("omits limit percentage and progress bar when database monthLimitBytes is 0
   expect(screen.queryByText(/NaN|∞/)).toBeNull()
   expect(screen.queryByRole("progressbar")).toBeNull()
 })
+
+test("renders kerb-danger refresh error banner with concise wording and Technical details toggle on network failure", async () => {
+  vi.useFakeTimers()
+  stubResizeObserver()
+  vi.spyOn(api, "get")
+    .mockResolvedValueOnce(sampleScorecard(30) as never)
+    .mockRejectedValueOnce(new ApiError(0, "The factory could not be reached. Check the connection and try again."))
+
+  renderPopover("/p/shop")
+  fireEvent.click(screen.getByRole("button", { name: "Usage" }))
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0)
+  })
+  expect(screen.getByRole("heading", { name: "Database" })).toBeTruthy()
+
+  // Trigger a refresh failure while data is already displayed
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(USAGE_POPOVER_POLL_MS)
+  })
+
+  const alert = screen.getByRole("alert")
+  expect(alert.querySelector(".kerb-danger")).toBeTruthy()
+  expect(within(alert).getByText("The factory could not be reached")).toBeTruthy()
+  expect(within(alert).getByText("Check the connection and try again.")).toBeTruthy()
+  expect(within(alert).getByRole("button", { name: "Try again" })).toBeTruthy()
+  const detailsBtn = within(alert).getByRole("button", { name: "Technical details" })
+  expect(detailsBtn.getAttribute("aria-expanded")).toBe("false")
+  fireEvent.click(detailsBtn)
+  expect(detailsBtn.getAttribute("aria-expanded")).toBe("true")
+})

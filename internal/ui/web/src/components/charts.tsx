@@ -106,7 +106,7 @@ export function DaysChart({
   const yAxis = <YAxis tick={tickStyle} stroke="none" width={compact ? 34 : 52} tickLine={false} tickFormatter={tick} tickCount={compact ? 3 : undefined} allowDecimals={metric === "usd"} />
   const tooltip = <Tooltip contentStyle={tip} cursor={{ stroke: "var(--border)" }} labelFormatter={(l) => formatDay(String(l))} formatter={(v) => [fmt(Number(v)), name]} />
   return (
-    <div role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true} className={cn("w-full", compact ? "h-20" : "h-56")}>
+    <div role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true} className={cn("w-full", compact ? "h-16" : "h-56")}>
       <ResponsiveContainer width="100%" height="100%">
         {chartType === "bar" ? (
           <BarChart {...common}>

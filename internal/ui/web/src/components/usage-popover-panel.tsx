@@ -72,14 +72,14 @@ function PopoverSummary({
   return (
     <div className="divide-y divide-border">
       {/* Window KPIs */}
-      <section className="px-4 py-3">
-        <div className="mb-2 flex items-baseline justify-between gap-2">
+      <section className="px-3.5 py-2.5">
+        <div className="mb-1.5 flex items-baseline justify-between gap-2">
           <h3 className="text-xs font-medium text-foreground">{windowLabel(days)}</h3>
           <span className="text-muted-foreground text-[0.6875rem] tabular-nums">
             {shortDay(d.from)} – {shortDay(d.to)}
           </span>
         </div>
-        <div role="list" aria-label="Totals" className="grid grid-cols-3 gap-3">
+        <div role="list" aria-label="Totals" className="grid grid-cols-3 gap-2.5">
           <div role="listitem" className="min-w-0">
             <span className="text-muted-foreground block text-[0.6875rem]">Runs</span>
             <span className="mt-0.5 block text-base leading-tight font-semibold tabular-nums">{formatNumber(runs)}</span>
@@ -107,7 +107,7 @@ function PopoverSummary({
       </section>
 
       {/* Database */}
-      <section className="px-4 py-3">
+      <section className="px-3.5 py-2.5">
         <div className="flex items-baseline justify-between gap-2">
           <h3 className="text-xs font-medium text-foreground">Database</h3>
           {db ? (
@@ -130,10 +130,10 @@ function PopoverSummary({
             max={db.monthLimitBytes}
             tone={meterTone}
             label="Monthly database transfer"
-            className="mt-2 h-1.5"
+            className="mt-1.5 h-1.5"
           />
         )}
-        <div className="text-muted-foreground mt-2 flex items-center justify-between gap-2 text-xs tabular-nums">
+        <div className="text-muted-foreground mt-1.5 flex items-center justify-between gap-2 text-xs tabular-nums">
           <span>
             Today: <span className="text-foreground font-medium">{db ? formatTransfer(db.todayBytes) : "—"}</span>
           </span>
@@ -144,8 +144,8 @@ function PopoverSummary({
       </section>
 
       {/* Daily */}
-      <section className="px-4 py-3">
-        <div className="mb-1.5 flex items-center justify-between gap-2">
+      <section className="px-3.5 py-2.5">
+        <div className="mb-1 flex items-center justify-between gap-2">
           <h3 className="text-xs font-medium text-foreground">Daily</h3>
           <div role="group" aria-label="Measure" className="bg-muted/60 inline-flex rounded-md border p-0.5">
             {measures.map((m) => (
@@ -174,69 +174,70 @@ function PopoverSummary({
       </section>
 
       {/* Models & Runs */}
-      <section className="px-4 py-3">
+      <section className="px-3.5 py-2.5">
         {shownModels.length === 0 && shownRoles.length === 0 ? (
           <div className="flex items-baseline justify-between gap-2">
             <h3 className="text-xs font-medium text-foreground">Models & Runs</h3>
             <p className="text-muted-foreground text-xs">No models or runs in this window</p>
           </div>
         ) : (
-          <div className="space-y-2.5">
+          <div>
             <h3 className="sr-only">Models & Runs</h3>
-            {shownModels.length > 0 && (
-              <div>
-                <div className="mb-1 flex items-baseline justify-between gap-2">
-                  <h4 className="text-xs font-medium text-foreground">Models</h4>
-                  <span className="text-muted-foreground text-[0.6875rem]">{byTokens ? "tokens" : "runs"}</span>
+            <div className={cn("grid grid-cols-1 gap-3", shownModels.length > 0 && shownRoles.length > 0 && "@[22rem]/usage:grid-cols-2")}>
+              {shownModels.length > 0 && (
+                <div className="min-w-0">
+                  <div className="mb-1 flex items-baseline justify-between gap-2">
+                    <h4 className="text-xs font-medium text-foreground">Models</h4>
+                    <span className="text-muted-foreground text-[0.6875rem]">{byTokens ? "tokens" : "runs"}</span>
+                  </div>
+                  <ul className="space-y-1">
+                    {shownModels.map((r) => (
+                      <RankRow
+                        key={r.key}
+                        compact
+                        label={<span className="min-w-0 truncate">{r.label}</span>}
+                        value={byTokens ? compactNumber(r.tokens) : formatNumber(r.runs)}
+                        width={(modelWeight(r) / topModelWeight) * 100}
+                        segments={[{ weight: 1, className: barTone.share }]}
+                      />
+                    ))}
+                  </ul>
                 </div>
-                <ul className="space-y-1">
-                  {shownModels.map((r) => (
-                    <RankRow
-                      key={r.key}
-                      compact
-                      label={<span className="min-w-0 truncate">{r.label}</span>}
-                      extra={r.usd > 0 ? <span className="text-muted-foreground text-[0.6875rem]">{formatUsd(r.usd)}</span> : undefined}
-                      value={byTokens ? compactNumber(r.tokens) : formatNumber(r.runs)}
-                      width={(modelWeight(r) / topModelWeight) * 100}
-                      segments={[{ weight: 1, className: barTone.share }]}
-                    />
-                  ))}
-                </ul>
-              </div>
-            )}
-            {shownRoles.length > 0 && (
-              <div>
-                <div className="mb-1 flex items-baseline justify-between gap-2">
-                  <h4 className="text-xs font-medium text-foreground">Runs</h4>
-                  <span className="text-muted-foreground text-[0.6875rem] tabular-nums">
-                    {formatNumber(passed)}/{formatNumber(runs)} passed
-                  </span>
+              )}
+              {shownRoles.length > 0 && (
+                <div className="min-w-0">
+                  <div className="mb-1 flex items-baseline justify-between gap-2">
+                    <h4 className="text-xs font-medium text-foreground">Runs</h4>
+                    <span className="text-muted-foreground text-[0.6875rem] tabular-nums">
+                      {formatNumber(passed)}/{formatNumber(runs)} passed
+                    </span>
+                  </div>
+                  <ul className="space-y-1">
+                    {shownRoles.map((r) => (
+                      <RankRow
+                        key={r.role}
+                        compact
+                        label={
+                          <>
+                            <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", ownerOf(r.role).bg)} />
+                            <span className="truncate">{stepLabel(r.role)}</span>
+                          </>
+                        }
+                        extra={r.failed > 0 ? <span className="text-warning text-[0.6875rem]">{formatNumber(r.failed)} failed</span> : undefined}
+                        value={formatNumber(r.runs)}
+                        width={(r.runs / topRoleRuns) * 100}
+                        segments={[
+                          { weight: r.passed, className: barTone.passed },
+                          { weight: r.failed, className: barTone.failed },
+                          { weight: r.blocked, className: barTone.blocked },
+                          { weight: Math.max(0, r.runs - r.passed - r.failed - r.blocked), className: barTone.passed },
+                        ]}
+                      />
+                    ))}
+                  </ul>
                 </div>
-                <ul className="space-y-1">
-                  {shownRoles.map((r) => (
-                    <RankRow
-                      key={r.role}
-                      compact
-                      label={
-                        <>
-                          <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", ownerOf(r.role).bg)} />
-                          <span className="truncate">{stepLabel(r.role)}</span>
-                        </>
-                      }
-                      extra={r.failed > 0 ? <span className="text-warning text-[0.6875rem]">{formatNumber(r.failed)} failed</span> : undefined}
-                      value={formatNumber(r.runs)}
-                      width={(r.runs / topRoleRuns) * 100}
-                      segments={[
-                        { weight: r.passed, className: barTone.passed },
-                        { weight: r.failed, className: barTone.failed },
-                        { weight: r.blocked, className: barTone.blocked },
-                        { weight: Math.max(0, r.runs - r.passed - r.failed - r.blocked), className: barTone.passed },
-                      ]}
-                    />
-                  ))}
-                </ul>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         )}
       </section>
@@ -264,8 +265,8 @@ export function UsagePopoverPanel({
   const fullUrl = `/usage?${new URLSearchParams({ days: String(days) }).toString()}`
 
   return (
-    <div data-slot="usage-popover-body" className="divide-y divide-border">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+    <div data-slot="usage-popover-body" className="@container/usage divide-y divide-border">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
         <PopoverTitle className="text-sm font-semibold">Usage</PopoverTitle>
         <div className="flex items-center gap-1.5">
           <div role="group" aria-label="Time window" className="bg-muted/60 inline-flex rounded-lg border p-0.5">
@@ -296,8 +297,9 @@ export function UsagePopoverPanel({
       </div>
       <Loaded
         page={page}
+        alertClassName="m-3"
         skeleton={
-          <div className="p-4">
+          <div className="p-3.5">
             <PageSkeleton rows={2} />
           </div>
         }
