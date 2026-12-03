@@ -12,7 +12,7 @@ export type RunAction = (
   path: string,
   form?: Form | FormData,
   success?: string,
-  onSuccess?: (res: ActionResult) => void,
+  onSuccess?: (res: ActionResult) => boolean | void,
 ) => Promise<boolean>
 
 export function useActions(refetch: () => void): { pending: boolean; pendingPath: string | null; run: RunAction } {
@@ -29,8 +29,7 @@ export function useActions(refetch: () => void): { pending: boolean; pendingPath
         invalidateCache()
         const message = res.notice || success
         if (message) toast.success(message)
-        onSuccess?.(res)
-        refetch()
+        if (onSuccess?.(res) !== false) refetch()
         return true
       } catch (err) {
         const status = err instanceof ApiError ? err.status : 0

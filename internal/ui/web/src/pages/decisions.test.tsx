@@ -57,9 +57,18 @@ function renderDecisions(page: DecisionsPage) {
   )
 }
 
-test("submitting a decision change on a confirmed conversation navigates to the returned new_request", async () => {
+test("submitting a decision change on a confirmed conversation navigates to the returned new_request without refetching the old page", async () => {
+  const get = vi.spyOn(api, "get").mockResolvedValue(basePage as never)
   const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true, new_request: "r-followup-1" } as never)
-  renderDecisions(basePage)
+  render(
+    <MemoryRouter initialEntries={["/c/r1/decisions"]}>
+      <LocationProbe />
+      <Routes>
+        <Route path="/c/:id/decisions" element={<DecisionsTab />} />
+        <Route path="/c/:id" element={<div data-testid="conversation-view">Conversation</div>} />
+      </Routes>
+    </MemoryRouter>,
+  )
 
   const changeBtn = await screen.findByRole("button", { name: "Change" })
   fireEvent.click(changeBtn)
@@ -74,6 +83,7 @@ test("submitting a decision change on a confirmed conversation navigates to the 
   await waitFor(() => {
     expect(screen.getByTestId("location").textContent).toBe("/c/r-followup-1")
   })
+  expect(get).toHaveBeenCalledTimes(1)
 })
 
 test("disables the Change trigger with focusableWhenDisabled while the conversation is busy", async () => {

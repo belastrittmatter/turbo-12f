@@ -61,7 +61,10 @@ function ChangeForm({ d, a, onDone }: { d: Decision; a: Actions; onDone: () => v
             { decision: d.id, to },
             a.confirmed ? "Follow-up conversation started." : "Change requested.",
             (res) => {
-              if (res.new_request) a.onNavigate?.(res.new_request)
+              if (res.new_request) {
+                a.onNavigate?.(res.new_request)
+                return false
+              }
             },
           )
           .then((ok) => {
