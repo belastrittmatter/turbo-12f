@@ -251,3 +251,30 @@ func TestEngineerSessionSelectsUISkillsConditionally(t *testing.T) {
 		})
 	}
 }
+
+func TestEngineerSessionPreservesResumeNoteAcrossGateRetries(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	files := map[string]string{"src/slug.ts": "export const slugify = 1;\n", "src/slug.test.ts": "no requirement here\n"}
+	var prompts []string
+	rec := func(next func(omprpc.Spec) omprpc.Outcome) func(omprpc.Spec) omprpc.Outcome {
+		return func(spec omprpc.Spec) omprpc.Outcome {
+			prompts = append(prompts, spec.Prompt)
+			return next(spec)
+		}
+	}
+	in := w.input(rec(session(w, files, "src/slug.test.ts")), rec(session(w, files, "src/slug.test.ts")))
+	in.Resume = "A person looked at why the lane stopped and left this note on how to fix it:\nKeep the slug lowercase."
+	in.FixAttempts = 1
+	_, _ = engineer.Run(in)
+	if len(prompts) < 2 {
+		t.Fatalf("got %d engineer sessions, want at least 2", len(prompts))
+	}
+	retryPrompt := prompts[1]
+	if !strings.Contains(retryPrompt, "Keep the slug lowercase.") {
+		t.Fatalf("retry prompt dropped Resume user note:\n%s", retryPrompt)
+	}
+	if !strings.Contains(retryPrompt, "## The script refused your last attempt") {
+		t.Fatalf("retry prompt missing gate failure section:\n%s", retryPrompt)
+	}
+}

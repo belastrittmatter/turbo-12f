@@ -52,9 +52,6 @@ func (r *run) renderPrompt(failures, previous string) (string, error) {
 		RequirementIDs: in.RequirementIDs, ScenarioIDs: in.ScenarioIDs, DiffCapLines: in.DiffCapLines,
 		Resume: strings.TrimSpace(in.Resume), Failures: failures, PreviousSummary: previous,
 	}
-	if failures != "" {
-		data.Resume = ""
-	}
 	var b strings.Builder
 	if err := r.promptTmpl.Execute(&b, data); err != nil {
 		return "", fmt.Errorf("engineer prompt %s: %w", PromptFile, err)

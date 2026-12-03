@@ -1010,7 +1010,7 @@ test("a part's open question is the one next step: the question, its options and
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: /Send answer/ }))
   })
-  expect(post).toHaveBeenCalledWith("/api/c/r1/build", { text: "8080" })
+  expect(post).toHaveBeenCalledWith("/api/c/r1/build", { text: "8080", lane: "t1" })
 })
 
 test("an own-words answer replaces the picked option for a part's question", async () => {
@@ -1025,7 +1025,32 @@ test("an own-words answer replaces the picked option for a part's question", asy
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: /Send answer/ }))
   })
-  expect(post).toHaveBeenCalledWith("/api/c/r1/build", { text: "Use 5173" })
+  expect(post).toHaveBeenCalledWith("/api/c/r1/build", { text: "Use 5173", lane: "t1" })
+})
+
+test("answering a question when two lanes have open questions routes the reply to that specific lane", async () => {
+  const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  const secondLane = { ...stuckLane, lane: "t2", title: "Checkout API" }
+  const secondQuestion: QuestionEntry = {
+    id: "e8",
+    asker: "engineer",
+    lane: "t2",
+    text: "Which currency should be default?",
+    options: [{ label: "USD" }, { label: "EUR" }],
+    status: "open",
+    answer: "",
+  }
+  renderConversation({ ...conversation, confirmed: "alice@example.com", bound: true, lanes: [stuckLane, secondLane] }, [laneQuestion, secondQuestion])
+  await act(async () => {})
+
+  await act(async () => {
+    fireEvent.click(await screen.findByRole("button", { name: /8080/ }))
+  })
+  const sendButtons = screen.getAllByRole("button", { name: /Send answer/ })
+  await act(async () => {
+    fireEvent.click(sendButtons[0]!)
+  })
+  expect(post).toHaveBeenCalledWith("/api/c/r1/build", { text: "8080", lane: "t1" })
 })
 
 test("once parts exist, a failed run is the build that stopped, never a setup error that finished long ago", async () => {

@@ -100,7 +100,11 @@ function LaneQuestion({ id, question, working, pending, run }: { id: string; que
           size="sm"
           disabled={working || pending || !answer}
           onClick={() =>
-            void run(`/api/c/${id}/build`, { text: answer }, "Answer sent. The factory is going on.").then((ok) => {
+            void run(
+              `/api/c/${id}/build`,
+              question.lane ? { text: answer, lane: question.lane } : { text: answer },
+              "Answer sent. The factory is going on.",
+            ).then((ok) => {
               if (ok) {
                 setPicked("")
                 setText("")
