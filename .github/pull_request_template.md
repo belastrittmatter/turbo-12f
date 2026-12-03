@@ -27,7 +27,7 @@ Numbered steps to observe the problem before this change, ending on what current
 ## Verification
 
 <!--
-Exact automated test, lint, and build commands run locally with observed results (for example, `go test ./...`, `bun test` in `internal/ui/web/`, and `bun run sync:llms` in `docs-site/` when behavior changes). State anything you could not check; "Tests pass" alone is not enough.
+Exact automated test, lint, and build commands run locally with observed results (for example, `go test ./...`, `bun run test` in `internal/ui/web/`, and `bun run sync:llms` in `docs-site/` when behavior changes). State anything you could not check; "Tests pass" alone is not enough.
 -->
 
 ## More cases
