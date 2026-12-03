@@ -91,19 +91,22 @@ export function DaysChart({
   metric,
   chartType = "area",
   label,
+  compact = false,
 }: {
   data: { date: string; requests: number; tokens: number; usd: number }[]
   metric: DayKey
   chartType?: DayChartType
   label?: string
+  compact?: boolean
 }) {
   const { color, fmt, name, tick } = dayMeasure[metric]
-  const common = { data, margin: { left: 0, right: 8, top: 8 } }
-  const xAxis = <XAxis dataKey="date" tickFormatter={formatDay} tick={axis} stroke="var(--border)" minTickGap={28} tickLine={false} />
-  const yAxis = <YAxis tick={axis} stroke="none" width={52} tickLine={false} tickFormatter={tick} allowDecimals={metric === "usd"} />
+  const tickStyle = compact ? { ...axis, fontSize: 10 } : axis
+  const common = { data, margin: compact ? { left: 0, right: 4, top: 4, bottom: 0 } : { left: 0, right: 8, top: 8 } }
+  const xAxis = <XAxis dataKey="date" tickFormatter={formatDay} tick={tickStyle} stroke="var(--border)" minTickGap={compact ? 36 : 28} tickLine={false} />
+  const yAxis = <YAxis tick={tickStyle} stroke="none" width={compact ? 34 : 52} tickLine={false} tickFormatter={tick} tickCount={compact ? 3 : undefined} allowDecimals={metric === "usd"} />
   const tooltip = <Tooltip contentStyle={tip} cursor={{ stroke: "var(--border)" }} labelFormatter={(l) => formatDay(String(l))} formatter={(v) => [fmt(Number(v)), name]} />
   return (
-    <div role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true} className="h-56 w-full">
+    <div role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true} className={cn("w-full", compact ? "h-20" : "h-56")}>
       <ResponsiveContainer width="100%" height="100%">
         {chartType === "bar" ? (
           <BarChart {...common}>

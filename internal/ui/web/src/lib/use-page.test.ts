@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react"
+import { act, cleanup, renderHook } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 
 import { api, ApiError } from "@/api/client"
@@ -11,6 +11,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  cleanup()
   vi.restoreAllMocks()
   vi.useRealTimers()
 })
@@ -173,4 +174,58 @@ test("keeps showing its data across a 304", async () => {
   })
   expect(result.current.data?.n).toBe(2)
   vi.unstubAllGlobals()
+})
+
+test("poll='visible' polls an idle page even past the away timeout, pauses when hidden, and refreshes when shown again", async () => {
+  let visibility: DocumentVisibilityState = "visible"
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility })
+  const get = vi.spyOn(api, "get")
+  get.mockResolvedValueOnce({ n: 1 })
+  get.mockResolvedValueOnce({ n: 2 })
+  get.mockResolvedValueOnce({ n: 3 })
+  get.mockResolvedValue({ n: 4 })
+
+  const { result, unmount } = renderHook(() => usePage<{ n: number }>("/api/scorecard?days=30", 30_000, { poll: "visible" }))
+  await act(async () => {})
+  expect(result.current.data?.n).toBe(1)
+  expect(get).toHaveBeenCalledTimes(1)
+
+  // Advance past AWAY_AFTER_MS (10 min) with no user input, then verify visible polling keeps firing.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(11 * 60_000)
+  })
+  expect(get).toHaveBeenCalledTimes(2)
+  expect(result.current.data?.n).toBe(2)
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(30_000)
+  })
+  expect(get).toHaveBeenCalledTimes(3)
+  expect(result.current.data?.n).toBe(3)
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(30_000)
+  })
+  expect(get).toHaveBeenCalledTimes(4)
+  expect(result.current.data?.n).toBe(4)
+
+  const countBeforeHide = get.mock.calls.length
+  visibility = "hidden"
+  document.dispatchEvent(new Event("visibilitychange"))
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+  })
+  expect(get).toHaveBeenCalledTimes(countBeforeHide)
+
+  visibility = "visible"
+  await act(async () => {
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+  expect(get).toHaveBeenCalledTimes(countBeforeHide + 1)
+
+  unmount()
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2 * 60_000)
+  })
+  expect(get).toHaveBeenCalledTimes(countBeforeHide + 1)
 })

@@ -858,3 +858,67 @@ test("a paused conversation is not counted as waiting on you anywhere, and says 
   fireEvent.click(drill)
   expect(within(nav).getByRole("link", { name: /Add sourdough menu/ }).textContent).toContain("Paused")
 })
+
+test("top-bar Usage icon renders for Operators only, loads lazily, and opens an in-page popover over the project page", async () => {
+  const viewer = mountShell("/p/shop", viewerUser, ["bakery-blog", "shop"], richHome)
+  expect(within(screen.getByRole("banner")).queryByRole("button", { name: "Usage" })).toBeNull()
+  viewer.unmount()
+
+  useApp.setState({ session: operatorUser, home: richHome, homeAt: Date.now(), seen: ["bakery-blog", "shop"], seenSeq: 1 })
+  const scorecardCalls: string[] = []
+  vi.spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path.startsWith("/api/scorecard")) {
+      scorecardCalls.push(path)
+      return {
+        days: 30,
+        detailed: false,
+        from: 1700000000,
+        to: 1702592000,
+        requests: 2,
+        released: 1,
+        merged: 2,
+        questions: 0,
+        criteriaMet: 0,
+        criteriaTotal: 0,
+        foundDefects: 0,
+        escapedDefects: 0,
+        catchRate: null,
+        advisorySlop: 0,
+        tokens: 12000,
+        usd: 0.12,
+        seconds: 45,
+        roles: [],
+        teamRoles: [],
+        contributors: [],
+        escalated: [],
+        outcomes: [],
+        proposals: [],
+        proposalErrors: [],
+        byDay: [],
+      } as never
+    }
+    if (path === "/api/home") return richHome as never
+    if (path === "/api/projects") return { seen: ["bakery-blog", "shop"] } as never
+    if (path === "/api/observer") return observerOff as never
+    if (path === "/api/approvals") return { pending: [], recent: [] } as never
+    return Promise.reject(new Error(`unexpected GET ${path}`))
+  })
+
+  render(
+    <MemoryRouter initialEntries={["/p/shop"]}>
+      <Routes>
+        <Route element={<AppShell user={operatorUser} />}>
+          <Route path="/p/:project/*" element={<ProjectRouteProbe />} />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+  )
+
+  const usageBtn = within(screen.getByRole("banner")).getByRole("button", { name: "Usage" })
+  expect(scorecardCalls).toEqual([])
+
+  fireEvent.click(usageBtn)
+  expect(await screen.findByRole("heading", { name: "Database" })).toBeTruthy()
+  expect(scorecardCalls).toEqual(["/api/scorecard?days=30"])
+  expect(screen.getByTestId("project-route").textContent).toBe("shop")
+})

@@ -16,6 +16,7 @@ import { PageSkeleton } from "@/components/page"
 import { ProjectSwitcher } from "@/components/project-switcher"
 import { themeIcons, themeLabels, themeOrder } from "@/components/shell/theme-options"
 import { TopBarContext } from "@/components/shell/top-bar"
+import { UsagePopover } from "@/components/usage-popover"
 import { ViewSwitchControl } from "@/components/view-switch"
 import { ProjectSync } from "@/lib/projects"
 import { useApp } from "@/lib/store"
@@ -117,6 +118,7 @@ export function AppShell({ user }: { user: SignedIn }) {
           <ProjectSwitcher />
           <div ref={setSlot} className="flex min-w-0 flex-1 items-center justify-end gap-2" />
           {viewSwitchPages > 0 && <ViewSwitchControl />}
+          {user.operator && <UsagePopover />}
           <NotificationMenu />
         </header>
         <TopBarContext.Provider value={topBar}>

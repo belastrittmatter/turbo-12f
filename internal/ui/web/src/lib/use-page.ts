@@ -9,6 +9,7 @@ type Loaded<T> = { path: string; data: T | null; error: ApiError | null }
 export type UsePageOptions<T> = {
   initial?: T | null
   load?: (signal: AbortSignal) => Promise<T>
+  poll?: "busy" | "visible"
 }
 
 export type Page<T> = {
@@ -60,7 +61,8 @@ export function usePage<T extends object>(path: string, pollMs = 5000, options?:
 
   const current = loaded?.path === path ? loaded : null
   const data = current?.data ?? initial
-  const polling = isWorkInProgress(data as WorkSignals | null | undefined)
+  const pollMode = options?.poll ?? "busy"
+  const polling = pollMode === "visible" || isWorkInProgress(data as WorkSignals | null | undefined)
 
   useEffect(() => {
     if (!polling) return
@@ -69,8 +71,29 @@ export function usePage<T extends object>(path: string, pollMs = 5000, options?:
       if (readInFlight) return
       setTick((n) => n + 1)
     }
+    if (pollMode === "visible") {
+      let hidden = document.visibilityState === "hidden"
+      const timer = setInterval(() => {
+        if (document.visibilityState !== "hidden") poll()
+      }, pollMs)
+      const onVisibility = () => {
+        if (document.visibilityState === "hidden") {
+          hidden = true
+          return
+        }
+        if (hidden) {
+          hidden = false
+          poll()
+        }
+      }
+      document.addEventListener("visibilitychange", onVisibility)
+      return () => {
+        clearInterval(timer)
+        document.removeEventListener("visibilitychange", onVisibility)
+      }
+    }
     return pollUnlessAway(poll, pollMs)
-  }, [polling, loaded, pollMs])
+  }, [polling, pollMode, loaded, pollMs])
 
   const refetch = useCallback(() => setTick((n) => n + 1), [])
 
