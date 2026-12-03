@@ -126,7 +126,7 @@ jobs:
 
       - name: Require the database secret
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ inputs.action == 'docs-chat' && (secrets.T12_DOCS_DATABASE_URL || secrets.DATABASE_URL) || secrets.DATABASE_URL }}
         run: |
           if [ -z "$DATABASE_URL" ]; then
             echo "::error::The DATABASE_URL secret is not set on this repository. Add the Neon pooled connection string: gh secret set DATABASE_URL --repo ${{ github.repository }}"
@@ -158,7 +158,7 @@ jobs:
         if: inputs.action == 'docs-chat'
         env:
           DBUS_SESSION_BUS_ADDRESS: unix:path=/nonexistent
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.T12_DOCS_DATABASE_URL || secrets.DATABASE_URL }}
           DOCS_CHAT_JOB_ID: ${{ inputs.job_key }}
           DOCS_CHAT_ARGS_JSON: ${{ inputs.args_json }}
         run: env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY bun docs-site/scripts/run-docs-chat-worker.ts
