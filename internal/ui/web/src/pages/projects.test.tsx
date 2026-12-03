@@ -111,11 +111,11 @@ test("with no project anyone, an Operator or a member, is offered to connect or 
   expect(screen.getAllByRole("button", { name: "Connect or create project" }).length).toBeGreaterThan(0)
 })
 
-test("All projects separates the work queue and Projects column with a @5xl/main vertical hairline divider", () => {
+test("All projects separates the work queue and Projects column with a full-height @5xl/main vertical hairline divider", () => {
   mount(home)
   const status = screen.getByRole("region", { name: /^Projects/ })
   const rightColumn = status.parentElement
+  expect(rightColumn?.className).toContain("@5xl/main:self-stretch")
   expect(rightColumn?.className).toContain("@5xl/main:border-l")
-  expect(rightColumn?.className).toContain("@5xl/main:border-border")
   expect(rightColumn?.className).toContain("@5xl/main:pl-10")
 })

@@ -184,7 +184,7 @@ test("Overview shows the team, its projects with their health, and no form until
   const activityGrid = screen.getByRole("grid", { name: "Activity of Core Platform" })
   const cells = within(activityGrid).getAllByRole("gridcell")
   expect(cells.length).toBeGreaterThan(0)
-  expect(within(activityGrid).queryAllByRole("button")).toHaveLength(0)
+  expect(activityGrid.querySelectorAll("button")).toHaveLength(0)
   const activeDay = within(activityGrid).getByRole("gridcell", { name: /5 actions on/ })
   expect(activeDay.tagName).toBe("DIV")
   expect(activeDay.getAttribute("data-slot")).toBe("tooltip-trigger")

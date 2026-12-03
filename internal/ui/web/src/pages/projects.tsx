@@ -63,7 +63,7 @@ export function ProjectsPageView() {
                   </EmptyContent>
                 </Empty>
               ) : (
-                <div className="grid items-start gap-x-12 gap-y-9 @5xl/main:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+                <div className="grid items-start gap-x-10 gap-y-9 @5xl/main:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
                   <div className="min-w-0 space-y-9">
                     <NeedsList rows={lists.needs} />
                     <RunningList rows={lists.running} />
@@ -73,7 +73,7 @@ export function ProjectsPageView() {
                       <p className="text-muted-foreground text-sm text-pretty">Nothing is waiting on you and nothing is running. Start a conversation to change that.</p>
                     )}
                   </div>
-                  <div className="min-w-0 space-y-9 @5xl/main:border-l @5xl/main:border-border @5xl/main:pl-10">
+                  <div className="min-w-0 space-y-9 @5xl/main:self-stretch @5xl/main:border-l @5xl/main:pl-10">
                     <ProjectStatusList rows={rows} drafts={drafts} />
                     <ArchivedProjects />
                   </div>
