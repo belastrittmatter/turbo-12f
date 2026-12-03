@@ -270,12 +270,13 @@ export function ClampText({ text, title, lines = 3, className }: { text: string;
   )
 }
 
-export function CopyButton({ text, label }: { text: string; label: string }) {
+export function CopyButton({ text, label, children }: { text: string; label: string; children?: ReactNode }) {
   return (
     <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label={label}
+      type="button"
+      variant={children ? "outline" : "ghost"}
+      size={children ? "sm" : "icon-sm"}
+      aria-label={children ? undefined : label}
       onClick={() => {
         void navigator.clipboard.writeText(text).then(
           () => toast.success("Copied."),
@@ -284,6 +285,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
       }}
     >
       <Copy aria-hidden />
+      {children}
     </Button>
   )
 }

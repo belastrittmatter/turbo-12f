@@ -6,7 +6,7 @@ import { errorReport, type ApiError } from "@/api/client"
 import { Button } from "@/components/optics/button"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/optics/empty"
 import { Skeleton } from "@/components/optics/skeleton"
-import { InfoTip } from "@/components/ui-kit"
+import { CopyButton, InfoTip } from "@/components/ui-kit"
 import { ReportProblemLink } from "@/components/feedback/feedback-dialog"
 import { classifyError, type ErrorGuidance } from "@/lib/error-guidance"
 import { useFeedbackDialog } from "@/lib/feedback-dialog"
@@ -186,9 +186,14 @@ function RefreshErrorBanner({
           <ReportProblemLink detail={report} className="text-muted-foreground hover:text-foreground" />
         </div>
         {detailsOpen && (
-          <pre className="bg-muted overflow-auto rounded-md p-2 font-mono text-[0.7rem] text-muted-foreground whitespace-pre-wrap break-words">
-            {report}
-          </pre>
+          <div className="space-y-2">
+            <pre className="bg-muted overflow-auto rounded-md p-2 font-mono text-[0.7rem] text-muted-foreground whitespace-pre-wrap break-words">
+              {report}
+            </pre>
+            <CopyButton text={report} label="Copy technical details">
+              Copy details
+            </CopyButton>
+          </div>
         )}
       </div>
     </div>
