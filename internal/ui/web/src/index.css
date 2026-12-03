@@ -493,3 +493,24 @@
 @utility racing-line {
   background-image: linear-gradient(90deg, color-mix(in oklab, var(--primary) 25%, transparent), var(--primary));
 }
+
+progress.meter {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  border-radius: 9999px;
+  background: var(--muted);
+}
+progress.meter::-webkit-progress-bar {
+  background: transparent;
+}
+progress.meter::-webkit-progress-value {
+  background: var(--meter-fill, var(--foreground));
+  border-radius: 9999px;
+  transition: inline-size 0.3s;
+}
+progress.meter::-moz-progress-bar {
+  background: var(--meter-fill, var(--foreground));
+  border-radius: 9999px;
+  transition: inline-size 0.3s;
+}

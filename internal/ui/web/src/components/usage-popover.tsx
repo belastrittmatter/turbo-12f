@@ -48,7 +48,7 @@ export function UsagePopover() {
         </TooltipTrigger>
         <TooltipContent>Usage</TooltipContent>
       </Tooltip>
-      <PopoverContent align="end" sideOffset={8} className="w-[25rem] max-w-[calc(100vw-1rem)] gap-0 overflow-hidden rounded-xl p-0">
+      <PopoverContent align="end" sideOffset={8} className="w-[25rem] max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-4.5rem)] gap-0 overflow-y-auto rounded-xl p-0">
         {open && (
           <Suspense fallback={<div className="p-4"><PageSkeleton rows={2} /></div>}>
             <UsagePopoverPanel days={days} pollMs={USAGE_POPOVER_POLL_MS} onDaysChange={setDays} onClose={() => setOpen(false)} />

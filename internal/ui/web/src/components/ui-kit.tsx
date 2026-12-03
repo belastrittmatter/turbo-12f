@@ -1,6 +1,6 @@
 import NumberFlow from "@number-flow/react"
 import { CaretRight, Copy, Info, MagnifyingGlass, X } from "@phosphor-icons/react"
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { Link } from "react-router"
 
 import { Button } from "@/components/optics/button"
@@ -288,11 +288,30 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
   )
 }
 
-export function Meter({ value, max, tone = "bg-foreground", className }: { value: number; max: number; tone?: string; className?: string }) {
-  const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0
+export function Meter({
+  value,
+  max,
+  tone = "bg-foreground",
+  label,
+  className,
+}: {
+  value: number
+  max: number
+  tone?: string
+  label?: string
+  className?: string
+}) {
+  const safeMax = max > 0 ? max : 1
+  const clamped = Math.min(safeMax, Math.max(0, value))
+  const fill = tone.startsWith("bg-") ? `var(--${tone.slice(3)})` : tone
   return (
-    <div className={cn("bg-muted h-2 w-full overflow-hidden rounded-full", className)}>
-      <div className={cn("h-full rounded-full", tone)} style={{ width: `${pct}%` }} />
-    </div>
+    <progress
+      value={clamped}
+      max={safeMax}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+      style={{ "--meter-fill": fill } as CSSProperties}
+      className={cn("meter block h-2 w-full", className)}
+    />
   )
 }

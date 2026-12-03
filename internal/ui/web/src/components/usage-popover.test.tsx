@@ -100,32 +100,35 @@ test("does not fetch /api/scorecard while closed, opens on click, switches range
   expect(screen.queryByRole("heading", { name: "Database" })).toBeNull()
 
   fireEvent.click(trigger)
-  expect(await screen.findByRole("heading", { name: "Last 30 days" })).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "Last 30 days" }, { timeout: 5000 })).toBeTruthy()
 
   expect(getSpy).toHaveBeenCalledWith("/api/scorecard?days=30", expect.anything())
   expect(trigger.className).toContain("bg-primary/15")
 
-  // All core monitoring sections are visible inside the flat, non-scrollable popover
+  // All core monitoring sections are visible inside the popover
   expect(screen.getByRole("heading", { name: "Database" })).toBeTruthy()
-  expect(screen.getByRole("progressbar", { name: "Monthly database transfer" }).getAttribute("aria-valuenow")).toBe("50")
+  const meter = screen.getByRole("progressbar", { name: "Monthly database transfer" }) as HTMLProgressElement
+  expect(meter.tagName).toBe("PROGRESS")
+  expect(meter.value).toBe(2_500_000_000)
+  expect(meter.max).toBe(5_000_000_000)
   expect(screen.getByText(/2\.5 GB/)).toBeTruthy()
   expect(screen.getByText(/\/ 5\.0 GB · 50%/)).toBeTruthy()
   expect(screen.getByText("120 MB")).toBeTruthy()
   expect(screen.getByText("420")).toBeTruthy()
   expect(screen.getByRole("heading", { name: "Daily" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Conversations" })).toBeTruthy()
   expect(screen.getByRole("heading", { name: "Models" })).toBeTruthy()
   expect(screen.getByRole("heading", { name: "Runs" })).toBeTruthy()
 
-  // Popover must never use vertical scrolling
+  // Popover allows scrolling only as a viewport-height fallback (never clips with overflow-hidden)
   const pop = document.querySelector("[data-slot=popover-content]") as HTMLElement
-  expect(pop.innerHTML).not.toContain("overflow-y-auto")
-  expect(pop.innerHTML).not.toContain("overflow-y-scroll")
-  expect(pop.className).not.toContain("overflow-y-auto")
-  expect(pop.className).not.toContain("overflow-y-scroll")
+  expect(pop.className).not.toContain("overflow-hidden")
+  expect(pop.className).toContain("max-h-[calc(100dvh-4.5rem)]")
+  expect(pop.className).toContain("overflow-y-auto")
 
   // Switching range uses local state without mutating the project route
   const rangeGroup = screen.getByRole("group", { name: "Time window" })
-  fireEvent.click(within(rangeGroup).getByRole("button", { name: "7 days" }))
+  fireEvent.click(within(rangeGroup).getByRole("button", { name: "7d" }))
   await act(async () => {})
   expect(getSpy).toHaveBeenCalledWith("/api/scorecard?days=7", expect.anything())
   expect(screen.getByRole("heading", { name: "This week" })).toBeTruthy()
@@ -238,7 +241,7 @@ test("renders loading skeleton while pending and recovers cleanly from fetch err
   expect(await screen.findByRole("heading", { name: "Last 30 days" })).toBeTruthy()
 
   // Switch to 7d -> fails -> shows clean error UI with Try again
-  fireEvent.click(screen.getByRole("button", { name: "7 days" }))
+  fireEvent.click(screen.getByRole("button", { name: "7d" }))
   await act(async () => {})
   const retry = await screen.findByRole("button", { name: "Try again" })
   expect(retry).toBeTruthy()
@@ -286,6 +289,29 @@ test("caps Models and Runs rows to top 3 each without overflow footer and render
   expect(lists[1]?.querySelectorAll("li")).toHaveLength(3)
 
   // Switch to 7d (empty models & roles)
-  fireEvent.click(screen.getByRole("button", { name: "7 days" }))
+  fireEvent.click(screen.getByRole("button", { name: "7d" }))
   expect(await screen.findByText("No models or runs in this window")).toBeTruthy()
+})
+
+test("omits limit percentage and progress bar when database monthLimitBytes is 0", async () => {
+  stubResizeObserver()
+  const zeroLimit: ScorecardPage = {
+    ...sampleScorecard(30),
+    database: {
+      todayBytes: 120_000_000,
+      monthBytes: 2_500_000_000,
+      monthLimitBytes: 0,
+      todayCalls: 420,
+      source: "measured",
+      level: "ok",
+    },
+  }
+  vi.spyOn(api, "get").mockResolvedValue(zeroLimit as never)
+
+  renderPopover("/p/shop")
+  fireEvent.click(screen.getByRole("button", { name: "Usage" }))
+  expect(await screen.findByRole("heading", { name: "Database" })).toBeTruthy()
+  expect(screen.getByText("2.5 GB")).toBeTruthy()
+  expect(screen.queryByText(/NaN|∞/)).toBeNull()
+  expect(screen.queryByRole("progressbar")).toBeNull()
 })

@@ -100,7 +100,7 @@ export function DaysChart({
   compact?: boolean
 }) {
   const { color, fmt, name, tick } = dayMeasure[metric]
-  const tickStyle = compact ? { ...axis, fontSize: 10 } : axis
+  const tickStyle = compact ? { ...axis, fontSize: "0.6875rem" } : axis
   const common = { data, margin: compact ? { left: 0, right: 4, top: 4, bottom: 0 } : { left: 0, right: 8, top: 8 } }
   const xAxis = <XAxis dataKey="date" tickFormatter={formatDay} tick={tickStyle} stroke="var(--border)" minTickGap={compact ? 36 : 28} tickLine={false} />
   const yAxis = <YAxis tick={tickStyle} stroke="none" width={compact ? 34 : 52} tickLine={false} tickFormatter={tick} tickCount={compact ? 3 : undefined} allowDecimals={metric === "usd"} />
