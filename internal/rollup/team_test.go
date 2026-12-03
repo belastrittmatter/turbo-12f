@@ -194,3 +194,21 @@ func TestAggregateContributorsMergesCaseAndAliases(t *testing.T) {
 		t.Fatalf("unknown actor external-bob should be preserved with normalized case: %+v", contribs)
 	}
 }
+
+func TestActorAliasesDoesNotCollapseAmbiguousLocalParts(t *testing.T) {
+	home := recordtest.New(t)
+	for _, email := range []string{"sam@alpha.example", "sam@beta.example"} {
+		if _, err := home.DB.Exec(context.Background(),
+			`INSERT INTO users (email, handle, github_login) VALUES ($1, '', '')`, email,
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+	aliases := actorAliases(home, []string{"sam", "sam@alpha.example"})
+	if _, ambiguous := aliases["sam"]; ambiguous {
+		t.Fatalf("ambiguous local part 'sam' should not map to one user: %+v", aliases)
+	}
+	if got := aliases["sam@alpha.example"]; got != "sam@alpha.example" {
+		t.Fatalf("exact email alias = %q, want sam@alpha.example", got)
+	}
+}

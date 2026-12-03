@@ -233,11 +233,15 @@ done:
 	return s
 }
 
-func actorAliases(h record.Home) map[string]string {
-	if h.DB == nil {
+func actorAliases(h record.Home, actors []string) map[string]string {
+	if h.DB == nil || len(actors) == 0 {
 		return nil
 	}
-	res, err := h.DB.Query(context.Background(), `SELECT email, handle, github_login FROM users`)
+	res, err := h.DB.Query(context.Background(), `SELECT email, handle, github_login FROM users
+WHERE lower(email) = ANY($1)
+   OR lower(handle) = ANY($1)
+   OR lower(github_login) = ANY($1)
+   OR split_part(lower(email), '@', 1) = ANY($1)`, db.TextArray(actors))
 	if err != nil {
 		return nil
 	}
@@ -307,7 +311,34 @@ func detailInt(detail map[string]any, key string) int {
 }
 
 func AggregateContributors(h record.Home, reqIDs []string) []ContributorStat {
-	aliases := actorAliases(h)
+	pricing := PricingOf(h, reqIDs)
+	loaded := make([]data, 0, len(reqIDs))
+	seenActors := map[string]struct{}{}
+	recordActor := func(raw string) {
+		if actor := NormalizeActor(raw); actor != "" {
+			seenActors[actor] = struct{}{}
+		}
+	}
+	for _, id := range reqIDs {
+		d, err := loadWith(h, id, pricing)
+		if err != nil || len(d.events) == 0 {
+			continue
+		}
+		loaded = append(loaded, d)
+		for _, e := range d.events {
+			switch e.Type {
+			case record.EvRequestOpened:
+				recordActor(cmp.Or(detailString(e.Detail, "opened_by"), detailString(e.Detail, "by")))
+			case record.EvInput, record.EvConfirmed, record.EvAnswer, "decision-issue-resolved", "mock-ui-approved", mergepolicy.EvApproval, record.EvUATResult, record.EvDelivered:
+				recordActor(detailString(e.Detail, "by"))
+			}
+		}
+	}
+	actorList := make([]string, 0, len(seenActors))
+	for a := range seenActors {
+		actorList = append(actorList, a)
+	}
+	aliases := actorAliases(h, actorList)
 	resolve := func(raw string) string {
 		actor := NormalizeActor(raw)
 		if actor == "" {
@@ -332,12 +363,7 @@ func AggregateContributors(h record.Home, reqIDs []string) []ContributorStat {
 		return st
 	}
 
-	pricing := PricingOf(h, reqIDs)
-	for _, id := range reqIDs {
-		d, err := loadWith(h, id, pricing)
-		if err != nil || len(d.events) == 0 {
-			continue
-		}
+	for _, d := range loaded {
 		openerRaw := ""
 		firstInputRaw := ""
 		released := false
