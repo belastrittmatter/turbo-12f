@@ -400,6 +400,9 @@ func ScoreViewFor(h record.Home, window time.Duration, now time.Time, only map[s
 	seenGuardrail := map[string]bool{}
 	for _, name := range gNames {
 		gp := gProps[name]
+		if !evidenceMatchesScope(gp.Evidence, only) {
+			continue
+		}
 		seenGuardrail[gp.Name] = true
 		ratio := 0.0
 		if gp.Runs > 0 {
@@ -463,6 +466,21 @@ func ScoreViewFor(h record.Home, window time.Duration, now time.Time, only map[s
 	sc.TeamRoles = AggregateTeamRoles(allWindowReports)
 	sc.Contributors = AggregateContributors(h, sc.Requests)
 	return sc, nil
+}
+
+func evidenceMatchesScope(evidence []string, only map[string]bool) bool {
+	if only == nil {
+		return true
+	}
+	for _, ev := range evidence {
+		if only[ev] {
+			return true
+		}
+		if reqID, _, ok := strings.Cut(ev, "/"); ok && only[reqID] {
+			return true
+		}
+	}
+	return false
 }
 
 func saveEscapedGuardrailIfMissing(h record.Home, p Proposal) error {

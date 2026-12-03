@@ -261,10 +261,11 @@ function ProposalStatus({ status }: { status: string }) {
   )
 }
 
-export function RuleSuggestions({ d }: { d: ScorecardPage }) {
+export function RuleSuggestions({ d, scope }: { d: Pick<ScorecardPage, "proposals">; scope?: string }) {
   const waiting = d.proposals.filter((p) => p.status === "proposed").length
+  const meta = [scope, waiting > 0 ? `${waiting} waiting` : undefined].filter(Boolean).join(" · ") || undefined
   return (
-    <Tile id="usage-rules" title="Rule suggestions" meta={waiting > 0 ? `${waiting} waiting` : undefined}>
+    <Tile id="usage-rules" title="Rule suggestions" meta={meta}>
       {d.proposals.length === 0 ? (
         <Empty icon={ListChecks}>Nothing to change</Empty>
       ) : (

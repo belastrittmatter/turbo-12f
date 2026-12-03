@@ -960,6 +960,20 @@ export type ProjectUsageRow = {
   seconds: number
 }
 
+export type ProposalRow = {
+  kind: string
+  window: string
+  count: number
+  bad: number
+  ratio: number
+  propose: string
+  status: string
+  name?: string
+  rule?: string
+  manifesto?: string[]
+  preview?: boolean
+}
+
 export type ScorecardPage = {
   days: number
   detailed: boolean
@@ -990,7 +1004,7 @@ export type ScorecardPage = {
   contributors: ContributorStat[]
   escalated: { cause: string; count: number }[]
   outcomes: { request: string; lane: string; decision: string; kind: string; value: string; why: string }[]
-  proposals: { kind: string; window: string; count: number; bad: number; ratio: number; propose: string; status: string; name?: string; rule?: string; manifesto?: string[]; preview?: boolean }[]
+  proposals: ProposalRow[]
   proposalErrors: string[]
   checkCoverage?: CheckCoverageSummary
   coverageWarnings?: string[]
@@ -1095,6 +1109,8 @@ export type ProjectPage = {
   questions: number
   advisorySlop: number
   costNotReported: number
+  proposals?: ProposalRow[]
+  proposalErrors?: string[]
 }
 
 export type ProjectAccessPage = {

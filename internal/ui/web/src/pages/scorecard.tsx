@@ -59,7 +59,7 @@ export function ScorecardPageView() {
                 <Runs d={d} />
               </div>
               <Projects d={d} detailed={detailed} detailedHref={`/usage?${new URLSearchParams({ days: String(days), view: "detailed" })}`} />
-              {(detailed || waiting) && <RuleSuggestions d={d} />}
+              {(detailed || waiting) && <RuleSuggestions d={d} scope="All projects" />}
               {detailed && (
                 <>
                   <DetailedTables d={d} />

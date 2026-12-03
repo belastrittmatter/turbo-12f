@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
@@ -137,6 +138,8 @@ type projectPage struct {
 	Questions       int                      `json:"questions"`
 	AdvisorySlop    int                      `json:"advisorySlop"`
 	CostNotReported int                      `json:"costNotReported"`
+	Proposals       []rollup.ProposalRow     `json:"proposals"`
+	ProposalErrors  []string                 `json:"proposalErrors,omitempty"`
 }
 
 func projectConnectErrStatus(err error) int {
@@ -635,6 +638,13 @@ func (s *Server) projectRollupPage(w http.ResponseWriter, r *http.Request, v vie
 		teamRef = &projectTeamRef{Slug: wt.Slug, Name: wt.Name}
 	}
 
+	role := st.RoleIn(v.User, name)
+	proposals := []rollup.ProposalRow{}
+	var proposalErrors []string
+	if role != access.TeamClient {
+		proposals, proposalErrors = rollup.ProposalsFor(s.Home, 30*24*time.Hour, time.Now(), idsSet)
+	}
+
 	page := projectPage{
 		Project:  name,
 		Team:     teamRef,
@@ -645,7 +655,7 @@ func (s *Server) projectRollupPage(w http.ResponseWriter, r *http.Request, v vie
 			}
 			return ""
 		}(),
-		Role:            st.RoleIn(v.User, name),
+		Role:            role,
 		CanStart:        canStart,
 		CanManageAccess: canManageAccess,
 		MemberCount:     memberCount,
@@ -678,6 +688,8 @@ func (s *Server) projectRollupPage(w http.ResponseWriter, r *http.Request, v vie
 		CatchRate:       roll.CatchRate,
 		Questions:       roll.Questions,
 		AdvisorySlop:    roll.AdvisorySlop,
+		Proposals:       proposals,
+		ProposalErrors:  proposalErrors,
 	}
 	writeJSON(w, http.StatusOK, page)
 }

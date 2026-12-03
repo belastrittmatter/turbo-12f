@@ -4,6 +4,7 @@ import { Link } from "react-router"
 
 import { api } from "@/api/client"
 import type { ProjectPage } from "@/api/types"
+import { RuleSuggestions } from "@/components/account/usage-sections"
 import type { SelectedIssue } from "@/components/issue-picker"
 import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
 import { Button } from "@/components/optics/button"
@@ -85,6 +86,10 @@ function ProjectBody({ project, d, refetch }: { project: string; d: ProjectPage;
   const repoUrl = repo.slug ? safeGitHubRepoURL({ slug: repo.slug, url: repo.url }) : undefined
   const canStart = d.canStart && !d.archived
   const approvals = factory ? (d.approvals ?? []) : []
+  const proposals = factory ? (d.proposals ?? []) : []
+  const proposalErrors = factory ? (d.proposalErrors ?? []) : []
+  const waitingProposals = proposals.some((p) => p.status === "proposed")
+  const showRules = factory && (waitingProposals || detailed)
 
   return (
     <ProjectPageFrame
@@ -150,6 +155,20 @@ function ProjectBody({ project, d, refetch }: { project: string; d: ProjectPage;
             <LatestRelease project={project} release={d.release} />
             <ChecksHealth project={project} release={d.release} showChecks={!client} />
           </section>
+          {proposalErrors.length > 0 && (
+            <Alert variant="destructive">
+              <WarningCircle aria-hidden />
+              <AlertTitle>Rule suggestions could not be fully loaded or saved</AlertTitle>
+              <AlertDescription>
+                <ul className="list-disc space-y-0.5 pl-4 text-xs">
+                  {proposalErrors.map((e) => (
+                    <li key={e}>{e}</li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          )}
+          {showRules && <RuleSuggestions d={{ proposals }} />}
         </div>
 
         {detailed && (

@@ -283,3 +283,70 @@ test("a client sees no Access button and no link to the factory-only checks page
   expect(screen.getByRole("link", { name: "Open Release" }).getAttribute("href")).toBe("/p/bakery-blog/deployments")
   expect(screen.queryByText("Health")).toBeNull()
 })
+
+const sampleProposal = {
+  kind: "guardrail-slop",
+  window: "2026-11-26",
+  count: 3,
+  bad: 4,
+  ratio: 1,
+  propose: "Promote DS-A3-swallowed-error across 3 runs",
+  status: "proposed",
+  name: "guardrail-recurring-ds-a3-swallowed-error.json",
+  rule: "DS-A3-swallowed-error",
+  manifesto: ["#21", "#6"],
+}
+
+test("surfaces project-scoped Rule suggestions on Project Overview when a proposal is waiting", async () => {
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, proposals: [sampleProposal] }))
+  renderProjectPage("simple")
+
+  const rules = await screen.findByRole("region", { name: "Rule suggestions" })
+  expect(within(rules).getByText("1 waiting")).toBeTruthy()
+  expect(within(rules).getByText(/Promote DS-A3-swallowed-error/)).toBeTruthy()
+  expect(within(rules).getByText(/t12 rules approve --proposal guardrail-recurring-ds-a3-swallowed-error\.json/)).toBeTruthy()
+})
+
+test("surfaces partial proposalErrors as a non-blocking alert without failing Project Overview", async () => {
+  vi.spyOn(api, "get").mockImplementation(
+    serve({
+      ...healthyProjectPage,
+      proposals: [],
+      proposalErrors: ["parse guardrail-broken.json: unexpected EOF"],
+    }),
+  )
+  renderProjectPage("simple")
+
+  expect(await screen.findByText("Rule suggestions could not be fully loaded or saved")).toBeTruthy()
+  expect(screen.getByText("parse guardrail-broken.json: unexpected EOF")).toBeTruthy()
+  expect(screen.getByRole("region", { name: /Needs you/ })).toBeTruthy()
+})
+
+test("hides Rule suggestions in Simple view when none are waiting, shows it in Detailed, and always hides it for client role", async () => {
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, proposals: [] }))
+  const first = renderProjectPage("simple")
+  await screen.findByRole("region", { name: /Needs you/ })
+  expect(screen.queryByRole("region", { name: "Rule suggestions" })).toBeNull()
+  first.unmount()
+
+  const second = renderProjectPage("detailed")
+  const emptyRules = await screen.findByRole("region", { name: "Rule suggestions" })
+  expect(within(emptyRules).getByText("Nothing to change")).toBeTruthy()
+  second.unmount()
+
+  resetAppStore(viewerUser)
+  vi.spyOn(api, "get").mockImplementation(
+    serve({
+      ...healthyProjectPage,
+      role: "client",
+      canStart: false,
+      canManageAccess: false,
+      proposals: [sampleProposal],
+      proposalErrors: ["parse guardrail-broken.json: unexpected EOF"],
+    }),
+  )
+  renderProjectPage("detailed")
+  await screen.findByRole("region", { name: /Needs you/ })
+  expect(screen.queryByRole("region", { name: "Rule suggestions" })).toBeNull()
+  expect(screen.queryByText("Rule suggestions could not be fully loaded or saved")).toBeNull()
+})
