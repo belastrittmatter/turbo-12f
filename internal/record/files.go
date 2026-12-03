@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
@@ -77,21 +78,7 @@ WHERE f.scope = $1 AND f.path = ANY($2::text[]) ORDER BY f.path, c.idx`, scope, 
 		}
 	}
 	if len(out) < len(paths) {
-		empty, err := h.DB.Query(h.ctx(), `SELECT path FROM files WHERE scope = $1 AND path = ANY($2::text[]) AND bytes = 0`, scope, db.TextArray(paths))
-		if err != nil {
-			return nil, err
-		}
-		err = empty.Each(func(r db.Row) error {
-			var p string
-			if err := r.Scan(&p); err != nil {
-				return err
-			}
-			if _, ok := out[p]; !ok {
-				out[p] = []byte{}
-			}
-			return nil
-		})
-		if err != nil {
+		if err := h.readStoredElsewhere(scope, paths, out); err != nil {
 			return nil, err
 		}
 	}
@@ -113,4 +100,70 @@ func (h Home) ListFiles(scope, prefix string) ([]string, error) {
 func (h Home) DeleteFiles(scope, prefix string) error {
 	_, err := h.DB.ExecIdem(h.ctx(), `DELETE FROM files WHERE scope = $1 AND starts_with(path, $2)`, scope, strings.TrimSuffix(prefix, "/")+"/")
 	return err
+}
+
+const objectReadWorkers = 8
+
+// readStoredElsewhere fills out with the files of paths that have no chunks in blob_chunks: empty files, and files
+// whose bytes live in the R2 bucket (blobs.store = 'r2'), which GetBlob reads and checks against its hash.
+func (h Home) readStoredElsewhere(scope string, paths []string, out map[string][]byte) error {
+	res, err := h.DB.Query(h.ctx(), `SELECT path, sha256, bytes FROM files WHERE scope = $1 AND path = ANY($2::text[])`, scope, db.TextArray(paths))
+	if err != nil {
+		return err
+	}
+	byPath := map[string]string{}
+	var shas []string
+	seen := map[string]bool{}
+	err = res.Each(func(r db.Row) error {
+		var p, sum string
+		var size int64
+		if err := r.Scan(&p, &sum, &size); err != nil {
+			return err
+		}
+		if _, ok := out[p]; ok {
+			return nil
+		}
+		if size == 0 {
+			out[p] = []byte{}
+			return nil
+		}
+		byPath[p] = sum
+		if !seen[sum] {
+			seen[sum] = true
+			shas = append(shas, sum)
+		}
+		return nil
+	})
+	if err != nil || len(shas) == 0 {
+		return err
+	}
+	blobs := make([][]byte, len(shas))
+	errs := make([]error, len(shas))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, objectReadWorkers)
+	for i, sum := range shas {
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			blobs[i], errs[i] = h.DB.GetBlob(h.ctx(), sum)
+		}()
+	}
+	wg.Wait()
+	got := make(map[string][]byte, len(shas))
+	for i, sum := range shas {
+		if errors.Is(errs[i], db.ErrNotFound) {
+			continue
+		}
+		if errs[i] != nil {
+			return fmt.Errorf("a file is damaged in the database: %w", errs[i])
+		}
+		got[sum] = blobs[i]
+	}
+	for p, sum := range byPath {
+		if data, ok := got[sum]; ok {
+			out[p] = data
+		}
+	}
+	return nil
 }

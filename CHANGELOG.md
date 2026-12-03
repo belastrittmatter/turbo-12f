@@ -474,6 +474,7 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- Reports, decisions and pictures whose bytes moved to R2 read again; they showed "blob …: not found" after the move.
 - A page with a canvas or video no longer blocks QC as "not deterministic": those areas are masked in the shot.
 - The same block on the same code goes back to the Engineer or stops with what must change, not Try again forever.
 - A conversation waits for sign-off only once every part is merged.
