@@ -310,6 +310,7 @@ export function ProjectAccessPanel({
         const directEmails = new Set(data.members.map((m) => m.email.trim().toLowerCase()))
         const rawInherited = data.teamMembers ?? []
         const inherited = rawInherited.filter((tm) => !directEmails.has(tm.email.trim().toLowerCase()))
+        const totalTeamMembers = data.team.memberCount ?? rawInherited.length
         return (
           <div className="grid gap-2">
             <div className="flex items-center justify-between gap-2">
@@ -325,7 +326,7 @@ export function ProjectAccessPanel({
             </div>
             {inherited.length === 0 ? (
               <p className="text-muted-foreground border-y py-2.5 text-sm">
-                {rawInherited.length > 0 ? (
+                {totalTeamMembers > 0 ? (
                   "Every team member has a direct role below."
                 ) : (
                   <>
@@ -377,9 +378,12 @@ export function ProjectAccessPanel({
             {data.members.map((m) => {
               return (
                 <li key={m.email} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                  <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="truncate text-sm">{m.email}</span>
                     <Badge variant="secondary">{roleLabel(m.level)}</Badge>
+                    {m.inheritedRole && m.inheritedRole !== m.level && (
+                      <Badge variant="outline">Team: {roleLabel(m.inheritedRole)}</Badge>
+                    )}
                   </div>
                   {data.canManage && (
                     <div className="flex items-center gap-1.5">

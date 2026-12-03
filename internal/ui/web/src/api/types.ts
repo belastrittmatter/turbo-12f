@@ -181,6 +181,7 @@ export type KnownContact = {
 export type ProjectTeamRef = {
   slug: string
   name: string
+  memberCount?: number
 }
 
 export type TeamRole = "admin" | "pm" | "ba" | "developer" | "client"
@@ -1102,7 +1103,7 @@ export type ProjectAccessPage = {
   team?: ProjectTeamRef
   canManage: boolean
   mail: boolean
-  members: { email: string; level: ShareRole }[]
+  members: { email: string; level: ShareRole; inheritedRole?: TeamRole }[]
   teamMembers?: ProjectInheritedMember[]
   knownUsers?: string[]
   knownContacts?: KnownContact[]

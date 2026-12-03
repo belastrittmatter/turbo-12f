@@ -14,8 +14,9 @@ import (
 )
 
 type projectTeamRef struct {
-	Slug string `json:"slug"`
-	Name string `json:"name"`
+	Slug        string `json:"slug"`
+	Name        string `json:"name"`
+	MemberCount int    `json:"memberCount,omitempty"`
 }
 
 type teamSummaryView struct {

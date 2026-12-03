@@ -314,3 +314,24 @@ test("deduplicates members present in both inherited team members and direct pro
   expect(screen.getByText("Alice@Example.com")).toBeTruthy()
   expect(screen.getAllByText("1 member")).toHaveLength(2)
 })
+
+test("uses team.memberCount when all team members are already direct members and surfaces higher inherited team role", async () => {
+  const allDirectAccess: ProjectAccessPage = {
+    project: "bakery-blog",
+    team: { slug: "core", name: "Core Team", memberCount: 1 },
+    canManage: true,
+    mail: true,
+    teamMembers: [],
+    members: [{ email: "alice@example.com", level: "pm", inheritedRole: "admin" }],
+  }
+  vi.spyOn(api, "get").mockImplementation((() => Promise.resolve(allDirectAccess)) as typeof api.get)
+
+  render(
+    <MemoryRouter>
+      <ProjectShareDialog project="bakery-blog" open onOpenChange={vi.fn()} />
+    </MemoryRouter>,
+  )
+
+  expect(await screen.findByText("Every team member has a direct role below.")).toBeTruthy()
+  expect(screen.getByText("Team: Admin")).toBeTruthy()
+})

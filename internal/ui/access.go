@@ -50,8 +50,9 @@ type accessUser struct {
 }
 
 type teamMember struct {
-	Email string `json:"email"`
-	Level string `json:"level"`
+	Email         string `json:"email"`
+	Level         string `json:"level"`
+	InheritedRole string `json:"inheritedRole,omitempty"`
 }
 
 type team struct {
@@ -153,7 +154,7 @@ func (s *Server) accessPage(w http.ResponseWriter, r *http.Request, v viewer) {
 		}
 		t := team{Project: p, Members: []teamMember{}}
 		for e, l := range ms {
-			t.Members = append(t.Members, teamMember{e, l})
+			t.Members = append(t.Members, teamMember{Email: e, Level: l})
 		}
 		slices.SortFunc(t.Members, func(a, b teamMember) int { return strings.Compare(a.Email, b.Email) })
 		teams = append(teams, t)
@@ -209,17 +210,18 @@ func (s *Server) projectAccessPage(w http.ResponseWriter, r *http.Request, v vie
 	}
 	rawMembers := st.ProjectMembers(name)
 	members := make([]teamMember, 0, len(rawMembers))
-	direct := make(map[string]bool, len(rawMembers))
+	direct := make(map[string]int, len(rawMembers))
 	for _, m := range rawMembers {
+		direct[strings.ToLower(strings.TrimSpace(m.Email))] = len(members)
 		members = append(members, teamMember{Email: m.Email, Level: m.Level})
-		direct[strings.ToLower(strings.TrimSpace(m.Email))] = true
 	}
 	var teamRef *projectTeamRef
 	var teamMembers []projectInheritedMemberView
 	if wt, inherited := st.ProjectInheritedMembers(name); wt != nil {
-		teamRef = &projectTeamRef{Slug: wt.Slug, Name: wt.Name}
+		teamRef = &projectTeamRef{Slug: wt.Slug, Name: wt.Name, MemberCount: len(inherited)}
 		for _, m := range inherited {
-			if direct[strings.ToLower(strings.TrimSpace(m.Email))] {
+			if idx, ok := direct[strings.ToLower(strings.TrimSpace(m.Email))]; ok {
+				members[idx].InheritedRole = m.Role
 				continue
 			}
 			teamMembers = append(teamMembers, projectInheritedMemberView{Email: m.Email, Role: m.Role})
