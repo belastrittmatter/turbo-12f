@@ -682,6 +682,7 @@ type decisionView struct {
 type decisionsPage struct {
 	pageBase
 	jobView
+	Confirmed string         `json:"confirmed"`
 	Decisions []decisionView `json:"decisions"`
 }
 
@@ -698,8 +699,17 @@ func (s *Server) decisionsPage(w http.ResponseWriter, r *http.Request, v viewer)
 	if !detailed(r) {
 		ds = slices.DeleteFunc(ds, func(d record.Decision) bool { return !d.DecidedForYou })
 	}
-	jb := s.jobs.get(a.ID)
-	page := decisionsPage{pageBase: s.baseOf(a, r), jobView: jobView{Busy: s.actionBusy(a.ID), Failed: jb.failed}, Decisions: []decisionView{}}
+	confirmed := ""
+	if events, eerr := s.Home.Events(a.ID); eerr == nil {
+		for _, ev := range events {
+			if ev.Type == record.EvConfirmed {
+				by, _ := ev.Detail["by"].(string)
+				confirmed = cmp.Or(by, "confirmed")
+			}
+		}
+	}
+	jv, _ := s.jobOf(a)
+	page := decisionsPage{pageBase: s.baseOf(a, r), jobView: jv, Confirmed: confirmed, Decisions: []decisionView{}}
 	for _, d := range ds {
 		page.Decisions = append(page.Decisions, decisionView{ID: d.ID, Question: d.Question, Options: nonNil(d.Options),
 			Choice: d.Choice, Reason: d.Reason, By: d.By, DecidedForYou: d.DecidedForYou, Changeable: d.Changeable})

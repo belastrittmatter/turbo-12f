@@ -9,6 +9,7 @@ import { Button } from "@/components/optics/button"
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/optics/table"
+import { Tip } from "@/components/optics/tooltip"
 import { ScrollRegion } from "@/components/scroll-region"
 import { StepLabel } from "@/components/step-name"
 import { SearchInput } from "@/components/ui-kit"
@@ -17,22 +18,58 @@ import { conversationPath } from "@/lib/request-tabs"
 import type { RunAction } from "@/lib/use-actions"
 import { cn } from "@/lib/utils"
 
-type Actions = { acceptor: boolean; pending: boolean; run: RunAction; conversation: string }
+type Actions = {
+  acceptor: boolean
+  busy: boolean
+  confirmed: boolean
+  pending: boolean
+  run: RunAction
+  conversation: string
+  onNavigate?: (newId: string) => void
+}
+
+function ChangeButton({ busy, className, onClick }: { busy: boolean; className?: string; onClick: () => void }) {
+  if (busy) {
+    return (
+      <Tip label="Wait for the running step to finish before changing a decision.">
+        <Button variant="outline" size="sm" disabled focusableWhenDisabled className={className}>
+          Change
+        </Button>
+      </Tip>
+    )
+  }
+  return (
+    <Button variant="outline" size="sm" className={className} onClick={onClick}>
+      Change
+    </Button>
+  )
+}
 
 function ChangeForm({ d, a, onDone }: { d: Decision; a: Actions; onDone: () => void }) {
   const [to, setTo] = useState("")
   const inputId = `change-${d.id}`
+  const blocked = a.pending || a.busy
   return (
     <form
       className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end"
       onSubmit={(e) => {
         e.preventDefault()
-        void a.run(`/api/c/${a.conversation}/change`, { decision: d.id, to }, "Change requested.").then((ok) => {
-          if (ok) {
-            setTo("")
-            onDone()
-          }
-        })
+        if (blocked) return
+        void a
+          .run(
+            `/api/c/${a.conversation}/change`,
+            { decision: d.id, to },
+            a.confirmed ? "Follow-up conversation started." : "Change requested.",
+            (res) => {
+              if (res.new_request) a.onNavigate?.(res.new_request)
+            },
+          )
+          .then((ok) => {
+            if (ok) {
+              setTo("")
+              onDone()
+            }
+          })
       }}
     >
       <div className="grid flex-1 gap-1.5">
@@ -44,7 +81,7 @@ function ChangeForm({ d, a, onDone }: { d: Decision; a: Actions; onDone: () => v
           ))}
         </datalist>
       </div>
-      <Button type="submit" variant="secondary" disabled={a.pending}>
+      <Button type="submit" variant="secondary" disabled={blocked} aria-busy={a.pending || undefined}>
         Change it
       </Button>
       <Button type="button" variant="ghost" onClick={onDone}>
@@ -75,11 +112,7 @@ function DecisionLine({ d, a }: { d: Decision; a: Actions }) {
       icon={mine ? <User className="size-4" aria-label="You decided" /> : <MagicWand className="text-muted-foreground size-4" aria-label="Chosen for you" />}
       trailing={
         <>
-          {a.acceptor && d.changeable && !changing && (
-            <Button variant="outline" size="sm" onClick={() => setChanging(true)}>
-              Change
-            </Button>
-          )}
+          {a.acceptor && d.changeable && !changing && <ChangeButton busy={a.busy} onClick={() => setChanging(true)} />}
           <ProofLink to={proofPath(a.conversation, "decisions", `d-${d.id}`)} />
         </>
       }
@@ -150,9 +183,7 @@ function DecisionRow({ d, a, me, active }: { d: Decision; a: Actions; me: string
       <TableCell className="min-w-48 align-top font-medium whitespace-normal @max-2xl/main:contents">
         <p className="[overflow-wrap:anywhere] @max-2xl/main:order-2 @max-2xl/main:col-span-2">{d.choice}</p>
         {a.acceptor && d.changeable && !changing && (
-          <Button variant="outline" size="sm" className="mt-2 @max-2xl/main:order-5 @max-2xl/main:mt-0" onClick={() => setChanging(true)}>
-            Change
-          </Button>
+          <ChangeButton busy={a.busy} className="mt-2 @max-2xl/main:order-5 @max-2xl/main:mt-0" onClick={() => setChanging(true)} />
         )}
         {changing && (
           <div className="@max-2xl/main:order-7 @max-2xl/main:col-span-2">

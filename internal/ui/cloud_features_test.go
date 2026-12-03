@@ -134,8 +134,8 @@ func (stubCloudBackend) RunApprove(record.Home, string, string, string, string, 
 func (stubCloudBackend) RunReleaseHoldOrSignoff(record.Home, string, string, string, string, string, string) error {
 	return nil
 }
-func (stubCloudBackend) RunChange(record.Home, string, string, string, string, string) error {
-	return nil
+func (stubCloudBackend) RunChange(record.Home, string, string, string, string, string) (string, error) {
+	return "", nil
 }
 
 func TestCloudProjectsAndHomeResolveWorkerBoundProjects(t *testing.T) {

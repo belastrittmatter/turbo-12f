@@ -396,3 +396,103 @@ func TestJobStatusIncludesFailedActionsStepAndURL(t *testing.T) {
 		t.Fatalf("st.Failed = %q, want %q", st.Failed, want)
 	}
 }
+
+func TestRunChangeSpawnsFollowUpAfterConfirmAndUpdatesDraftBeforeConfirm(t *testing.T) {
+	t.Setenv(connections.SharedEnv, "1")
+	var dispatched []map[string]string
+	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/dispatches") {
+			var body struct {
+				Inputs map[string]string `json:"inputs"`
+			}
+			raw, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(raw, &body)
+			dispatched = append(dispatched, body.Inputs)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer ghSrv.Close()
+
+	home := recordtest.New(t)
+	b := &Backend{
+		Client:       &ghapi.Client{Token: "tok", BaseURL: ghSrv.URL},
+		WorkflowRepo: "cone-labs/turbo-12f",
+		Environment:  "staging",
+	}
+
+	// 1. Confirmed conversation: spawns a real follow-up request and dispatches "ask".
+	const confirmedID = "r-20261203-100000-aa01"
+	const followUpID = "r-20261203-100100-bb02"
+	if _, err := home.Create(confirmedID, map[string]any{"title": "Shop"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := home.Append(confirmedID, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": "/tmp/shop", "github": "acme/shop"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := home.Append(confirmedID, record.Event{Type: record.EvConfirmed, Detail: map[string]any{"by": "alice@example.com"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := home.WriteDecision(record.Decision{
+		ID: "d-db", Request: confirmedID, Kind: "ask", Question: "Which database?", Choice: "SQLite", Reason: "Simple default", By: "factory:context-creator", DecidedForYou: true, Changeable: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	gotID, err := b.RunChange(home, confirmedID, "d-db", "alice@example.com", "PostgreSQL", followUpID)
+	if err != nil {
+		t.Fatalf("RunChange confirmed: %v", err)
+	}
+	if gotID != followUpID {
+		t.Fatalf("RunChange returned %q, want %q", gotID, followUpID)
+	}
+	if !home.RequestExists(followUpID) {
+		t.Fatalf("follow-up request %s was not created", followUpID)
+	}
+	task, ok, err := cloudstate.Open(home).LoadTask(followUpID)
+	if err != nil || !ok || task.Kind != "start" || task.Repository != "acme/shop" || !strings.Contains(task.Text, "PostgreSQL") {
+		t.Fatalf("saved follow-up task = %+v, ok=%v, err=%v", task, ok, err)
+	}
+	if len(dispatched) != 1 || dispatched[0]["action"] != "ask" || dispatched[0]["request_id"] != followUpID || dispatched[0]["repository"] != "acme/shop" {
+		t.Fatalf("dispatched = %+v, want ask for %s", dispatched, followUpID)
+	}
+	ds, err := home.Decisions(confirmedID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range ds {
+		if strings.HasSuffix(d.ID, "-change") {
+			t.Fatalf("unexpected dead -change decision row: %+v", d)
+		}
+	}
+
+	// 2. Unconfirmed conversation: updates active draft directly via "answer" without creating a new request.
+	const draftID = "r-20261203-100200-cc03"
+	const unusedID = "r-20261203-100300-dd04"
+	if _, err := home.Create(draftID, map[string]any{"title": "Draft shop"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := home.WriteDecision(record.Decision{
+		ID: "d-theme", Request: draftID, Kind: "ask", Question: "Theme?", Choice: "Light", Reason: "Simple default", By: "factory:context-creator", DecidedForYou: true, Changeable: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	gotDraftID, err := b.RunChange(home, draftID, "d-theme", "alice@example.com", "Dark", unusedID)
+	if err != nil {
+		t.Fatalf("RunChange unconfirmed: %v", err)
+	}
+	if gotDraftID != "" {
+		t.Fatalf("RunChange on draft returned new_request %q, want empty", gotDraftID)
+	}
+	if home.RequestExists(unusedID) {
+		t.Fatalf("unconfirmed change unexpectedly created follow-up request %s", unusedID)
+	}
+	if len(dispatched) != 2 || dispatched[1]["action"] != "answer" || dispatched[1]["request_id"] != draftID {
+		t.Fatalf("dispatched[1] = %+v, want answer for %s", dispatched, draftID)
+	}
+	draftTask, ok, err := cloudstate.Open(home).LoadTask(draftID)
+	if err != nil || !ok || draftTask.Kind != "answer" || !strings.Contains(draftTask.Text, "Dark") {
+		t.Fatalf("saved draft task = %+v, ok=%v, err=%v", draftTask, ok, err)
+	}
+}

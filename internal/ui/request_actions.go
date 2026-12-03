@@ -430,27 +430,40 @@ func (s *Server) syncGitHubBoard(w http.ResponseWriter, r *http.Request, v viewe
 	})
 }
 
-func (s *Server) changeRequest(v viewer, id, decision, to string) error {
+func (s *Server) changeRequest(v viewer, id, decision, to string) (string, error) {
 	a, err := s.accessTo(id, v)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !a.Caps.Answer {
-		return forbid(a.cannot("change what was chosen", "Developer"))
+		return "", forbid(a.cannot("change what was chosen", "Developer"))
 	}
 	to = strings.TrimSpace(to)
 	if to == "" {
-		return conflictErr(errors.New("say what it should be instead"))
+		return "", conflictErr(errors.New("say what it should be instead"))
+	}
+	if s.actionBusy(a.ID) || s.buildBusy(a.ID) {
+		return "", conflictErr(errors.New("the factory is still working on the last action for this conversation; wait for it"))
 	}
 	if s.Cloud != nil {
-		return conflictErr(s.Cloud.RunChange(s.Home, a.ID, decision, v.User.Email, to, record.NewRequestID(time.Now())))
+		newID, err := s.Cloud.RunChange(s.Home, a.ID, decision, v.User.Email, to, record.NewRequestID(time.Now()))
+		return newID, conflictErr(err)
 	}
-	return conflictErr(s.command(v.User.Email, a.ID, "change", "--home", s.Home.Dir, "--request", a.ID, "--decision", decision,
+	return "", conflictErr(s.command(v.User.Email, a.ID, "change", "--home", s.Home.Dir, "--request", a.ID, "--decision", decision,
 		"--by", v.User.Email, "--to", to, "--id", record.NewRequestID(time.Now())))
 }
 
 func (s *Server) change(w http.ResponseWriter, r *http.Request, v viewer) {
-	s.writeActionResult(w, s.changeRequest(v, r.PathValue("id"), r.PostFormValue("decision"), r.PostFormValue("to")))
+	newID, err := s.changeRequest(v, r.PathValue("id"), r.PostFormValue("decision"), r.PostFormValue("to"))
+	if err != nil {
+		s.writeActionResult(w, err)
+		return
+	}
+	out := fields{"ok": true}
+	if newID != "" {
+		out["new_request"] = newID
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 var laneRe = regexp.MustCompile(`^t[0-9]+(-[0-9]+)*$`)

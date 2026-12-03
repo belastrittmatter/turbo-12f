@@ -86,7 +86,7 @@ type CloudBackend interface {
 	RunConfirmState(home record.Home, reqID, acceptor, projectName, repoSlug string) error
 	RunApprove(home record.Home, reqID, lane, by, rule, sendBack string, byObserver bool) error
 	RunReleaseHoldOrSignoff(home record.Home, reqID, verb, by, why, projectName, tree string) error
-	RunChange(home record.Home, reqID, decision, by, to, newID string) error
+	RunChange(home record.Home, reqID, decision, by, to, newID string) (string, error)
 }
 
 type (
